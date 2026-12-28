@@ -8,8 +8,8 @@ import tempfile
 import time
 import traceback
 
-from PyQt6.QtCore import QTimer, Qt
-from PyQt6.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtCore import QTimer, Qt, QEvent
+from PyQt6.QtWidgets import QMessageBox
 
 from . import VERSION
 from .app import Studio
@@ -18,7 +18,7 @@ from .sampling import SampleDialog
 from .library import ProfileLibrary
 from .presets import ENGINEERING
 from .visual import ASSETS
-from .visual import init_ui
+from .visual import init_ui, desktop_app
 from .session import Settings
 from .docxio import digest
 
@@ -27,7 +27,7 @@ def run(folder):
     root = Path(folder).resolve()
     root.mkdir(parents=True, exist_ok=True)
     out = Path(tempfile.mkdtemp(prefix="studio-check-", dir=root))
-    app = QApplication([])
+    app = desktop_app()
     app.setQuitOnLastWindowClosed(False)
     init_ui(app)
     config = Settings(out / "config")
@@ -86,6 +86,10 @@ def run(folder):
                 lib.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
                 lib.show()
                 lib.names.setCurrentRow(1)
+                app.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+                note = lib.behaviour
+                if note.height() < note.heightForWidth(note.width()):
+                    raise ValueError("方案库的多行说明被裁切")
                 lib.grab().save(str(out / "library.png"))
                 lib.apply.click()
                 selected = lib.pick
@@ -114,6 +118,17 @@ def run(folder):
                 window.grab().save(str(out / "revision.png"))
                 window.stage.marks.click()
                 window._choose(-1)
+                window._pages()
+                window.stage.go(0)
+                browser = window.nav.browser
+                browser.check.click()
+                if 0 not in browser.confirmed or window.stage.views[1].current_page() != 1:
+                    raise ValueError("确认页面后未正确定位下一页")
+                browser.filter.choose("pending")
+                if len(browser.model.items) != window.stage.views[1].num_pages - 1:
+                    raise ValueError("待确认页数异常")
+                browser.filter.choose("all")
+                window.nav.segment.buttons["outline"].click()
                 window.undo.click()
                 step = 23
             elif (
@@ -121,6 +136,8 @@ def run(folder):
             ):
                 if any(v.index_timer.isActive() for v in window.stage.views):
                     return
+                if window.nav.browser.confirmed:
+                    raise ValueError("换版后未重置页面确认")
                 window.stage.recent_bar.hide()
                 window.nav.view.setCurrentIndex(window.nav.model.index(window.nav.model.lookup[28]))
                 if any(v.position()[0] != 1 for v in window.stage.views):
@@ -166,6 +183,7 @@ def run(folder):
                     "方案库",
                     "工程报告与改动跳转",
                     "六级标题跳转",
+                    "页面确认、待确认筛选和换版复位",
                     "三线表",
                     "撤销",
                     "逐段对照",
@@ -201,7 +219,7 @@ def office_check(folder):
     original = out / "星座研究 复测.docx"
     shutil.copyfile(ASSETS / "demo.docx", original)
     start_hash = digest(original)
-    app = QApplication([])
+    app = desktop_app()
     app.setQuitOnLastWindowClosed(False)
     init_ui(app)
     cfg = Settings(out / "prefs")

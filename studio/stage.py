@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, QSize, QRect, pyqtSignal, QTimer
-from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtCore import Qt, QSize, QRect, QRectF, QPoint, pyqtSignal, QTimer, QElapsedTimer
+from PyQt6.QtGui import QColor, QPainter, QPen, QFont
 from PyQt6.QtWidgets import (
     QWidget,
+    QLabel,
     QStackedWidget,
     QSplitter,
     QListView,
@@ -20,6 +21,7 @@ from PyQt6.QtWidgets import (
 from .changes import compute_target, readable_delta, Revision
 from .navigation import Blocks, draw_text, fill_round
 from .paper import Paper
+from .specimens import typeface
 from .linking import linked_position
 from .presets import LABELS, ALIGNS, LINE
 from .visual import (
@@ -29,12 +31,12 @@ from .visual import (
     ElidedLabel,
     Segment,
     Combo,
+    CheckRow,
     glyph,
     icon,
     pixmap,
     line,
     setname,
-    ui_font,
     A,
     SUB,
     INK,
@@ -56,21 +58,125 @@ def line_description(d):
 
 
 def summary(d):
+    cn = d.get("cn") or d.get("en")
+    names = {
+        "simsun": "宋体",
+        "simhei": "黑体",
+        "kaiti": "楷体",
+        "fangsong": "仿宋",
+        "microsoft yahei": "微软雅黑",
+    }
     parts = [
-        d.get("cn") or d.get("en"),
+        names.get((cn or "").lower(), cn),
         f"{d['size']:g} 磅" if d.get("size") else None,
         ALIGNS.get(d.get("align")),
         line_description(d),
+        f"字距 {d['tracking']:+g} 磅" if d.get("tracking") is not None else "",
     ]
     return "  ·  ".join(x for x in parts if x) or "沿用原样式"
+
+
+CATEGORIES = {
+    "all": "全部类别",
+    "gallery": "图表对照",
+    "math": "公式",
+    "heading": "标题",
+    "text": "正文与摘要",
+    "drawing": "插图与题注",
+    "structure": "表格结构",
+    "cell": "表格文字",
+    "toc": "目录",
+    "ref": "交叉引用",
+    "bibliography": "参考文献",
+    "custom": "单独调整",
+}
+
+
+def includes(b, key):
+    if key == "all":
+        return True
+    if key == "heading":
+        return b.heading
+    if key == "text":
+        return b.role in ("body", "abstract", "keywords", "list")
+    if key == "gallery":
+        return b.role in ("picture", "table")
+    if key == "drawing":
+        return b.role in ("picture", "tabcap", "figcap") or b.figures
+    if key == "structure":
+        return b.kind == "table"
+    if key == "math":
+        return b.contains_formula
+    if key == "ref":
+        return b.cross_reference and b.role != "toc"
+    if key == "bibliography":
+        return b.role in ("ref", "ref_head")
+    if key == "custom":
+        return b.local
+    return b.role == key
 
 
 class ComparisonDelegate(QStyledItemDelegate):
     strength = 0.0
     flashes = frozenset()
+    stage = None
+    gallery = False
 
     def sizeHint(self, option, index):
-        return QSize(200, 144)
+        return QSize(200, 258 if self.gallery else 157)
+
+    def _object(self, p, r, b):
+        stage = self.stage
+        x, y, w = r.x(), r.y(), r.width()
+        cell = w // 2 - 30
+        table = b.role == "table"
+        images = []
+        sizes = []
+        for side, view in enumerate(stage.views):
+            left = x + side * (w // 2) + 15
+            active = not side or stage.fresh
+            img = view.object_image(b.id, side) if active else None
+            images.append(img)
+            name = self._legend(b, side) if img is not None else ("排版后" if side else "原稿")
+            draw_text(p, QRect(left, y + 44, cell, 20), name, 12, A if side and b.modified else SUB, 600)
+            extra = ""
+            if b.figure_sizes:
+                a, h = b.figure_sizes[side]
+                extra = f"{a * 2.54 / 72:.2f} × {h * 2.54 / 72:.2f} cm"
+            elif table and img is not None:
+                extra = "表格开头"
+            if cell >= 255 and extra:
+                draw_text(p, QRect(left + 130, y + 44, cell - 130, 20), extra, 11, SUB, 500, ALIGN.AlignRight)
+            if img is None:
+                text = "请生成当前分页" if not view.doc or not active else "请在整页核对"
+                draw_text(p, QRect(left, y + 80, cell, 116), text, 13, SUB, align=ALIGN.AlignHCenter)
+            else:
+                # 两侧插图使用相同的每磅显示比例，避免把缩小后的图重新拉满。
+                factor = b.figure_sizes[side][0] / img.width() if b.figure_sizes else 1
+                sizes.append((side, img.width() * factor, img.height() * factor))
+        if sizes:
+            scale = min(min(cell / a, 138 / h) for _, a, h in sizes)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            for side, a, h in sizes:
+                left = x + side * (w // 2) + 15
+                area = QRectF(left + (cell - a * scale) / 2, y + 140 - h * scale / 2, a * scale, h * scale)
+                p.drawImage(area, images[side])
+
+    def _object_caption(self, b):
+        i = b.id + 1 if b.role == "picture" else b.id - 1
+        if 0 <= i < len(self.stage.blocks):
+            cap = self.stage.blocks[i]
+            if cap.role == ("figcap" if b.role == "picture" else "tabcap"):
+                return cap.display
+        return b.display
+
+    def _legend(self, b, side):
+        name = "排版后" if side else "原稿"
+        if self.stage and (not side or self.stage.fresh):
+            paper = self.stage.views[side]
+            if paper.doc and (found := paper.anchor.locate(b.id)):
+                name += f"  ·  第 {found[0] + 1} 页"
+        return name
 
     def paint(self, p, option, index):
         b = index.data(Qt.ItemDataRole.UserRole)
@@ -81,66 +187,126 @@ class ComparisonDelegate(QStyledItemDelegate):
         r = option.rect.adjusted(12, 3, -11, -6)
         x, y, w = r.x(), r.y(), r.width()
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        fill_round(p, r, "#FFFFFF", 9)
+        hover = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        fill_round(p, r, "#FFFFFF", 12)
         if self.strength and b.id in self.flashes:
-            p.setBrush(QColor(75, 92, 224, int(50 * self.strength)))
+            p.setBrush(QColor(0, 122, 245, int(42 * self.strength)))
             p.setPen(Qt.PenStyle.NoPen)
-            p.drawRoundedRect(r.adjusted(w // 2 + 2, 36, -4, -33), 6, 6)
-        p.setPen(QPen(QColor("#8E90EA" if selected else "#DFE3EC"), 1.5 if selected else 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawRoundedRect(r, 9, 9)
+            p.drawRoundedRect(r.adjusted(w // 2 + 3, 39, -6, -34), 7, 7)
+        if selected or hover:
+            p.setPen(QPen(QColor(A if selected else "#C1D4EA"), 1.6 if selected else 1))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(r, 12, 12)
+        status, tint, surface = (
+            ("待核对", ORANGE, "#FFF1DE")
+            if b.review
+            else ("已保留", SUB, "#F2F3F5")
+            if b.skipped
+            else ("已调整", A, "#E6F1FF")
+            if b.modified
+            else ("受保护", GREEN, "#E3F6EF")
+            if b.locked
+            else ("无变化", SUB, "#F2F3F5")
+        )
+        role = LABELS[b.role]
+        gallery = self.gallery and self.stage is not None and includes(b, "gallery")
+        if gallery:
+            role = "数据表" if b.role == "table" else "原生图表" if b.charts else "插图"
+        draw_text(p, QRect(x + 15, y + 4, 46, 30), f"{b.id + 1:03}", 12, SUB, 500)
+        draw_text(p, QRect(x + 60, y + 4, 108, 30), role, 14, INK, 600)
+        offset = x + 72 + len(role) * 14
         draw_text(
             p,
-            QRect(x + 15, y + 3, w - 134, 30),
-            f"{b.id + 1:03}   /   {LABELS[b.role]}    {b.reason}",
+            QRect(offset, y + 4, x + w - offset - 91, 30),
+            self._object_caption(b) if gallery else b.reason,
             12,
             SUB,
-            500,
         )
-        status, tint = (
-            ("待核对", ORANGE)
-            if b.review
-            else ("已保留", SUB)
-            if b.skipped
-            else ("保护原样", GREEN)
-            if b.locked
-            else ("已调整", A)
-            if b.modified
-            else ("不变", SUB)
-        )
-        draw_text(p, QRect(x + w - 104, y + 3, 88, 30), status, 12, tint, 600, ALIGN.AlignRight)
-        p.setPen(QPen(QColor("#EBEDF3"), 1))
-        p.drawLine(x + 12, y + 34, x + w - 12, y + 34)
-        p.drawLine(x + w // 2, y + 43, x + w // 2, y + 99)
-        for i, values in enumerate((b.original, compute_target(b))):
+        pill = QRect(x + w - 77, y + 9, 61, 21)
+        fill_round(p, pill, surface, 10)
+        draw_text(p, pill, status, 11, tint, 600, ALIGN.AlignHCenter)
+        p.setPen(QPen(QColor("#EAECF0"), 1))
+        p.drawLine(x + 15, y + 38, x + w - 15, y + 38)
+        p.drawLine(x + w // 2, y + 46, x + w // 2, y + r.height() - 40)
+        if gallery:
+            self._object(p, r, b)
+            desc = b.review or b.outcome or "、".join(b.modified) or "保留原样"
+            if b.role == "table":
+                desc = b.display + "   ·   " + desc
+            draw_text(
+                p,
+                QRect(x + 15, y + r.height() - 32, w - 30, 25),
+                desc,
+                12,
+                ORANGE if b.review else INK if b.modified else SUB,
+            )
+            p.restore()
+            return
+        target = compute_target(b)
+        sample = b.display
+        if b.role == "toc" and "\t" in b.text:
+            sample = b.text.rsplit("\t", 1)[0].strip() or "目录"
+        if b.charts and not b.text:
+            sample = "Word 图表"
+        for i, values in enumerate((b.original, target)):
             left = x + i * (w // 2) + 15
             cell = w // 2 - 30
-            desc = summary(values) if b.role not in ("picture", "table", "equation") else b.reason
-            draw_text(p, QRect(left, y + 40, cell, 21), desc, 12, A if i and b.modified else SUB)
+            pen = A if i and b.modified else SUB
+            name = self._legend(b, i)
+            draw_text(p, QRect(left, y + 43, cell, 20), name, 12, pen, 600)
+            if b.role == "equation" and self.stage and (not i or self.stage.fresh):
+                img = self.stage.views[i].formula_image(b.id)
+                if img is not None:
+                    scale = min(0.56, cell / img.width(), 50 / img.height())
+                    extent = img.size() * scale
+                    rect = QRectF(
+                        left + (cell - extent.width()) / 2,
+                        y + 87 - extent.height() / 2,
+                        extent.width(),
+                        extent.height(),
+                    )
+                    p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+                    p.drawImage(rect, img)
+                    continue
             face = values.get("cn") or "宋体"
-            f = ui_font(
-                int(min(24, max(13, values.get("size", 11) * 1.28))), 700 if values.get("bold") else 400, face
+            f = typeface(
+                face,
+                values.get("en"),
+                int(min(23, max(13, (values.get("size") or 11) * 1.25))),
+                bool(values.get("bold")),
+                bool(values.get("italic")),
             )
-            if values.get("italic"):
-                f.setItalic(True)
+            if values.get("tracking"):
+                f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, values["tracking"] * 1.25)
             align = {"center": ALIGN.AlignHCenter, "right": ALIGN.AlignRight}.get(
                 values.get("align"), ALIGN.AlignLeft
             )
             color = values.get("color") or "auto"
             tone = "#" + color if len(color) == 6 and all(c in "0123456789ABCDEFabcdef" for c in color) else INK
-            draw_text(p, QRect(left, y + 60, cell, 39), b.display, 14, tone, align=align, font=f)
+            if QColor(tone).lightness() > 216:
+                tone = SUB
+            draw_text(p, QRect(left, y + 62, cell, 30), sample, 14, tone, align=align, font=f)
+            desc = summary(values)
+            if b.role in ("picture", "table", "equation"):
+                desc = "完整效果见分页" if b.role != "table" else "表格布局见分页"
+            draw_text(p, QRect(left, y + 92, cell, 20), desc, 12, pen)
         desc = ("单独调整   ·   " if b.local else "") + (
             b.review
             or b.outcome
-            or readable_delta(b.original, compute_target(b))
+            or readable_delta(b.original, target)
             or ("、".join(b.modified) if b.modified else "保留原样")
         )
-        draw_text(p, QRect(x + 15, y + 100, w - 30, 28), desc, 12, ORANGE if b.review else SUB)
+        if b.role == "equation" and self.stage and self.stage.fresh:
+            desc = "双击查看整页   ·   " + desc
+        draw_text(
+            p, QRect(x + 15, y + 114, w - 30, 26), desc, 12, ORANGE if b.review else INK if b.modified else SUB
+        )
         p.restore()
 
 
 class Details(QWidget):
     chosen = pyqtSignal(int)
+    reading_changed = pyqtSignal()
     inspect = pyqtSignal(int)
 
     def __init__(self):
@@ -161,15 +327,24 @@ class Details(QWidget):
         )
         self.filters.setSizePolicy(SP.Fixed, SP.Fixed)
         self.filters.setFixedWidth(116)
+        self.filters.setAccessibleName("按改动状态筛选")
         self.filters.activated.connect(self.refresh)
         hd.addWidget(self.filters)
-        hd.addWidget(ElidedLabel("左侧原稿，右侧为排版样式示意", "small"), 1)
+        self.category = Combo(CATEGORIES)
+        self.category.setAccessibleName("按内容类别筛选")
+        self.category.setSizePolicy(SP.Fixed, SP.Fixed)
+        self.category.setFixedWidth(119)
+        self.category.activated.connect(self.refresh)
+        hd.addWidget(self.category)
+        self.hint = ElidedLabel("样式示意   ·   双击单独调整，页码以分页为准", "small")
+        hd.addWidget(self.hint, 1)
         self.count = label("", "small")
         hd.addWidget(self.count)
         self.layout_.addLayout(hd)
         self.view = QListView()
         self.view.setAccessibleName("逐段样式对照")
         self.view.setUniformItemSizes(True)
+        self.view.setMouseTracking(True)
         self.view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
         self.view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.model = Blocks(self.view)
@@ -177,12 +352,26 @@ class Details(QWidget):
         self.delegate = ComparisonDelegate(self.view)
         self.view.setItemDelegate(self.delegate)
         self.view.selectionModel().currentChanged.connect(self._chosen)
-        self.view.doubleClicked.connect(lambda idx: self.inspect.emit(idx.data(Qt.ItemDataRole.UserRole).id))
+        self.view.activated.connect(lambda idx: self.inspect.emit(idx.data(Qt.ItemDataRole.UserRole).id))
         self.layout_.addWidget(self.view, 1)
         self.empty = label("没有符合条件的段落", "caption")
         self.empty.setAlignment(ALIGN.AlignCenter)
         self.layout_.addWidget(self.empty, 1)
         self.empty.hide()
+        self.follow = QTimer(self)
+        self.follow.setSingleShot(True)
+        self.follow.setInterval(65)
+        self.follow.timeout.connect(self.reading_changed)
+        self.view.verticalScrollBar().valueChanged.connect(lambda _: self.follow.start())
+
+    def reading(self):
+        if not self.view.isVisible():
+            return -1
+        view = self.view
+        idx = view.indexAt(QPoint(view.viewport().width() // 2, min(64, view.viewport().height() // 3)))
+        if not idx.isValid() and self.model.rows:
+            return self.model.rows[0]
+        return self.model.rows[idx.row()] if idx.isValid() else -1
 
     def _chosen(self, index, _):
         if index.isValid():
@@ -195,10 +384,12 @@ class Details(QWidget):
 
     def refresh(self, *_):
         key = self.filters.currentData()
+        category = self.category.currentData()
         ids = [
             b.id
             for b in self.blocks
-            if b.role != "blank"
+            if b.visible_content
+            and includes(b, category)
             and (
                 key == "all"
                 or key == "changes"
@@ -211,11 +402,29 @@ class Details(QWidget):
                 and b.locked
             )
         ]
+        self.delegate.gallery = category == "gallery"
         self.model.assign(self.blocks, ids)
-        self.count.setText(f"{len(ids)} 项")
+        self.update_hint()
+        if category == "math":
+            formulas = sum(self.blocks[i].formula for i in ids)
+            self.count.setText(f"{len(ids):,} 段 · {formulas:,} 个公式")
+        else:
+            self.count.setText(f"{len(ids):,} 项")
         self.view.setVisible(bool(ids))
         self.empty.setVisible(not ids)
         self.select(self.current, False)
+        self.follow.start()
+
+    def update_hint(self):
+        category = self.category.currentData()
+        hints = {
+            "math": "编号公式取自分页   ·   双击查看整页",
+            "gallery": "图题上方与表格开头的节选   ·   双击查看整页",
+        }
+        if self.delegate.stage and not self.delegate.stage.fresh and category in hints:
+            self.hint.setText("分页完成后可对照实际片段   ·   F5 刷新分页")
+        else:
+            self.hint.setText(hints.get(category, "样式示意   ·   双击查看详情，页码以分页为准"))
 
     def select(self, idx, force=True):
         self.current = idx
@@ -223,8 +432,12 @@ class Details(QWidget):
             self.view.clearSelection()
             return
         if idx not in self.model.lookup and force:
-            self.filters.choose("all")
+            if idx >= len(self.blocks) or not includes(self.blocks[idx], self.category.currentData()):
+                self.category.choose("all")
             self.refresh()
+            if idx not in self.model.lookup:
+                self.filters.choose("all")
+                self.refresh()
         if idx not in self.model.lookup:
             return
         pos = self.model.index(self.model.lookup[idx])
@@ -234,6 +447,42 @@ class Details(QWidget):
         if force:
             self.view.scrollTo(pos, QListView.ScrollHint.PositionAtCenter)
         self.view.viewport().update()
+
+
+class PageCounter(QLabel):
+    """翻页时短暂突出页码，停止翻页后不重绘整张纸。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("small")
+        self.setMargin(0)
+        self.setContentsMargins(7, 2, 7, 2)
+        self.level = 0.0
+        self._fade = animation(self, 470, self._frame)
+        self._fade.setStartValue(1.0)
+        self._fade.setEndValue(0.0)
+
+    def _frame(self, level):
+        self.level = level
+        self.update()
+
+    def set_page(self, text):
+        if text == self.text():
+            return
+        animate = bool(self.text()) and self.isVisible() and motion_allowed()
+        self.setText(text)
+        self._fade.stop()
+        self.level = 1.0 if animate else 0.0
+        if animate:
+            self._fade.start()
+
+    def paintEvent(self, event):
+        if self.level:
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            fill_round(p, self.rect(), QColor(0, 122, 255, int(34 * self.level)), 8)
+            p.end()
+        super().paintEvent(event)
 
 
 class CompareStage(QWidget):
@@ -248,6 +497,8 @@ class CompareStage(QWidget):
     begin_tour = pyqtSignal()
     dismiss_intro = pyqtSignal()
     jump_requested = pyqtSignal(int)
+    position_changed = pyqtSignal()
+    indexed = pyqtSignal()
 
     def __init__(self):
         super().__init__()
@@ -265,6 +516,7 @@ class CompareStage(QWidget):
         self.proof_error = ""
         self.stale = False
         self.pending_pages = {}
+        self.trail, self.future = [], []
         self._syncing = False
         self.revision = Revision()
         self._pending_flash = frozenset()
@@ -348,7 +600,7 @@ class CompareStage(QWidget):
             self.titles.append(title)
             bar.addWidget(title)
             bar.addStretch()
-            num = label("", "small")
+            num = PageCounter()
             self.page_nums.append(num)
             bar.addWidget(num)
             col.addLayout(bar)
@@ -356,6 +608,9 @@ class CompareStage(QWidget):
             view.scrolled.connect(lambda pg, y, x, side=i: self._scroll(side, pg, y, x))
             view.selected.connect(lambda idx, side=i: self._page_click(side, idx))
             view.zoomed.connect(self.change_zoom)
+            view.follow.connect(lambda target, spot, side=i: self._follow(side, target, spot))
+            view.back.connect(self.go_back)
+            view.forward.connect(self.go_forward)
             view.focused.connect(lambda side=i: self._focus(side))
             view.doubleClicked.connect(self._double)
             view.indexed.connect(lambda side=i: self._after_index(side))
@@ -368,8 +623,10 @@ class CompareStage(QWidget):
         self.spread.setSizes([430, 430])
         self.stack.addWidget(self.spread)
         self.details = Details()
+        self.details.delegate.stage = self
+        self.details.reading_changed.connect(self.position_changed)
         self.details.chosen.connect(self.chosen)
-        self.details.inspect.connect(self.inspect)
+        self.details.inspect.connect(self._inspect_row)
         self.stack.addWidget(self.details)
         root.addWidget(self.stack, 1)
         self._revision_bar(root)
@@ -380,12 +637,27 @@ class CompareStage(QWidget):
         foot.addWidget(self.status_icon)
         foot.addSpacing(2)
         foot.addWidget(self.doc_state, 1)
+        self.show_when_ready = CheckRow("完成后打开对照")
+        self.show_when_ready.setChecked(True)
+        self.show_when_ready.setToolTip("取消勾选可留在逐段视图。分页完成后仍可点击上方的原稿、对照或排版后。")
+        self.show_when_ready.hide()
+        foot.addWidget(self.show_when_ready)
+        self.proof_time = QElapsedTimer()
+        self._phase_text = ""
+        self.proof_tick = QTimer(self)
+        self.proof_tick.setTimerType(Qt.TimerType.PreciseTimer)
+        self.proof_tick.setSingleShot(True)
+        self.proof_tick.timeout.connect(self._proof_clock)
         self.pager = QWidget()
         pg = box(self.pager, gap=2)
         self.prev = button("", "left", "上一页  PgUp", size=16, width=27)
         self.next = button("", "right", "下一页  PgDn", size=16, width=27)
         self.prev.clicked.connect(lambda: self.step(-1))
         self.next.clicked.connect(lambda: self.step(1))
+        self.back_link = button(" 返回", "left", "回到点击目录或交叉引用之前的位置  Alt+←", kind="link", size=14)
+        self.back_link.clicked.connect(self.go_back)
+        self.back_link.hide()
+        pg.addWidget(self.back_link)
         pg.addWidget(self.prev)
         self.page = QSpinBox()
         self.page.setKeyboardTracking(False)
@@ -398,6 +670,7 @@ class CompareStage(QWidget):
         )
         self.page.setAccessibleName("跳至页码")
         self.page.valueChanged.connect(lambda n: self.go(n - 1))
+        self.page.editingFinished.connect(self._finish_page)
         pg.addWidget(self.page)
         self.total = label("/ 1", "caption")
         pg.addWidget(self.total)
@@ -418,11 +691,22 @@ class CompareStage(QWidget):
         self.spread.splitterMoved.connect(lambda *_: self._resize.start())
         self._tools()
 
+    def _inspect_row(self, idx):
+        if (
+            self.fresh
+            and 0 <= idx < len(self.blocks)
+            and (self.blocks[idx].contains_formula or self.details.category.currentData() == "gallery")
+        ):
+            self.change_mode("split")
+            self.jump_requested.emit(idx)
+        else:
+            self.inspect.emit(idx)
+
     def _intro_bar(self, root):
         self.intro = QWidget()
         wrapper = box(self.intro, margin=(12, 0, 12, 10))
         card = setname(QFrame(), "lesson")
-        card.setStyleSheet("QFrame#lesson {background:#FBFBFF;border:1px solid #D7DBF4;border-radius:10px;}")
+        card.setStyleSheet("QFrame#lesson {background:#F8FBFF;border:1px solid #CEDEF2;border-radius:10px;}")
         row = box(card, margin=(12, 5, 5, 5), gap=8)
         row.addWidget(glyph("read", A, 18))
         row.addWidget(label("用示例学排版", "captionDark"))
@@ -444,7 +728,7 @@ class CompareStage(QWidget):
         self.recent_bar = QWidget()
         pad = box(self.recent_bar, margin=(11, 2, 11, 6))
         card = setname(QFrame(), "revision")
-        card.setStyleSheet("QFrame#revision{background:#FFFFFF;border:1px solid #C9D1F2;border-radius:10px;}")
+        card.setStyleSheet("QFrame#revision{background:#FFFFFF;border:1px solid #C6DDF6;border-radius:10px;}")
         row = box(card, margin=(11, 3, 5, 3), gap=4)
         row.addWidget(glyph("changes", A, 16))
         self.recent_label = ElidedLabel("", "captionDark")
@@ -546,10 +830,16 @@ class CompareStage(QWidget):
         self.details.current = -1
         self.details.view.scrollToTop()
         self.details.filters.choose("all")
+        self.details.category.choose("all")
         self.fresh = self.busy = self.stale = False
+        self.proof_tick.stop()
+        self.show_when_ready.setChecked(True)
         self.proof_error = ""
         self.pending_pages.clear()
         self.layout_mode = "split"
+        self.trail.clear()
+        self.future.clear()
+        self.back_link.hide()
         self.active = 1
         self.stack.setCurrentIndex(1)
         self.segment.set("details")
@@ -572,6 +862,8 @@ class CompareStage(QWidget):
         self._numbers()
 
     def _version_label(self):
+        self.details.update_hint()
+        self.details.view.viewport().update()
         title = self.titles[1]
         title.setText("上次分页" if self.stale else "排版后")
         title.setStyleSheet("color:" + ORANGE + ";" if self.stale else "")
@@ -591,6 +883,10 @@ class CompareStage(QWidget):
 
     def show_proof(self, before, after, engine="Word", switch=True):
         self.engine = engine
+        if self.views[1].path != after:
+            self.trail.clear()
+            self.future.clear()
+            self.back_link.hide()
         for view, path in zip(self.views, (before, after)):
             view.load(path, self.blocks)
         self.fresh, self.stale = True, False
@@ -607,9 +903,33 @@ class CompareStage(QWidget):
             self._flash(self._pending_flash)
             self._pending_flash = frozenset()
 
+    def _proof_clock(self):
+        if not self.busy:
+            return
+        duration, remainder = divmod(self.proof_time.elapsed(), 1000)
+        # 以实际耗时对齐下一秒。系统计时提前数毫秒时重试，避免整秒跳过或累积漂移。
+        self.proof_tick.start(max(25, 1016 - remainder))
+        suffix = f"   ·   {duration} 秒" if duration else ""
+        self.doc_state.setText(self._phase_text + suffix)
+        self.doc_state.setToolTip(self._phase_text + suffix + "。可继续检索和检查样式。")
+
+    def _proof_toggle(self):
+        self.show_when_ready.setVisible(self.busy and self.stack.currentIndex() == 1 and self.width() >= 462)
+        key = {"before": "原稿", "split": "对照", "after": "排版后"}.get(self.layout_mode, "对照")
+        self.show_when_ready.setText(f"完成后打开{key}")
+
     def status(self, text, kind="ok", tooltip=""):
+        if kind == "loading" and not self.busy:
+            self.proof_time.start()
+            self.show_when_ready.setChecked(not self.views[0].doc)
         self.busy = kind == "loading"
-        self.doc_state.setText(text)
+        self._proof_toggle()
+        self._phase_text = text
+        if self.busy:
+            self._proof_clock()
+        else:
+            self.proof_tick.stop()
+            self.doc_state.setText(text)
         self.doc_state.setToolTip(tooltip or text)
         glyph_name, color = {"warning": ("alert", ORANGE), "loading": ("refresh", A), "ok": ("check", GREEN)}.get(
             kind, ("info", SUB)
@@ -644,6 +964,8 @@ class CompareStage(QWidget):
                 if not self.busy:
                     self.request_proof.emit()
                 else:
+                    self.show_when_ready.setChecked(True)
+                    self._proof_toggle()
                     self.notify.emit("正在生成分页，完成后会自动打开。")
                 return
             self.active = 0 if key == "before" else 1
@@ -654,6 +976,9 @@ class CompareStage(QWidget):
         self.segment.set(key)
         self.stack.setCurrentIndex(1 if key == "details" else 0)
         if key == "details":
+            self.details.follow.start()
+            if self.busy:
+                self.show_when_ready.setChecked(False)
             self.details.select(self.current)
             self._flash(self.details.recent_ids)
         elif previous_details and self.current >= 0:
@@ -665,6 +990,7 @@ class CompareStage(QWidget):
         vis = self.stack.currentIndex() == 0
         compact = self.width() < 609
         tiny = self.width() < 505
+        self._proof_toggle()
         self.pager.setVisible(vis and bool(self.views[self.active].num_pages))
         for c in (self.minus, self.plus, self.zoom):
             c.setVisible(vis)
@@ -722,6 +1048,7 @@ class CompareStage(QWidget):
             self._scroll(self.active, *self.views[self.active].position())
 
     def _mark(self, on):
+        self.views[1]._clear_hover()
         self.views[1].mark = on
         self.views[1].viewport().update()
 
@@ -743,8 +1070,10 @@ class CompareStage(QWidget):
         if not view.num_pages:
             return
         for i, v in enumerate(self.views):
-            self.page_nums[i].setText(f"{v.position()[0] + 1} / {v.num_pages}")
-        current = view.position()[0] + 1
+            n = v.current_page()
+            landscape = v.num_pages and v.widths[n] > v.heights[n]
+            self.page_nums[i].set_page(("横向   " if landscape else "") + f"{n + 1} / {v.num_pages}")
+        current = view.current_page() + 1
         self.page.blockSignals(True)
         self.page.setRange(1, view.num_pages)
         if not self.page.hasFocus():
@@ -755,6 +1084,69 @@ class CompareStage(QWidget):
         self.next.setEnabled(current < view.num_pages)
         self.zoom.setText(f"{round(view.current_scale() * 100)}%")
         self.pager.setVisible(self.stack.currentIndex() == 0)
+        self.page.setToolTip(("原稿" if self.active == 0 else "排版后") + "页码 · 输入数字后按回车，Ctrl+G 跳页")
+        self.position_changed.emit()
+
+    def _finish_page(self):
+        if self.page.hasFocus():
+            self.views[self.active].setFocus()
+        self._numbers()
+
+    def focus_page(self):
+        if self.stack.currentIndex() == 1:
+            self.change_mode(self.layout_mode)
+        if self.page.isVisible():
+            self.page.setFocus()
+            self.page.selectAll()
+
+    def _snapshot(self):
+        return self.active, tuple(v.position() for v in self.views), self.current
+
+    def _history(self, source, dest):
+        if not source or self.stack.currentIndex() != 0:
+            return
+        dest.append(self._snapshot())
+        side, positions, selected = source.pop()
+        self.active = side if self.layout_mode == "split" else int(self.layout_mode == "after")
+        if selected != self.current:
+            self.chosen.emit(selected)
+        self.pending_pages.clear()
+        for view, pos in zip(self.views, positions):
+            view.set_position(*pos)
+        self.back_link.setVisible(bool(self.trail))
+        self._numbers()
+
+    def go_back(self):
+        self._history(self.trail, self.future)
+
+    def go_forward(self):
+        self._history(self.future, self.trail)
+
+    def _follow(self, side, target, spot):
+        view = self.views[side]
+        if target < 0 or target >= view.num_pages:
+            return
+        self.active = side
+        self.trail.append(self._snapshot())
+        self.trail = self.trail[-48:]
+        self.future.clear()
+        self.back_link.show()
+        # 链接目标由 PDF 提供。取目标页内最近一行，以便定位另一边的同段内容。
+        candidates = [
+            (abs(r.top() - spot.y()), i)
+            for i, r in view.anchor.pages.get(target, {}).items()
+            if view.anchor.blocks[i].table < 0 and view.anchor.blocks[i].role != "toc"
+        ]
+        distance, idx = min(candidates, default=(999, -1))
+        if distance > 24:
+            idx = -1
+        fraction = max(
+            0.0, (spot.y() * view.page_scales[target] - view.viewport().height() * 0.22) / view.advances[target]
+        )
+        view.set_position(target, 0.0 if view.mode == "fit" else fraction)
+        self._scroll(side, *view.position())
+        self.chosen.emit(idx)
+        self._numbers()
 
     def go(self, page):
         view = self.views[self.active]
@@ -768,7 +1160,7 @@ class CompareStage(QWidget):
             bar = self.details.view.verticalScrollBar()
             bar.setValue(bar.value() + bar.pageStep() * delta)
             return
-        self.go(self.views[self.active].position()[0] + delta)
+        self.go(self.views[self.active].current_page() + delta)
 
     def _double(self):
         self.set_zoom("width" if self.views[self.active].mode == "fit" else "fit")
@@ -839,15 +1231,19 @@ class CompareStage(QWidget):
         self._numbers()
 
     def _after_index(self, side):
+        if self.stack.currentIndex() == 1:
+            self.details.view.viewport().update()
+        self.indexed.emit()
         if side in self.pending_pages:
             idx = self.pending_pages[side]
             if self.views[side].go_block(idx, True):
                 self.pending_pages.pop(side, None)
             self._numbers()
 
-    def show_changes(self, mode):
+    def show_changes(self, mode, category="all"):
         self.change_mode("details")
         self.details.filters.choose(mode)
+        self.details.category.choose(category)
         self.details.refresh()
         if self.current in self.details.model.lookup:
             self.details.select(self.current)
@@ -857,5 +1253,6 @@ class CompareStage(QWidget):
             self._flash(self.details.recent_ids)
 
     def close_docs(self):
+        self.proof_tick.stop()
         for v in self.views:
             v.clear()

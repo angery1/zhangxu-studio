@@ -2,12 +2,12 @@
 
 from copy import deepcopy
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QWidget, QCheckBox, QScrollArea, QLineEdit
+from PyQt6.QtWidgets import QDialog, QWidget, QScrollArea, QLineEdit
 
 from .analysis import Learned
 from .presets import HEADINGS, LABELS, ALIGNS, Profile, from_data
 from .stage import line_description
-from .visual import A, ALIGN, ElidedLabel, box, button, glyph, label, line, setname
+from .visual import CheckRow, A, ALIGN, ElidedLabel, box, button, glyph, label, line, setname
 
 
 def describe_sample(rule, evidence):
@@ -90,7 +90,7 @@ class SampleDialog(QDialog):
         rows.addWidget(line())
         for role, count in sample.counts.items():
             row = box(margin=(5, 6, 9, 6), gap=8)
-            include = QCheckBox(LABELS[role])
+            include = CheckRow(LABELS[role])
             include.setFixedWidth(118)
             include.setChecked(True)
             self.checks[role] = include
@@ -119,7 +119,7 @@ class SampleDialog(QDialog):
         zone.setWidget(inner)
         self.scroll = zone
         layout.addWidget(zone, 1)
-        self.margins = QCheckBox()
+        self.margins = CheckRow()
         if sample.margins:
             vals = "   ".join(
                 f"{name} {sample.margins[key]:g}"
@@ -132,10 +132,10 @@ class SampleDialog(QDialog):
             self.margins.setEnabled(False)
         self.margins.toggled.connect(self._validate)
         layout.addWidget(self.margins)
-        self.keep = QCheckBox("其他类别继续使用当前方案的样式")
+        self.keep = CheckRow("其他类别继续使用当前方案的样式")
         self.keep.setToolTip("不勾选时，未取样和未选中的类别将保留目标文稿的原有格式。")
         layout.addWidget(self.keep)
-        self.black = QCheckBox("将选中类别的文字统一为黑色")
+        self.black = CheckRow("将选中类别的文字统一为黑色")
         self.black.setToolTip("忽略样稿的字体颜色。插图、公式等受保护对象保持原样。")
         layout.addWidget(self.black)
         layout.addWidget(line())

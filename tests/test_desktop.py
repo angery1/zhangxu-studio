@@ -11,7 +11,7 @@ from PyQt6.QtTest import QTest
 
 from studio.app import Studio
 from studio.session import Settings
-from studio.visual import init_ui, ASSETS
+from studio.visual import init_ui, ASSETS, desktop_app
 from studio.presets import ENGINEERING, DEFAULT
 from studio.review import BlockDialog
 from studio.docxio import digest
@@ -29,7 +29,7 @@ def until(fn, timeout=4000):
 
 @pytest.fixture(scope="module")
 def app():
-    a = QApplication.instance() or QApplication([])
+    a = QApplication.instance() or desktop_app()
     a.setQuitOnLastWindowClosed(False)
     init_ui(a)
     return a
@@ -626,3 +626,350 @@ def test_manual_search_and_return_to_navigation(window):
     assert not d.query.text() and "Shift + F1" in d.content.toPlainText()
     d.close()
     d.deleteLater()
+
+
+def test_click_right_side_and_middle_of_short_options(window):
+    w = window
+    i = w.inspector
+    i.tabs.buttons["object"].click()
+    for k in ("three_line", "repeat_header", "no_split"):
+        opt = i.opts[k]
+        off = not opt.isChecked()
+        assert opt.isVisible()
+        QTest.mouseClick(opt, Qt.MouseButton.LeftButton)
+        assert opt.isChecked() == off and getattr(w.state.profile.settings, k) == off
+    wait_result(w)
+    assert "三线表" in w.result.blocks[31].modified
+    box = i.opts["three_line"]
+    point = box.rect().center()
+    point.setX(box.width() - 6)
+    QTest.mouseClick(box, Qt.MouseButton.LeftButton, pos=point)
+    wait_result(w)
+    assert "三线表" not in w.result.blocks[31].modified
+
+
+def test_category_filters_and_detail_header_do_not_overlap(window):
+    w = window
+    w.stage.change_mode("details")
+    d = w.stage.details
+    for width in (1430, 1000, 800):
+        w.resize(width, 600)
+        QTest.qWait(70)
+        choose(d.category, "math")
+        assert all(w.result.blocks[i].contains_formula for i in d.model.rows)
+        assert len(d.model.rows) < w.result.stats["formulas"]
+        assert "7 个公式" in d.count.text()
+        assert d.filters.geometry().right() < d.category.geometry().left()
+        assert d.category.geometry().right() < d.hint.geometry().left()
+        assert d.count.geometry().right() <= d.width()
+        choose(d.category, "structure")
+        assert len(d.model.rows) == 2
+        choose(d.category, "heading")
+        choose(d.filters, "changes")
+        assert d.model.rows and all(
+            w.result.blocks[i].heading and w.result.blocks[i].modified for i in d.model.rows
+        )
+        w.stage.show_changes("changes")
+        assert d.category.currentData() == "all"
+        choose(d.filters, "all")
+    w.stage.reset()
+    assert d.category.currentData() == "all" and d.filters.currentData() == "all"
+
+
+def test_pages_confirm_keyboard_reopen_and_invalidate(window, app):
+    w = window
+    app.setActiveWindow(w)
+    stage = w.stage
+    QTest.keyClick(w, Qt.Key.Key_3, Qt.KeyboardModifier.ControlModifier)
+    QTest.qWait(60)
+    browser = w.nav.browser
+    after = stage.views[1]
+    assert browser.isVisible() and browser.can_review
+    assert len(browser.model.items) == after.num_pages == 3
+    stage.go(0)
+    QTest.keyClick(w, Qt.Key.Key_Return, Qt.KeyboardModifier.ControlModifier)
+    assert browser.confirmed == {0} and after.current_page() == 1
+    stage.change_mode("details")
+    assert not browser.can_review and not browser.check.isVisible()
+    item = browser.model.index(1)
+    QTest.mouseClick(
+        browser.view.viewport(), Qt.MouseButton.LeftButton, pos=browser.view.visualRect(item).center()
+    )
+    assert stage.stack.currentIndex() == 0 and after.current_page() == 1
+    browser.filter.choose("pending")
+    assert len(browser.model.items) == 2
+    browser.check.click()
+    assert after.current_page() == 2
+    browser.check.click()
+    assert browser.confirmed == {0, 1, 2} and not browser.model.items
+    browser.filter.choose("all")
+    browser.check.click()
+    assert w._reviewed_pages() == (1, 2)
+    w._scheme(ENGINEERING)
+    wait_result(w)
+    until(lambda: stage.fresh and browser.can_review)
+    assert after.num_pages == 4
+    assert browser.confirmed == set()
+    assert not w._reviewed_pages()
+    stage.change_mode("before")
+    assert not browser.can_review and not browser.check_panel.isVisible()
+    stage.change_mode("split")
+    assert browser.can_review and browser.paper == after
+
+
+def test_mixed_page_size_fit_and_slider(window, tmp_path):
+    from PyQt6.QtGui import QPdfWriter, QPageLayout, QPainter
+
+    doc = tmp_path / "mixed.pdf"
+    pdf = QPdfWriter(str(doc))
+    p = QPainter(pdf)
+    p.drawText(100, 300, "P1")
+    pdf.setPageOrientation(QPageLayout.Orientation.Landscape)
+    assert pdf.newPage()
+    p.drawText(100, 300, "L2")
+    pdf.setPageOrientation(QPageLayout.Orientation.Portrait)
+    assert pdf.newPage()
+    p.drawText(100, 300, "P3")
+    p.end()
+    del pdf
+    w = window
+    stage = w.stage
+    stage.show_proof(doc, doc)
+    stage.change_mode("after")
+    stage.set_zoom("fit")
+    w._pages()
+    browser = w.nav.browser
+    until(lambda: not stage.views[1].index_timer.isActive())
+    browser.filter.choose("wide")
+    assert [x.number for x in browser.model.items] == [1]
+    view = stage.views[1]
+    for n in [0, 1, 2, 1, 0]:
+        stage.go(n)
+        assert view.current_page() == n and stage.page.value() == n + 1
+        rect = view._rect(n)
+        assert rect.width() <= view.viewport().width() and rect.height() <= view.viewport().height()
+        assert (rect.width() > rect.height()) == (n == 1)
+    stage.focus_page()
+    QTest.keyClicks(stage.page.lineEdit(), "2")
+    QTest.keyClick(stage.page.lineEdit(), Qt.Key.Key_Return)
+    assert view.current_page() == 1 and browser.active == 1
+    assert "横向" in stage.page_nums[1].text()
+
+
+def test_only_unique_plain_paragraph_endings_can_be_tightened():
+    from studio.analysis import Block
+    from studio.anchors import AnchorMap
+
+    text = "这一段是用于测试末行匹配的普通文字，最后一行只能出现单个汉字和句号。"
+    lines = text[:-2] + "\n" + text[-2:]
+
+    def make(i=0, **kwargs):
+        return Block(i, "paragraph", text, "body", target={"size": 12}, **kwargs)
+
+    a = AnchorMap([make()])
+    a._review_last_lines(2, lines, {0: None})
+    assert a.short_lines == {0: 2}
+    a = AnchorMap([make(), make(1)])
+    a._review_last_lines(2, lines, {0: None, 1: None})
+    assert not a.short_lines
+    for key in ("locked", "numbered", "formula", "figures", "fixed_tracking", "skipped"):
+        a = AnchorMap([make(**{key: True})])
+        a._review_last_lines(2, lines, {0: None})
+        assert not a.short_lines
+
+
+def test_proof_marks_and_report_stay_separate(window, tmp_path):
+    w = window
+    w._pages()
+    w.nav.browser.confirm()
+    w.export_file("report", tmp_path / "review.html")
+    until(lambda: not w._exporting)
+    text = (tmp_path / "review.html").read_text(encoding="utf8")
+    assert "1 / 3 页" in text and 'data-page="1"' in text
+    assert "已确认该页" in text and 'id="cat"' in text
+    assert "Content-Security-Policy" in text and "http://" not in text
+    w.stage.invalidate()
+    assert not w._reviewed_pages() and not w._report_locations()
+
+
+def test_status_clock_and_staying_in_details(window):
+    w = window
+    s = w.stage
+    s.change_mode("details")
+    s.status("正在准备", "loading")
+    assert not s.show_when_ready.isChecked() and s.proof_tick.isActive() and s.show_when_ready.isVisible()
+    s.change_mode("split")
+    s.change_mode("details")
+    toggle = s.show_when_ready
+    QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+    s.status("正在分页", "loading")
+    assert toggle.isChecked()
+    until(lambda: "秒" in s.doc_state.full_text, 2000)
+    assert "正在分页" in s.doc_state.full_text
+    QTest.mouseClick(toggle, Qt.MouseButton.LeftButton)
+    before, after = (v.path for v in s.views)
+    s.show_proof(before, after, switch=toggle.isChecked())
+    assert s.stack.currentIndex() == 1 and not s.proof_tick.isActive() and not toggle.isVisible()
+    s.status("重试", "loading")
+    assert s.proof_tick.isActive()
+    s.reset()
+    assert not s.proof_tick.isActive() and toggle.isChecked() and not toggle.isVisible()
+
+
+def test_audit_resume_pending_pages(window):
+    from PyQt6.QtCore import QTimer
+    from PyQt6.QtWidgets import QPushButton, QProgressBar
+    from studio.review import AuditDialog
+
+    w = window
+    w._pages()
+    w.stage.go(0)
+    browser = w.nav.browser
+    browser.check.click()
+    w.stage.go(0)
+    w.stage.change_mode("before")
+    w.nav.segment.buttons["outline"].click()
+    record = []
+
+    def confirm():
+        for dialog in QApplication.topLevelWidgets():
+            if isinstance(dialog, AuditDialog) and dialog.isVisible():
+                bar = dialog.findChild(QProgressBar)
+                record.append((bar.value(), bar.maximum()))
+                next(b for b in dialog.findChildren(QPushButton) if b.text() == "继续逐页确认").click()
+                return
+        QTimer.singleShot(50, confirm)
+
+    QTimer.singleShot(100, confirm)
+    w.audit.click()
+    assert record == [(1, 3)] and w.stage.layout_mode == "after"
+    assert browser.isVisible() and browser.filter.currentData() == "pending"
+    assert browser.active == 1 and browser.model.lookup == {1: 0, 2: 1}
+    browser.filter.choose("all")
+    w.stage.go(0)
+    browser.filter.choose("pending")
+    assert browser.active == 0
+    browser.filter.activated.emit(browser.filter.currentIndex())
+    assert browser.active == 1
+
+
+def test_equation_crop_includes_left_and_right_and_ignores_other_lines(window, tmp_path):
+    from PyQt6.QtGui import QPdfWriter, QPainter, QColor
+    from studio.fragments import equation_crop
+
+    doc = tmp_path / "equation.pdf"
+    writer = QPdfWriter(str(doc))
+    writer.setResolution(72)
+    painter = QPainter(writer)
+    # 以可控的实心块标出公式、它的编号、以及上下两段正文。
+    for x, y, w, h in ((80, 60, 380, 10), (162, 90, 174, 20), (430, 94, 21, 11), (80, 140, 380, 10)):
+        painter.fillRect(x, y, w, h, QColor("black"))
+    painter.end()
+    offset = writer.pageLayout().paintRectPixels(72).top()
+    del writer
+    s = window.stage
+    s.show_proof(doc, doc)
+    view = s.views[1]
+    image = equation_crop(view.doc, 0, 100 + offset)
+    assert image is not None and not image.isNull()
+    assert 13 < image.width() / image.height() < 15
+    assert equation_crop(view.doc, 0, 480) is None
+    assert equation_crop(view.doc, 0, -12) is None
+
+
+def test_wrapped_table_header_keeps_coordinate_offsets():
+    from studio.anchors import AnchorMap
+    from studio.analysis import Block
+
+    cells = ["站号", "漂移 / (μs/s)", "绝对偏差"]
+    table = Block(0, "table", "测试表", "table")
+    doc = AnchorMap([table] + [Block(i + 1, "paragraph", s, "cell", table=0, row=0) for i, s in enumerate(cells)])
+    rows = ["站号 漂移 /\r\n", "(μs/s)\r\n", "绝对偏差\r\n", "下一段"]
+    assert doc._joined_row(rows, 0) == 2
+    assert doc._joined_row(rows[:-2], 0) == 0
+    assert doc._joined_row(rows, 1) == 1
+    assert doc._joined_row(["站号 漂移 /\r\n", "(ms)", "绝对偏差"], 0) == 0
+
+
+def test_compare_gallery_hotkeys_outline_follow_and_trust(window, app):
+    w = window
+    app.setActiveWindow(w)
+    stage = w.stage
+    d = stage.details
+    QTest.keyClick(w, Qt.Key.Key_5, Qt.KeyboardModifier.ControlModifier)
+    until(lambda: stage.stack.currentIndex() == 1 and d.category.currentData() == "gallery")
+    assert len(d.model.rows) >= 2
+    assert all(w.result.blocks[i].role in ("picture", "table") for i in d.model.rows)
+    assert "节选" in d.hint.full_text
+    assert d.view.sizeHintForRow(0) > 200
+    d.view.scrollToBottom()
+    QTest.qWait(180)
+    reading = d.reading()
+    assert w.nav.delegate.reading == max(
+        (b.id for b in w.result.blocks if b.heading and b.id <= reading), default=-1
+    )
+    assert w._selection == -1
+    index = d.model.index(0)
+    d.view.scrollTo(index)
+    QTest.qWait(40)
+    pos = d.view.visualRect(index).center()
+    QTest.mouseClick(d.view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    QTest.mouseDClick(d.view.viewport(), Qt.MouseButton.LeftButton, pos=pos)
+    until(lambda: stage.stack.currentIndex() == 0)
+    assert w._selection == d.model.rows[0]
+    QTest.keyClick(w, Qt.Key.Key_4, Qt.KeyboardModifier.ControlModifier)
+    until(lambda: d.category.currentData() == "math" and stage.stack.currentIndex() == 1)
+    assert w._selection == -1
+    assert d.view.sizeHintForRow(0) < 200 and "公式" in d.hint.full_text
+    stage.invalidate()
+    assert "刷新" in d.hint.full_text
+
+
+def test_clipped_table_sample_near_foot_is_bounded_and_complete(window, tmp_path):
+    from PyQt6.QtGui import QPdfWriter, QPainter, QColor, QPageLayout
+    from PyQt6.QtCore import QRectF
+    from studio.fragments import object_crop, _gray
+
+    pdf = tmp_path / "lines.pdf"
+    writer = QPdfWriter(str(pdf))
+    writer.setResolution(72)
+    layout = writer.pageLayout()
+    layout.setMode(QPageLayout.Mode.FullPageMode)
+    writer.setPageLayout(layout)
+    p = QPainter(writer)
+    for y in (700, 717, 734, 751):
+        p.fillRect(55, y, 460, 1, QColor("black"))
+        p.fillRect(60, y + 4, 53, 7, QColor("black"))
+    p.end()
+    del writer
+    stage = window.stage
+    stage.show_proof(pdf, pdf)
+    doc = stage.views[1].doc
+    im = object_crop(doc, 0, QRectF(59, 704, 398, 41))
+    assert im is not None and im.width() > 600
+    data, stride = _gray(im)
+    across = [data[i * stride : i * stride + im.width()].count(b"\x01") for i in range(im.height())]
+    # 第一条和最后一条横线完整，且没带入下一行数字。
+    assert max(across[:6]) > 0.9 * im.width() and max(across[-4:]) > 0.9 * im.width()
+    assert object_crop(doc, 0, QRectF(10, 10, 220, 5)) is None
+    assert object_crop(doc, 0, QRectF(10, 32, 220, 7), (400, 300)) is None
+
+
+def test_page_progress_resets_even_when_sidebar_switched(window):
+    w = window
+    w._pages()
+    w.stage.go(0)
+    w.nav.browser.confirm()
+    assert w._reviewed_pages() == (1,)
+    w.nav.segment.buttons["outline"].click()
+    assert not w.nav.browser.isVisible()
+    w._scheme(ENGINEERING)
+    wait_result(w)
+    until(lambda: w.stage.fresh)
+    assert not w.nav.browser.confirmed
+    w.undo.click()
+    wait_result(w)
+    until(lambda: w.stage.fresh)
+    assert not w._reviewed_pages()
+    w._pages()
+    assert not w.nav.browser.confirmed

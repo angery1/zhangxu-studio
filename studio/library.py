@@ -1,6 +1,7 @@
 """方案库。预览使用通用示例和真实规则，不读取当前稿件的段落。"""
 
-from PyQt6.QtCore import Qt, QRect, QSize
+from PyQt6.QtCore import Qt, QRect, QSize, QRectF
+from PyQt6.QtPdf import QPdfDocument
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import (
     QDialog,
@@ -8,6 +9,9 @@ from PyQt6.QtWidgets import (
     QListWidgetItem,
     QFrame,
     QScrollArea,
+    QStackedWidget,
+    QStyledItemDelegate,
+    QStyle,
     QWidget,
 )
 from .presets import (
@@ -17,6 +21,7 @@ from .presets import (
     DEFAULT,
     ENGINEERING,
     MANUAL,
+    LIGHT,
     ALIGNS,
     LINE,
     COLORS,
@@ -24,7 +29,9 @@ from .presets import (
     pretty_size,
 )
 from .visual import A, SUB, SP, Segment, box, label, button, line, setname, glyph, icon, ui_font
-from .navigation import draw_text
+from .navigation import draw_text, fill_round
+from .visual import ASSETS, ALIGN, INK, TINT, pixmap, ElidedLabel
+from .specimens import typeface, typeset_text
 
 SAMPLES = {
     "title": "观测系统设计",
@@ -119,12 +126,154 @@ class RuleRow(QWidget):
         self.update()
 
 
+DEMOS = {DEFAULT: "typeset", ENGINEERING: "engineering", LIGHT: "headings", MANUAL: "original"}
+
+
+class SchemeChoice(QStyledItemDelegate):
+    """以文字和符号同时区分方案，离线绘制选择状态。"""
+
+    def paint(self, p, option, index):
+        name = index.data(Qt.ItemDataRole.UserRole)
+        if not name:
+            return
+        p.save()
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = option.rect.adjusted(1, 1, -1, -1)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        if selected or option.state & QStyle.StateFlag.State_MouseOver:
+            fill_round(p, r, TINT if selected else "#EDEFF2", 10)
+        symbol, color, bg, note = {
+            DEFAULT: ("book", "#146CDB", "#E4EEFF", "学术论文与参考文献"),
+            ENGINEERING: ("tune", "#087962", "#DEF4ED", "图表、目录与混合分节"),
+            LIGHT: ("tree", "#7756B6", "#EFE9FF", "只处理多级标题"),
+            MANUAL: ("edit", "#966026", "#FBEDDC", "从原格式开始"),
+        }.get(name, ("stack", SUB, "#E9ECF0", "导入的方案" if name.startswith("旧版 · ") else "自定义样式"))
+        x = r.x() + 10
+        y = r.center().y()
+        fill_round(p, QRect(x, y - 17, 34, 34), "#FFFFFF" if selected else bg, 10)
+        p.drawPixmap(x + 8, y - 9, pixmap(symbol, color, 18))
+        x += 44
+        width = r.right() - x - 5
+        draw_text(
+            p, QRect(x, y - 22, width, 24), name.removeprefix("旧版 · "), 14, "#055DBF" if selected else INK, 600
+        )
+        draw_text(p, QRect(x, y + 2, width, 20), note, 11, "#395B80" if selected else SUB)
+        p.restore()
+
+
+class SampleSheet(QFrame):
+    """只解析应用中随附的通用 Word 样页。只保留当前页面的一张小图。"""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("well")
+        self.setAccessibleName("内置示例分页")
+        self.setSizePolicy(SP.Ignored, SP.Expanding)
+        self.doc = QPdfDocument(self)
+        self.cache = None
+        self.key = None
+        self.at = 0
+        content = box(self, True, (8, 9, 8, 6))
+        content.addStretch()
+        controls = box(gap=4)
+        controls.addStretch()
+        self.prev = button("", "left", "上一张内置样页", size=14, width=25)
+        self.next = button("", "right", "下一张内置样页", size=14, width=25)
+        self.prev.clicked.connect(lambda: self.turn(-1))
+        self.next.clicked.connect(lambda: self.turn(1))
+        self.position = label("", "small")
+        controls.addWidget(self.prev)
+        controls.addWidget(self.position)
+        controls.addWidget(self.next)
+        controls.addStretch()
+        content.addLayout(controls)
+
+    def load(self, name):
+        self.doc.close()
+        self.cache = self.key = None
+        self.at = 0
+        stem = DEMOS.get(name)
+        if not stem or self.doc.load(str(ASSETS / (stem + ".pdf"))) != QPdfDocument.Error.None_:
+            return False
+        self.turn(0)
+        return bool(self.doc.pageCount())
+
+    def turn(self, delta):
+        n = self.doc.pageCount()
+        if not n:
+            return
+        self.at = min(n - 1, max(0, self.at + delta))
+        self.prev.setEnabled(self.at > 0)
+        self.next.setEnabled(self.at + 1 < n)
+        self.position.setText(f"样页   {self.at + 1} / {n}")
+        self.update()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.doc.pageCount():
+            return
+        size = self.doc.pagePointSize(self.at)
+        if size.isEmpty():
+            return
+        scale = min((self.width() - 28) / size.width(), (self.height() - 60) / size.height())
+        if scale <= 0:
+            return
+        w, h = round(size.width() * scale), round(size.height() * scale)
+        rect = QRectF(round((self.width() - w) / 2), round((self.height() - 36 - h) / 2), w, h)
+        key = (self.at, w, h, self.devicePixelRatioF())
+        if self.key != key:
+            self.key = key
+            dpr = min(3, self.devicePixelRatioF() * 1.55)
+            self.cache = self.doc.render(self.at, QSize(max(1, round(w * dpr)), max(1, round(h * dpr))))
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        for pad, alpha in ((6, 3), (4, 5), (2, 8), (1, 12)):
+            p.fillRect(rect.adjusted(-pad, -pad + 1, pad, pad + 2), QColor(21, 39, 64, alpha))
+        p.fillRect(rect, QColor("white"))
+        p.drawImage(rect, self.cache)
+
+
+class StyleFact(QWidget):
+    def __init__(self, key):
+        super().__init__()
+        self.key = key
+        self.rule = None
+        self.setSizePolicy(SP.Ignored, SP.Fixed)
+        self.setFixedHeight(90)
+
+    def bind(self, profile):
+        self.rule = profile.rules[self.key]
+        info = " · ".join(rule_info(self.rule)) if self.rule.enabled else "保留原样"
+        self.setAccessibleName(LABELS[self.key] + " · " + info)
+        self.setToolTip(self.accessibleName())
+        self.update()
+
+    def paintEvent(self, event):
+        r = self.rule
+        if not r:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
+        typeset_text(p, QRectF(0, 5, self.width(), 19), LABELS[self.key], ui_font(12, 500), SUB, ALIGN.AlignLeft)
+        if r.enabled:
+            tone = "#" + r.color if r.color not in ("auto", "keep") else INK
+            font = typeface(r.cn, r.en, int(max(16, min(25, r.size * 1.38))), r.bold == "on", r.italic == "on")
+            typeset_text(p, QRectF(0, 22, self.width(), 34), SAMPLES[self.key], font, tone, ALIGN.AlignLeft)
+            parts = rule_info(r)
+            desc = f"{r.cn or '原字体'}  ·  {pretty_size(r.size)}  ·  {parts[1].split('  ·  ')[1]}"
+            typeset_text(p, QRectF(0, 55, self.width(), 21), desc, ui_font(12), SUB, ALIGN.AlignLeft)
+        else:
+            typeset_text(p, QRectF(0, 32, self.width(), 30), "沿用原稿", ui_font(16, 500), INK, ALIGN.AlignLeft)
+        p.setPen(QColor("#EBEDF1"))
+        p.drawLine(0, 88, self.width(), 88)
+
+
 class ProfileLibrary(QDialog):
     def __init__(self, parent, cfg, current):
         super().__init__(parent)
         self.setWindowTitle("方案库")
         self.setMinimumSize(707, 461)
-        self.resize(min(872, parent.width() - 42), min(673, parent.height() - 44))
+        self.resize(min(954, parent.width() - 42), min(708, parent.height() - 44))
         self.cfg = cfg
         self.current = current
         self.pick = ""
@@ -132,7 +281,7 @@ class ProfileLibrary(QDialog):
         hd = box(margin=(21, 14, 19, 13), gap=9)
         hd.addWidget(glyph("library", A, 20))
         hd.addWidget(label("排版方案库", "title"))
-        hd.addWidget(label("选择后预览，应用后可撤销", "caption"))
+        hd.addWidget(label("单击预览，双击应用", "caption"))
         hd.addStretch()
         self.learn = button(" 从样稿提取样式", "tray", "从合格的 DOCX 采集排版规则", "flat", 16)
         self.learn.clicked.connect(self._learn)
@@ -141,8 +290,8 @@ class ProfileLibrary(QDialog):
         layout.addWidget(line())
         body = box()
         side = setname(QFrame(), "profileSide")
-        side.setStyleSheet("QFrame#profileSide{background:#F8F9FC;border-right:1px solid #E1E5ED;}")
-        side.setFixedWidth(225 if self.width() > 790 else 200)
+        side.setStyleSheet("QFrame#profileSide{background:#F7F8FA;border-right:1px solid #E4E6EA;}")
+        side.setFixedWidth(235 if self.width() > 806 else 197)
         column = box(side, True, (12, 16, 12, 12), 11)
         self.groups = Segment([("builtin", "内置"), ("my", "我的"), ("old", "旧版")])
         self.groups.changed.connect(self.filter)
@@ -151,42 +300,78 @@ class ProfileLibrary(QDialog):
         self.names.setFrameShape(QFrame.Shape.NoFrame)
         self.names.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.names.setAccessibleName("可用方案")
-        self.names.setStyleSheet("""
-        QListWidget{background:transparent;border:0;font-size:14px;outline:0;}
-        QListWidget::item{border-radius:8px;padding:0 8px;border:1px solid transparent;}
-        QListWidget::item:hover{background:#EDEFF6;}
-        QListWidget::item:selected{background:white;border-color:#C9CDF8;color:#4449BA;font-weight:600;}
-        """)
+        self.names.setItemDelegate(SchemeChoice(self.names))
+        self.names.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.names.setSpacing(2)
         self.names.currentItemChanged.connect(self._preview)
         self.names.itemDoubleClicked.connect(lambda *_: self._apply())
         column.addWidget(self.names, 1)
         note = label("当前使用", "small")
         column.addWidget(note)
-        self.current_text = label(current.name, "accent")
-        self.current_text.setSizePolicy(SP.Ignored, SP.Preferred)
-        self.current_text.setWordWrap(True)
+        self.current_text = ElidedLabel(current.name, "accent")
         column.addWidget(self.current_text)
         body.addWidget(side)
         preview = box(vertical=True, margin=(18, 15, 18, 12), gap=8)
         bar = box(gap=8)
-        self.title = label("", "count")
+        self.title = ElidedLabel("", "count")
         self.title.setSizePolicy(SP.Ignored, SP.Preferred)
         bar.addWidget(self.title, 1)
         self.tag = label("", "dimPill")
         bar.addWidget(self.tag)
+        self.tabs = Segment([("page", "样页"), ("rules", "样式明细")])
+        self.tabs.setFixedWidth(158)
+        self.tabs.changed.connect(self._view_mode)
+        self.tabs.changed.connect(lambda key: setattr(self, "prefer_rules", key == "rules"))
+        bar.addWidget(self.tabs)
         preview.addLayout(bar)
         self.description = label("", "caption")
         self.description.setWordWrap(True)
         self.description.setSizePolicy(SP.Ignored, SP.Preferred)
         preview.addWidget(self.description)
-        preview.addWidget(line())
+        preview.addSpacing(4)
+        self.views = QStackedWidget()
+        self.overview = QWidget()
+        overview = box(self.overview, gap=21)
+        self.sheet = SampleSheet()
+        overview.addWidget(self.sheet, 11)
+        facts = QScrollArea()
+        facts.setWidgetResizable(True)
+        facts.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        facts.setFrameShape(QFrame.Shape.NoFrame)
+        facts.setSizePolicy(SP.Ignored, SP.Preferred)
+        paper = setname(QWidget(), "panel")
+        column = box(paper, True, (1, 0, 7, 3), gap=0)
+        self.facts = []
+        for key in ("h1", "body", "h6", "figcap"):
+            fact = StyleFact(key)
+            column.addWidget(fact)
+            self.facts.append(fact)
+        self.behaviour = label("", "caption")
+        self.behaviour.setSizePolicy(SP.Ignored, SP.Preferred)
+        self.behaviour.setWordWrap(True)
+        column.addSpacing(13)
+        column.addWidget(self.behaviour)
+        column.addStretch()
+        facts.setWidget(paper)
+        overview.addWidget(facts, 10)
+        self.views.addWidget(self.overview)
         self.panel = QScrollArea()
         self.panel.setWidgetResizable(True)
         self.panel.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.panel.setFrameShape(QFrame.Shape.NoFrame)
         self.panel.setStyleSheet("QScrollArea {background:white;border:none;}")
-        preview.addWidget(self.panel, 1)
+        self.views.addWidget(self.panel)
+        self.empty = setname(QFrame(), "well")
+        empty = box(self.empty, True, margin=16, gap=12)
+        empty.addStretch()
+        empty.addWidget(glyph("stack", A, 31), 0, ALIGN.AlignCenter)
+        empty.addWidget(label("把常用的排版格式存到这里", "bold"), 0, ALIGN.AlignCenter)
+        take = button(" 从样稿提取", "tray", kind="link", color=A)
+        take.clicked.connect(self._learn)
+        empty.addWidget(take, 0, ALIGN.AlignCenter)
+        empty.addStretch()
+        self.views.addWidget(self.empty)
+        preview.addWidget(self.views, 1)
         self.page = label("", "small")
         self.page.setWordWrap(True)
         self.page.setSizePolicy(SP.Ignored, SP.Preferred)
@@ -195,7 +380,8 @@ class ProfileLibrary(QDialog):
         layout.addLayout(body, 1)
         layout.addWidget(line())
         foot = box(margin=(19, 12, 19, 14), gap=9)
-        foot.addWidget(label("示意文字仅展示字形，悬停可查看详细数值。", "small"))
+        self.hint = ElidedLabel("", "small")
+        foot.addWidget(self.hint, 6)
         foot.addStretch()
         cancel = button("取消", kind="flat")
         cancel.clicked.connect(self.reject)
@@ -220,7 +406,7 @@ class ProfileLibrary(QDialog):
                 name, "tree" if name in BUILTINS else "stack"
             )
             row = QListWidgetItem(icon(symbol, A, 17), name.removeprefix("旧版 · "))
-            row.setSizeHint(QSize(125, 43))
+            row.setSizeHint(QSize(125, 61))
             row.setData(Qt.ItemDataRole.UserRole, name)
             row.setToolTip(name)
             self.names.addItem(row)
@@ -229,11 +415,22 @@ class ProfileLibrary(QDialog):
         else:
             self._preview(None)
 
+    def _view_mode(self, key):
+        self.tabs.set(key)
+        self.views.setCurrentIndex(0 if key == "page" else 1)
+        self.hint.setText(
+            "内置示例的 Word 分页，可用箭头翻页。"
+            if key == "page"
+            else "将鼠标移到样式上可查看间距、缩进和分页设置。"
+        )
+
     def _preview(self, item, *_):
         name = item.data(Qt.ItemDataRole.UserRole) if item else ""
         self.apply.setEnabled(bool(name))
-        self.panel.setVisible(bool(name))
         if not name:
+            self.views.setCurrentIndex(2)
+            self.hint.setText("样式保存在本机。")
+            self.tabs.hide()
             self.title.setText("还没有保存的方案")
             self.description.setText("调整好样式后，按 Ctrl + Shift + S 保存。也可以从一份排版合格的文稿中提取。")
             self.tag.hide()
@@ -242,6 +439,11 @@ class ProfileLibrary(QDialog):
         p = self.cfg.profiles[name]
         self.title.setText(name)
         self.title.setToolTip(name)
+        show_sample = self.sheet.load(name)
+        self.tabs.setVisible(show_sample)
+        self._view_mode("page" if show_sample and not getattr(self, "prefer_rules", False) else "rules")
+        for fact in self.facts:
+            fact.bind(p)
         self.tag.setText(f"启用 {sum(r.enabled for r in p.rules.values())} 类")
         self.tag.show()
         self.description.setText(
@@ -272,6 +474,23 @@ class ProfileLibrary(QDialog):
         self.panel.setWidget(page)
         self.panel.verticalScrollBar().setValue(0)
         s = p.settings
+        actions = [
+            txt
+            for key, txt in (
+                ("fit_objects", "宽图表适应版心"),
+                ("keep_small", "短表尽量同页"),
+                ("rotate_margins", "横页交换边距"),
+                ("repeat_header", "跨页重复表头"),
+                ("sync_pages", "核对引用页码"),
+                ("heading_outline", "同步标题大纲"),
+            )
+            if getattr(s, key)
+        ]
+        self.behaviour.setText(
+            "\n".join("   ·   ".join(actions[i : i + 2]) for i in range(0, min(4, len(actions)), 2))
+            if actions
+            else "其余内容按原稿保留。"
+        )
         limits = (
             f"页边距（厘米）  上 {s.top:g}   下 {s.bottom:g}   左 {s.left:g}   右 {s.right:g}"
             if s.margins
@@ -280,6 +499,8 @@ class ProfileLibrary(QDialog):
         if name == ENGINEERING:
             limits += "。四至九级采用小四宋体加粗，可按项目要求调整。"
         self.page.setText(limits)
+        self.page.setToolTip(limits)
+        self.behaviour.parentWidget().layout().activate()
         self.apply.setText("恢复方案默认值" if name == self.current.name and self.current != p else "应用方案")
 
     def _apply(self):

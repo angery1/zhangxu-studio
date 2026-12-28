@@ -21,7 +21,10 @@ def _pairs(view, other, page):
         if not match:
             continue
         b = view.anchor.blocks[idx]
-        if b.table >= 0 or (not b.heading and len(b.text) < 6):
+        row = idx in getattr(view.anchor, "row_leads", ())
+        if not row and (b.table >= 0 or (not b.heading and len(b.text) < 6)):
+            continue
+        if getattr(b, "role", None) == "toc":
             continue
         target, tbox = match
         if not 0 <= target < other.num_pages:

@@ -29,7 +29,7 @@ def _value(d, key):
     v = d.get(key)
     if v is None:
         return "继承"
-    if key == "size":
+    if key in ("size", "tracking"):
         return f"{v:g} 磅"
     if key == "color":
         return COLORS.get(v, "#" + str(v))
@@ -52,6 +52,7 @@ def _value(d, key):
 
 
 KEYS = {
+    "tracking": "字距",
     "size": "字号",
     "line": "行距",
     "cn": "中文",

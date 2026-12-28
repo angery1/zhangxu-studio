@@ -4,10 +4,11 @@ from __future__ import annotations
 from datetime import datetime
 from html import escape
 
-from PyQt6.QtWidgets import QDialog, QPlainTextEdit, QTextBrowser, QGridLayout, QFrame
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QDialog, QPlainTextEdit, QTextBrowser, QGridLayout, QFrame, QScrollArea, QWidget
 
 from . import NAME, VERSION
-from .visual import button, label, box, Combo, setname, glyph, line, A, ElidedLabel
+from .visual import button, label, box, Combo, setname, glyph, line, A, ElidedLabel, SP
 from .presets import LABELS, ALIGNS
 from .stage import compute_target, line_description, summary
 
@@ -23,8 +24,12 @@ def visible(d, name):
     if name == "indent":
         return f"{v:g} 字符"
     if name == "color":
-        return "自动" if v == "auto" else "#" + str(v)
-    if name == "size":
+        return {"auto": "自动", "000000": "黑色"}.get(v, "#" + str(v))
+    if name == "cn":
+        return {"simsun": "宋体", "simhei": "黑体", "kaiti": "楷体", "fangsong": "仿宋"}.get(
+            str(v).lower(), str(v)
+        )
+    if name in ("size", "tracking"):
         return f"{v:g} 磅"
     if name == "align":
         return ALIGNS.get(v, v)
@@ -41,66 +46,295 @@ def indicators(s):
     )
 
 
-def report_html(source, state, result, proof=None):
+def report_html(source, state, result, proof=None, locations=None, confirmed=()):
+    """独立离线清单。所有来自文档的字符串只进入转义后的文本节点。"""
     s = result.stats
-    memo = (
-        "、".join(result.notices)
-        if result.notices
-        else "原件中的文字、公式、图形、固定域内容与书签已经过保护校验。"
-    )
-    cols = ("文档位置", "段落类别", "原稿摘录", "识别依据", "应用前", "应用后", "改动与核对事项")
+    locations = locations or {}
+    confirmed = set(confirmed)
+    pages = f"{proof[0]} 分页，原稿 {proof[1]} 页，排版后 {proof[2]} 页。" if proof else "尚无可用的完整分页。"
+    memo = " ".join(result.notices) if result.notices else "正文、公式、图形、域代码与书签已通过保护校验。"
+    cols = ("文档位置", "段落类别", "原稿摘录", "识别依据", "原稿格式", "排版后格式", "改动与核对事项")
     rows = []
+    counts = {}
     for b in result.blocks:
-        if b.role == "blank" or not (b.modified or b.review or b.skipped or b.locked or b.id in state.overrides):
+        if not b.visible_content or not (
+            b.modified or b.review or b.skipped or b.locked or b.id in state.overrides
+        ):
             continue
+        label = LABELS[b.role]
+        counts[label] = counts.get(label, 0) + 1
         todo = "  ".join(filter(None, ("单独调整" if b.local else "", b.outcome, b.review, "、".join(b.modified))))
         if not todo and b.locked:
             todo = "受保护，保留原样"
         loc = f"#{b.id + 1}" + (f" · 表内第 {b.row + 1} 行" if b.table >= 0 else "")
-        if b.table >= 0 and b.role == "cell":
-            loc = f"#{b.id + 1} · 表内第 {b.row + 1} 行"
-        row = [
-            loc,
-            LABELS[b.role],
-            b.display[:100],
-            b.reason,
-            summary(b.original),
-            summary(compute_target(b)),
-            todo,
-        ]
-        rows.append('<tr class="warn">' if b.review else "<tr>")
-        rows += ["<td>" + escape(str(v)) + "</td>" for v in row] + ["</tr>"]
-    pages = f"{proof[0]} 分页，原稿 {proof[1]} 页，排版后 {proof[2]} 页。" if proof else "未关联已核对的分页结果。"
+        original, page = locations.get(b.id, ("", ""))
+        if original or page:
+            loc += f"\n第 {original or '—'} → {page or '—'} 页"
+        if page in confirmed:
+            loc += "\n已确认该页"
+        flags = " ".join(
+            x
+            for x, on in (
+                ("change", b.modified),
+                ("warn", b.review),
+                ("keep", b.skipped),
+                ("local", b.local),
+                ("lock", b.locked),
+                ("confirmed", page in confirmed),
+            )
+            if on
+        )
+        entry = (loc, label, b.display[:100], b.reason, summary(b.original), summary(compute_target(b)), todo)
+        rows.append(
+            f'<tr class="{flags}" data-page="{page}">'
+            + "".join("<td>" + escape(str(v)) + "</td>" for v in entry)
+            + "</tr>"
+        )
+    categories = "".join(
+        f'<option value="{escape(key)}">{escape(key)}（{cnt}）</option>' for key, cnt in counts.items()
+    )
+    page_opts = ""
+    if proof and locations:
+        page_opts = (
+            '<select id="page" aria-label="按排版后的页码筛选"><option value="">全部页码</option>'
+            + "".join(f'<option value="{i}">第 {i} 页</option>' for i in range(1, proof[2] + 1))
+            + "</select>"
+        )
+    flow = "，".join(
+        f"{name} {s[key]} {unit}"
+        for key, name, unit in (
+            ("pictures_fitted", "等比缩小图形", "处"),
+            ("tables_fitted", "收窄表格", "张"),
+            ("tables_kept", "短表尽量同页", "张"),
+            ("toc_fitted", "调整目录", "项"),
+            ("page_refs", "可核对的内部页码", "处"),
+        )
+        if s.get(key)
+    )
+    if flow:
+        flow += "。"
+    reviewed = f"已在当前会话确认 {len(confirmed)} / {proof[2]} 页。" if proof and locations else ""
     return (
-        """<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+        """<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>排版清单 · 章序 Studio</title><style>
-body{margin:0 auto;max-width:1450px;background:#f6f7fb;color:#222c42;font:15px/1.65 "MiSans","Microsoft YaHei",sans-serif;padding:36px 3vw}
-h1{font-size:26px;margin:12px 0 18px}header{color:#5155c7;font-weight:bold}
-section{padding:16px 22px;border:1px solid #e0e3ec;border-radius:12px;background:white}
-p{margin:5px 0}small{color:#5b6580}table{margin:22px 0;background:white;border-collapse:collapse;width:100%;font-size:13px}
-th,td{padding:12px 10px;vertical-align:top;text-align:left;min-width:60px;word-break:break-word;border-bottom:1px solid #e2e6ed}
-th{position:sticky;top:0;background:#e9ecf8;color:#353a6c}tr.warn{background:#fff5e4}code{overflow-wrap:anywhere}
-@media print{body{padding:0;background:white}th{position:static}tr,section{break-inside:avoid}@page{size:A4 landscape;margin:12mm}}
-</style><body>"""
+*{box-sizing:border-box}body{margin:0 auto;max-width:1650px;background:#f5f5f7;color:#1d1d20;font:15px/1.65 "MiSans","Microsoft YaHei",sans-serif;padding:36px 3vw}
+h1{font-size:26px;line-height:1.4;margin:10px 0 20px;overflow-wrap:anywhere}header{color:#0762cc;font-weight:650}
+section{padding:16px 22px;border:1px solid #e7e8ec;border-radius:14px;background:white}
+p{margin:4px 0}small,output{color:#545962}table{background:white;border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:12px 10px;vertical-align:top;text-align:left;min-width:80px;overflow-wrap:anywhere;border-bottom:1px solid #e5e7ea}
+td:first-child{white-space:pre-line;color:#555c66;min-width:119px;font-variant-numeric:tabular-nums}
+th{position:sticky;top:0;background:#e8edf4;color:#333841}tbody tr:hover{background:#eff6ff}tr.warn{background:#fff5e4}code{overflow-wrap:anywhere}
+nav[hidden]{display:none}nav{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:18px 0}
+input,select,button{border:1px solid #e0e2e7;background:white;border-radius:9px;padding:7px 12px;font:inherit;font-size:14px;color:#222}
+input{flex:1;min-width:180px}button,select{cursor:pointer}button{color:#0762cc}output{font-size:14px}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #148aff}footer{padding-top:18px}
+@media(max-width:850px){main{overflow:auto}table{min-width:980px}}
+@media print{body{padding:0;background:white}nav{display:none}th{position:static}main{overflow:visible}table{min-width:0;font-size:10px}td,th{padding:5px}tr,section{break-inside:avoid}@page{size:A4 landscape;margin:12mm}}
+</style></head><body>"""
         + f"<header>章序 Studio　/　排版清单</header><h1>{escape(source.title)}</h1><section>"
-        f"<p><b>{escape(state.profile.name)}</b>　·　{datetime.now():%Y-%m-%d %H:%M}　·　{escape(pages)}</p>"
-        f"<p>{indicators(s)}</p><p>调整 {s['changed']} 项，新增 {s['added']} 处题注，更新 {s['margins']} 个分节的页边距。"
-        f"待人工核对 {s['review']} 项。</p><p>{escape(memo)}</p>"
-        f"<small>原文件 SHA-256　<code>{source.fingerprint}</code><br>正文之外 {s['parts']} 个包条目已逐项核对。"
-        "位置编号包含空段、表格及单元格。应用前为可解析的样式属性，最终外观以 Word 分页为准。</small></section>"
-        "<table><thead><tr>"
-        + "".join(f"<th>{x}</th>" for x in cols)
+        f"<p><b>{escape(state.profile.name)}</b>　·　{datetime.now():%Y-%m-%d %H:%M}　·　{escape(pages)}{reviewed}</p>"
+        f"<p>{indicators(s)}</p><p>调整 {s['changed']} 项，新增 {s['added']} 处题注，改变 {s['margins']} 个分节的页边距。"
+        f"待核对 {s['review']} 项。{flow}</p><p>{escape(memo)}</p>"
+        f"<small>原稿 SHA-256　<code>{escape(source.fingerprint)}</code><br>已核对正文之外的 {s['parts']} 个文件部件。"
+        "位置编号含空段和单元格。页码按原稿 → 排版稿列出，表示预览中的物理页，仅供定位。原稿摘录可能包含旧页码。</small></section>"
+        '<nav hidden id="bar"><input id="q" type="search" autocomplete="off" placeholder="搜索摘录、位置或修改项" aria-label="搜索清单">'
+        '<select id="cat" aria-label="按类别筛选"><option value="">全部类别</option>' + categories + "</select>"
+        '<select id="flag" aria-label="按状态筛选"><option value="">全部状态</option><option value="change">已调整</option><option value="local">单独调整</option>'
+        '<option value="warn">待核对</option><option value="keep">已保留</option><option value="lock">受保护</option><option value="confirmed">所在页已确认</option></select>'
+        + page_opts
+        + '<button id="reset">重置</button><output id="total" aria-live="polite"></output></nav>'
+        "<main><table><thead><tr>"
+        + "".join(f"<th>{c}</th>" for c in cols)
         + "</tr></thead><tbody>"
         + "".join(rows)
-        + f"</tbody></table><small>章序 Studio {VERSION}　·　本地生成，清单含文稿摘录。</small></body></html>"
+        + f"</tbody></table></main><footer><small>章序 Studio {VERSION}　·　本机生成，含原稿摘录，请妥善保管。</small></footer>"
+        + """<script>
+const get=id=>document.getElementById(id), rows=Array.from(document.querySelectorAll("tbody tr"))
+const q=get("q"),cat=get("cat"),flag=get("flag"),page=get("page")
+function filter(){
+  const v=q.value.trim().toLowerCase()
+  let n=0
+  for(const tr of rows){
+    const show=(!cat.value||tr.cells[1].textContent===cat.value)&&(!flag.value||tr.classList.contains(flag.value))&&
+      (!page||!page.value||tr.dataset.page===page.value)&&(!v||tr.textContent.toLowerCase().includes(v))
+    tr.hidden=!show
+    if(show)n++
+  }
+  get("total").textContent=n+" / "+rows.length+" 项"
+}
+get("bar").hidden=false
+get("bar").addEventListener("input",filter)
+get("reset").onclick=()=>{for(const el of [q,cat,flag,page])if(el)el.value="";filter();q.focus()}
+filter()
+</script></body></html>"""
     ).encode("utf8")
+
+
+class AuditDialog(QDialog):
+    """结构校验和人工检查进度分开显示，手动确认仅对当前分页有效。"""
+
+    def __init__(self, parent, result, proof, confirmed, has_index, ends):
+        super().__init__(parent)
+        from PyQt6.QtWidgets import QProgressBar
+        from .visual import GREEN, ALIGN
+
+        self.action = None
+        self.setWindowTitle("检查结果")
+        self.setMinimumWidth(470)
+        self.resize(548, min(570, max(425, parent.height() - 60)))
+        s = result.stats
+        root = box(self, True, 20, 12)
+        head = box(gap=8)
+        head.addWidget(glyph("shield", GREEN, 23))
+        head.addWidget(label("文档结构校验通过", "title"))
+        head.addStretch()
+        head.addWidget(
+            label(f"排版 {result.elapsed:.2f} 秒", "dimPill", "仅统计识别、排版和文档校验，不含等待分页的时间。")
+        )
+        root.addLayout(head)
+        self.scroll = QScrollArea()
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        panel = setname(QWidget(), "panel")
+        self.scroll.setWidget(panel)
+        root.addWidget(self.scroll, 1)
+        body = box(panel, True, (0, 0, 6, 0), 12)
+
+        def note(layout, text, kind="caption"):
+            item = label(text, kind)
+            item.setWordWrap(True)
+            item.setSizePolicy(SP.Ignored, SP.Preferred)
+            layout.addWidget(item)
+
+        def section(title, symbol):
+            header = box(gap=6)
+            header.addWidget(glyph(symbol, A, 16))
+            header.addWidget(label(title, "bold"))
+            header.addStretch()
+            body.addLayout(header)
+            return header
+
+        def action(target, caption, kind="link"):
+            btn = button(caption, kind=kind)
+            btn.clicked.connect(lambda: self._finish(target))
+            return btn
+
+        metrics = setname(QFrame(), "well")
+        grid = box(metrics, margin=(6, 10, 6, 10), gap=1)
+        for key, title in (
+            ("headings", "标题"),
+            ("formulas", "公式"),
+            ("figures", "图形"),
+            ("tables", "表格"),
+            ("fields", "原有域"),
+        ):
+            if grid.count():
+                grid.addWidget(line(True))
+            col = box(vertical=True, gap=1)
+            number = label(f"{s[key]:,}", "count")
+            name = label(title, "small")
+            for w in (number, name):
+                w.setAlignment(ALIGN.AlignCenter)
+                col.addWidget(w)
+            grid.addLayout(col, 1)
+        body.addWidget(metrics)
+        if s["formulas"] or s["figures"] or s["tables"]:
+            quick = box(gap=9)
+            if s["formulas"]:
+                quick.addWidget(action("math", "公式对照    Ctrl+4", "flat"))
+            if any(b.role in ("picture", "table") for b in result.blocks):
+                quick.addWidget(action("gallery", "图表对照    Ctrl+5", "flat"))
+            if quick.count():
+                body.addLayout(quick)
+        note(
+            body,
+            f"已核对原有文字、公式、图形、域代码、{s['bookmarks']} 处书签和正文之外的 {s['parts']} 个文件部件。图形含 {s['charts']} 个原生图表。",
+        )
+        body.addWidget(line())
+        edits = section("版式调整", "changes")
+        edits.addWidget(action("changes", f"查看 {s['changed']:,} 项"))
+        items = []
+        for key, desc in (
+            ("margins", "调整 {} 个分节的边距"),
+            ("pictures_fitted", "等比缩小 {} 个图形"),
+            ("tables_fitted", "收窄 {} 张表"),
+            ("tables_kept", "为 {} 张短表设置同页"),
+            ("table_notes_kept", "关联 {} 处表后说明"),
+            ("toc_fitted", "整理 {} 条目录"),
+            ("added", "新增 {} 处题注"),
+        ):
+            if s.get(key):
+                items.append(desc.format(s[key]))
+        if items:
+            note(body, "，".join(items) + "。")
+        body.addWidget(line())
+        pages = section("人工检查", "eye")
+        if proof:
+            pages.addWidget(action("pages", "继续逐页确认" if len(confirmed) < proof[2] else "查看页面"))
+            row = box(gap=7)
+            row.addWidget(
+                label(f"{proof[0]} 分页    原稿 {proof[1]} 页   →   排版后 {proof[2]} 页", "captionDark")
+            )
+            row.addStretch()
+            row.addWidget(
+                label(
+                    f"已确认 {len(confirmed)} / {proof[2]} 页",
+                    "success" if len(confirmed) == proof[2] else "caption",
+                )
+            )
+            body.addLayout(row)
+            progress = QProgressBar()
+            progress.setRange(0, proof[2])
+            progress.setValue(len(confirmed))
+            progress.setFixedHeight(5)
+            progress.setTextVisible(False)
+            progress.setAccessibleName("人工逐页确认进度")
+            body.addWidget(progress)
+        else:
+            if not result.proof_block:
+                pages.addWidget(action("proof", "生成分页"))
+            note(body, "当前版式还没有可用的分页。请在定稿前检查公式、图表和分节。", "amber")
+        if ends:
+            body.addWidget(action("ends", f"检查 {ends} 个可能存在段尾孤字的段落"))
+        if s["review"]:
+            body.addWidget(action("review", f"核对 {s['review']} 条识别提示"))
+        if count := s.get("page_refs"):
+            note(
+                body,
+                f"检测到 {count} 处内部引用页码。"
+                + (
+                    "导出时仅同步本次 Word 分页能确认的数字。"
+                    if has_index
+                    else "本次未取得可同步的页码，请在 Word 中核对。"
+                ),
+                "caption" if has_index else "amber",
+            )
+        for info in result.notices:
+            note(body, info, "caption" if info.startswith("已保留已有域") else "amber")
+        if result.proof_block:
+            note(body, result.proof_block, "amber")
+        body.addStretch()
+        root.addWidget(line())
+        bar = box(gap=8)
+        bar.addWidget(action("save", "导出排版清单", "flat"))
+        bar.addStretch()
+        done = button("完成", kind="primary")
+        done.clicked.connect(self.accept)
+        bar.addWidget(done)
+        root.addLayout(bar)
+
+    def _finish(self, target):
+        self.action = target
+        self.accept()
 
 
 class BlockDialog(QDialog):
     def __init__(self, parent, b, state):
         super().__init__(parent)
         self.setWindowTitle("段落核对")
-        self.resize(570, 575)
+        self.resize(570, min(668, max(438, parent.height() - 68)))
         self.setMinimumWidth(500)
         self.command = None
         self.b = b
@@ -111,19 +345,27 @@ class BlockDialog(QDialog):
         hd.addWidget(label(f"文档位置 {b.id + 1}", "dimPill"))
         hd.addStretch()
         lay.addLayout(hd)
+        scroll = QScrollArea()
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        inner = setname(QWidget(), "panel")
+        scroll.setWidget(inner)
+        fields = box(inner, True, (0, 0, 6, 0), 10)
+        lay.addWidget(scroll, 1)
         reason = label("  ·  ".join(v for v in (b.reason, b.style and "原样式 " + b.style) if v), "caption")
         reason.setWordWrap(True)
-        lay.addWidget(reason)
+        fields.addWidget(reason)
         text = QPlainTextEdit()
         text.setReadOnly(True)
         text.setPlainText(b.display)
-        text.setMaximumHeight(100)
+        text.setMaximumHeight(78 if b.heading else 100)
         text.setMinimumHeight(60)
-        lay.addWidget(text)
+        fields.addWidget(text)
         if b.review or b.outcome:
             l = label(b.review or b.outcome, "amber" if b.review else "caption")
             l.setWordWrap(True)
-            lay.addWidget(l)
+            fields.addWidget(l)
         table = setname(QFrame(), "well")
         grid = QGridLayout(table)
         grid.setContentsMargins(14, 10, 14, 10)
@@ -136,6 +378,7 @@ class BlockDialog(QDialog):
             ("cn", "中文字体"),
             ("en", "西文字体"),
             ("size", "字号"),
+            ("tracking", "字距"),
             ("bold", "加粗"),
             ("align", "对齐"),
             ("italic", "斜体"),
@@ -148,16 +391,18 @@ class BlockDialog(QDialog):
         for row, (k, desc) in enumerate(props, 1):
             grid.addWidget(label(desc, "caption"), row, 0)
             v1, v2 = visible(b.original, k), visible(target, k)
-            grid.addWidget(ElidedLabel(v1, "captionDark"), row, 1)
-            grid.addWidget(ElidedLabel(v2, "accent" if v1 != v2 else "captionDark"), row, 2)
+            grid.addWidget(ElidedLabel(v1, "caption"), row, 1)
+            grid.addWidget(ElidedLabel(v2, "accent" if v1 != v2 else "caption"), row, 2)
         grid.setColumnStretch(1, 1)
         grid.setColumnStretch(2, 1)
-        if b.kind == "paragraph" and not b.locked and b.role != "picture":
-            lay.addWidget(table)
+        if b.kind == "paragraph" and (not b.locked or b.modified) and b.role != "picture":
+            fields.addWidget(table)
+        else:
+            table.deleteLater()
         l = label("、".join(b.modified) if b.modified else "当前未修改此项。", "caption")
         l.setWordWrap(True)
-        lay.addWidget(l)
-        lay.addStretch()
+        fields.addWidget(l)
+        fields.addStretch()
         if not b.locked and b.kind == "paragraph" and b.role != "picture":
             row = box(gap=10)
             row.addWidget(label("指定为"))
@@ -179,7 +424,9 @@ class BlockDialog(QDialog):
                 reset.clicked.connect(lambda: self._command(("keep", False)))
                 foot.addWidget(reset)
         else:
-            foot.addWidget(label("此处含保护对象，已保留。", "success"))
+            foot.addWidget(
+                label("保留域和链接，仅调整版式。" if b.modified else "此处含保护对象，已保留。", "success")
+            )
         foot.addStretch()
         done = button("关闭", kind="primary")
         done.clicked.connect(self.reject)
@@ -266,6 +513,22 @@ class GuideDialog(QDialog):
                     "「对照」显示原稿和排版稿。默认按共同段落联动，右击「联动」可改为按页码。按住 Ctrl 滚轮缩放，双击切换到适合宽度，拖动平移。",
                 ),
                 (
+                    "快速翻页与返回",
+                    "按 Ctrl + G 输入页码，回车跳转。单击 Word 生成的目录或内部引用，按 Alt + ← 返回、Alt + → 前进。只跟随当前 PDF 内的有效跳转。",
+                ),
+                (
+                    "逐页确认和横向页",
+                    "按 Ctrl + 3 查看缩略图，选「仅横向页」检查宽表。切换到「排版后」或「对照」，按 Ctrl + Enter 确认当前排版页并继续。选「未确认」补看漏页。确认只对本次分页有效，刷新或更换版式后重新检查。",
+                ),
+                (
+                    "F7 检查段尾孤字",
+                    "待排版稿定位完毕后按 F7。仅列出能唯一定位、末行只剩一个汉字和标点的普通正文。可以单独勾选，先收紧 0.2 磅试排，检查换行和后续页码。已有手动字距、手动换行或公式的段落会跳过。按 Ctrl + Z 撤销。",
+                ),
+                (
+                    "逐段查看公式和图表",
+                    "按 Ctrl + 4 对照已定位的带编号公式，按 Ctrl + 5 查看图题上方和表格开头的节选。可分别筛选改动状态和类别。双击回到对应页面。未定位的公式、复杂图文、浮动图及跨页表格请核对整页。",
+                ),
+                (
                     "本次改了哪里",
                     "下方改动栏统计相邻两次成功排版之间的差异。按 Alt + ↑ / ↓ 逐处定位。点击「逐处查看」只列本次涉及的项目，卡片左右始终比较原稿与当前版。",
                 ),
@@ -289,7 +552,11 @@ class GuideDialog(QDialog):
                 ),
                 (
                     "表格跨页",
-                    "在「图表」中启用三线表、重复表头或避免断行。复杂表会跳过部分步骤。要保留整张表，在「全文」选表格本身再点「保留原样」。",
+                    "「短表尽量同页」适用于行数少且估计高度不到半页的规则表格。长表可打开「跨页重复首行表头」和「尽量避免跨页断行」。三线表会保留顶线、表头下线和底线，合并单元格等复杂表会跳过部分操作。",
+                ),
+                (
+                    "宽图、宽表和横向分节",
+                    "在「图表」打开「宽图和宽表适应版心」，按各节有效宽度收窄普通宽表、等比缩小独立内嵌图和图表。不会放大小图。分栏、浮动、旋转、裁剪及公式布局表需要人工检查。可在「全文」选中表格本身并保留原样。",
                 ),
                 (
                     "题注和原生图表",
@@ -304,6 +571,14 @@ class GuideDialog(QDialog):
                 (
                     "定稿前检查",
                     "按 Ctrl + S 另存 Word 副本。请在 Word 更新并检查目录、交叉引用、题注、公式、页眉页脚和分页。若有变化，从最终文稿重新导出 PDF。",
+                ),
+                (
+                    "同步内部引用页码",
+                    "「工程报告」会调整普通自动目录的右侧制表位和行距。「导出时同步引用页码」仅适用于本机 Word 最新分页能确认的内部十进制 PAGEREF。锁定域、罗马页码和没有可靠结果的页码保留原值。页眉页脚、标题文字和题注编号仍在 Word 中核对。",
+                ),
+                (
+                    "查阅排版清单",
+                    "导出菜单中的 HTML 清单可离线搜索，按类别、状态或排版后页码筛选。确认进度按导出时的排版稿统计。摘录来自原稿，可能带有排版前的页码。",
                 ),
                 (
                     "文稿和样稿的区别",
@@ -330,6 +605,10 @@ class GuideDialog(QDialog):
                 (
                     "核对",
                     "F6  下一项　　 Shift + F6  上一项　　 F5  刷新分页\nPgUp / PgDn  翻页　　 Ctrl + 0  适合整页",
+                ),
+                (
+                    "页面",
+                    "Ctrl + G  跳页　　 Ctrl + 3  页面缩略图\nCtrl + 4  公式对照　　 Ctrl + 5  图表对照\nCtrl + Enter  确认并继续　　 F7  段尾孤字\nAlt + ← / →  引用跳转历史",
                 ),
                 ("界面", "Ctrl + 1 / 2  切换两侧面板　　 F11  专注预览\nShift + F1  操作教程　　 F1  使用手册"),
             ),
@@ -365,7 +644,7 @@ class GuideDialog(QDialog):
         self.list.setFixedWidth(168)
         self.list.setFrameShape(QFrame.Shape.NoFrame)
         self.list.setStyleSheet(
-            "QListWidget{background:#F8F9FC;padding:10px 6px;} QListWidget::item{padding-left:8px;border-radius:7px;margin:2px;} QListWidget::item:selected{background:#E8EBFC;color:#4349B5;font-weight:600;} QListWidget::item:hover{background:#EDEFF9;}"
+            "QListWidget{background:#F7F8FA;padding:10px 6px;} QListWidget::item{padding-left:8px;border-radius:7px;margin:2px;} QListWidget::item:selected{background:#DFECFF;color:#0666CF;font-weight:600;} QListWidget::item:hover{background:#ECEEF2;}"
         )
         for title, symbol, items in self.TOPICS:
             item = QListWidgetItem(icon(symbol, A, 16), title)
@@ -411,7 +690,7 @@ class GuideDialog(QDialog):
                     rows.append("<h3>" + escape(key) + "</h3><p>" + escape(body).replace("\n", "<br/>") + "</p>")
             if rows:
                 results.append("<h2>" + title + "</h2>" + "".join(rows))
-        doc = "<style>h2{font-size:20px;color:#1C2335;margin:3px 0 16px;} h3{font-size:15px;color:#29334C;margin:15px 0 5px;}p{font-size:14px;color:#4C586F;line-height:150%;margin:0 0 10px;}</style>"
+        doc = "<style>h2{font-size:20px;color:#1D1D20;margin:3px 0 16px;} h3{font-size:15px;color:#252729;margin:15px 0 5px;}p{font-size:14px;color:#4B5058;line-height:150%;margin:0 0 10px;}</style>"
         self.content.setHtml(
             doc + ("".join(results) or "<h3>没有找到相关说明</h3><p>请换一个词，或选择左侧目录。</p>")
         )

@@ -98,7 +98,7 @@ def _word(root, pairs, conversion):
     app = doc = None
     initial_pids = set(win32process.EnumProcesses())
     try:
-        _emit(root, phase="正在启动独立的 Word 分页进程")
+        _emit(root, phase="正在启动 Word 分页")
         app = win32com.client.DispatchEx("Word.Application")
         if app.Documents.Count != 0 or app.Visible:
             app = None
@@ -113,7 +113,15 @@ def _word(root, pairs, conversion):
                     return
                 _emit(
                     root,
-                    phase="正在转换旧版 Word 文件" if conversion else f"Word 正在分页  {index + 1}/{len(pairs)}",
+                    phase="正在转换旧版 Word 文件"
+                    if conversion
+                    else (
+                        "正在分页 · 原稿 1 / 2"
+                        if index == 0 and len(pairs) == 2
+                        else "正在分页 · 排版稿 2 / 2"
+                        if len(pairs) == 2
+                        else "正在生成排版稿分页"
+                    ),
                 )
                 doc = app.Documents.Open(
                     str(source),
@@ -149,10 +157,19 @@ def _word(root, pairs, conversion):
                     else:
                         # 仅导出固定版面。不执行宏，不更新域，不回写原文件。
                         doc.ExportAsFixedFormat(
-                            str(target), 17, False, 0, 0, 1, 1, 0, False, False, 0, False, True, False
+                            str(target), 17, False, 0, 0, 1, 1, 0, False, False, 1, False, True, False
                         )
                         if not _valid_pdf(target):
                             raise RuntimeError("Word 导出的页面无效。")
+                        if index == len(pairs) - 1 and (root / "check_pages").exists():
+                            _emit(root, phase="正在核对目录和交叉引用页码")
+                            try:
+                                from .references import collect_pages
+
+                                collect_pages(doc, source, target, root / "stop")
+                            except Exception:
+                                # 页码索引是附加信息。未取得时保留原缓存，不影响已生成的 PDF。
+                                _emit(root, page_index=False)
                     _emit(root, complete=index, engine="Word")
                 finally:
                     doc.Close(0)

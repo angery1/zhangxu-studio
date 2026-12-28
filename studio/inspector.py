@@ -5,8 +5,8 @@ from dataclasses import replace
 from collections import Counter
 import re
 
-from PyQt6.QtCore import Qt, pyqtSignal, QRectF
-from PyQt6.QtGui import QColor, QPainter, QFontDatabase, QFontMetrics, QIcon, QPixmap
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QFontDatabase, QIcon, QPixmap
 from PyQt6.QtWidgets import (
     QColorDialog,
     QWidget,
@@ -29,10 +29,9 @@ from .visual import (
     Combo,
     Spin,
     Switch,
+    CheckRow,
     icon,
-    ui_font,
     A,
-    INK,
     MUTE,
     SP,
     ALIGN,
@@ -48,71 +47,12 @@ from .presets import (
     COLORS,
     LINE,
     MARGINS,
-    Rule,
     TNR,
     pretty_size,
 )
 
 
-class TypeSample(QFrame):
-    def __init__(self):
-        super().__init__()
-        self.setFixedHeight(61)
-        self.rule = Rule()
-        self.role = "body"
-        self.setAccessibleName("样式字形预览")
-
-    def show_rule(self, key, rule):
-        self.rule, self.role = rule, key
-        self.update()
-
-    def paintEvent(self, event):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#F6F7FA"))
-        p.drawRoundedRect(QRectF(self.rect()), 8, 8)
-        r = self.rule
-        size = max(16, min(26, round(r.size * 1.55)))
-        cn = ui_font(size, 700 if r.bold == "on" else 400, r.cn or "宋体")
-        en = ui_font(size + 1, 700 if r.bold == "on" else 400, r.en or TNR)
-        cn.setItalic(r.italic == "on")
-        en.setItalic(r.italic == "on")
-        sample = {"figcap": "图 1  示意", "tabcap": "表 1  参数", "cell": "采样间隔", "ref": "参考文献"}.get(
-            self.role, "星地链路" if self.role not in HEADINGS else "研究方法"
-        )
-        letters = "Aa 0123"
-        a, b = QFontMetrics(cn), QFontMetrics(en)
-        if a.horizontalAdvance(sample) + b.horizontalAdvance(letters) + 35 > self.width():
-            letters = "Aa"
-        x = max(6, (self.width() - a.horizontalAdvance(sample) - b.horizontalAdvance(letters) - 15) // 2)
-        p.setFont(cn)
-        p.setPen(QColor("#" + r.color if r.color not in ("auto", "keep") else INK))
-        p.drawText(
-            QRectF(x, 1, self.width() - x, self.height() - 19), ALIGN.AlignLeft | ALIGN.AlignVCenter, sample
-        )
-        p.setFont(en)
-        p.setPen(QColor("#" + r.color if r.color not in ("auto", "keep") else INK))
-        p.drawText(
-            QRectF(x + a.horizontalAdvance(sample) + 15, 1, self.width(), self.height() - 19),
-            ALIGN.AlignLeft | ALIGN.AlignVCenter,
-            letters,
-        )
-        p.setFont(ui_font(11))
-        p.setPen(QColor("#677087"))
-        line_text = (
-            f"{r.line:g} 倍行距"
-            if r.line_mode == "auto"
-            else "原行距"
-            if r.line_mode == "keep"
-            else f"{LINE[r.line_mode]} {r.line:g} 磅"
-        )
-        meta = (
-            f"{r.size:g} 磅    ·    {line_text}    ·    {COLORS.get(r.color, '#' + r.color)}"
-            if r.enabled
-            else "此类保留原稿格式"
-        )
-        p.drawText(QRectF(3, 37, self.width() - 6, 19), ALIGN.AlignCenter, meta)
+from .specimens import TypeSample, MarginGuide, TableOption
 
 
 class Inspector(QWidget):
@@ -265,10 +205,14 @@ class Inspector(QWidget):
         previous = self.local_id
         self.local_id = idx
         self.local_values = local if usable else {}
+        self.sample.set_excerpt(b if usable else None)
         self.scope.setVisible(idx >= 0)
         if idx != previous or reset:
             self.scope.set("one" if self.local_values else "all")
         self.scope.buttons["one"].setText("此段已调" if self.local_values else "仅此段")
+        self.scope.buttons["all"].setText(
+            f"同类 {self.counts.get(self.current, 0):,} 段" if usable else "同类段落"
+        )
         self.reset_rule.setText("清除此段调整" if self.is_local() else "还原此类样式")
         if (idx != previous or reset or self.is_local()) and not self.loading:
             self.select(self.current)
@@ -288,7 +232,16 @@ class Inspector(QWidget):
         if isinstance(w, Combo):
             w.activated.connect(lambda _: self._style_set(name, w.currentData()))
         elif isinstance(w, Spin):
-            w.valueChanged.connect(lambda v: self._style_set(name, None if name == "indent" and v < 0 else v))
+            w.valueChanged.connect(
+                lambda v: self._style_set(
+                    name,
+                    None
+                    if (name == "indent" and v < 0 or name == "tracking" and v < -0.5)
+                    else round(v * 20) / 20
+                    if name == "tracking"
+                    else v,
+                )
+            )
         elif isinstance(w, QCheckBox):
             w.clicked.connect(lambda state: self._style_set(name, state))
         return w
@@ -342,6 +295,9 @@ class Inspector(QWidget):
             "统一黑字", tip="将所有已启用的文字样式及普通列表统一为黑色，受保护对象除外", kind="type"
         )
         self.black_all.setFixedWidth(72)
+        self.black_all.setStyleSheet(
+            "QPushButton {background:#F2F3F5; min-height:30px;} QPushButton:hover{background:#DFE5EF;}"
+        )
         self.black_all.clicked.connect(lambda: self.action.emit("black"))
         colors = QWidget()
         group = box(colors, gap=5)
@@ -379,9 +335,14 @@ class Inspector(QWidget):
         self.extra = QWidget()
         options = box(self.extra, True, gap=6)
         self._pair(options, "字形", self._control("italic", Combo(ITALIC)))
-        options.addWidget(self._control("keep_lines", QCheckBox("段中不分页")))
-        options.addWidget(self._control("next", QCheckBox("与下一段同页")))
-        options.addWidget(self._control("break_before", QCheckBox("段前分页")))
+        self.tracking = self._control("tracking", Spin(-0.55, 4, 0.05))
+        self.tracking.setSpecialValueText("保留原字距")
+        self.tracking.setSuffix("  磅")
+        self.tracking.setToolTip("负数紧缩，正数加宽。最小刻度 0.05 磅，调至最小值时沿用原始字距。")
+        self._pair(options, "字距", self.tracking)
+        options.addWidget(self._control("keep_lines", CheckRow("段中不分页")))
+        options.addWidget(self._control("next", CheckRow("与下一段同页")))
+        options.addWidget(self._control("break_before", CheckRow("段前分页")))
         form.addWidget(self.extra)
         self.advanced = button("更多字形与分页选项", "down", "控制分页和标题位置", kind="type", size=14)
         self.advanced.clicked.connect(self._advanced)
@@ -508,6 +469,7 @@ class Inspector(QWidget):
             self._sync_options()
 
     def _sync_options(self):
+        self.margin_preview.configure(self.opts)
         self.margin_fields.setEnabled(self.opts["margins"].isChecked())
         self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
         self.opts["chapter"].setEnabled(self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked())
@@ -518,19 +480,31 @@ class Inspector(QWidget):
         self._pair(layout, "插图", self._opt("picture_align", Combo(aligns)))
         layout.addWidget(
             self._opt(
-                "bind_caption", QCheckBox("图片与下方图题同页"), "只处理紧邻的嵌入式图片，保留浮动对象的锚点。"
+                "bind_caption", CheckRow("图片与下方图题同页"), "只处理紧邻的嵌入式图片，保留浮动对象的锚点。"
             )
         )
-        self._note(layout, "浮动图片、文本框及图文混排段落保持原样。题注字体可在「样式」中调整。")
+        layout.addWidget(
+            self._opt(
+                "fit_objects",
+                CheckRow("宽图和宽表适应版心"),
+                "按当前分节收窄普通宽表，等比缩小独立内嵌图片和图表。保留原始媒体和嵌入工作簿。",
+            )
+        )
+        self._note(layout, "浮动图、公式布局表和图文混排段落保留原布局。")
         layout.addWidget(line())
         self._heading(layout, "数据表格")
         self._pair(layout, "表格", self._opt("table_align", Combo(aligns)))
         for k, txt, tip in (
             ("three_line", "转换为三线表", "顶、底线 1.5 磅，表头下线 0.75 磅。"),
             ("repeat_header", "跨页重复首行表头", "仅应用到简单数据表格。"),
+            (
+                "keep_small",
+                "短表尽量同页",
+                "连接估计高度小于半页的简单短表。若紧跟一两段节末表注，也尽量与表格同页。长表照常跨页。",
+            ),
             ("no_split", "尽量避免跨页断行", "相当于关闭允许跨页断行。"),
         ):
-            layout.addWidget(self._opt(k, QCheckBox(txt), tip))
+            layout.addWidget(self._opt(k, TableOption(txt) if k == "three_line" else CheckRow(txt), tip))
         self._note(layout, "公式布局表受保护。有合并单元格的表格将跳过三线表和重复表头。")
         layout.addWidget(line())
         self._heading(layout, "补充缺失题注", "仅新增标签和编号，需在 Word 中补全题名。")
@@ -539,7 +513,7 @@ class Inspector(QWidget):
             ("add_table", "在数据表上方加表题"),
             ("chapter", "按一级标题分章编号"),
         ):
-            layout.addWidget(self._opt(k, QCheckBox(text)))
+            layout.addWidget(self._opt(k, CheckRow(text)))
         self._note(layout, "以 SEQ 域插入编号。已有同类题注时只提示核对，避免新旧编号冲突。")
 
     @staticmethod
@@ -555,6 +529,8 @@ class Inspector(QWidget):
         h.addStretch()
         h.addWidget(self._opt("margins", Switch("统一正文各节页边距")))
         layout.addLayout(h)
+        self.margin_preview = MarginGuide()
+        layout.addWidget(self.margin_preview)
         self.margin_fields = QWidget()
         grid = QGridLayout(self.margin_fields)
         grid.setHorizontalSpacing(9)
@@ -572,26 +548,43 @@ class Inspector(QWidget):
         layout.addWidget(
             self._opt(
                 "rotate_margins",
-                QCheckBox("横向页交换长短边的页边距"),
+                CheckRow("横向页交换长短边的页边距"),
                 "横向分节上、下边距分别取竖向的左、右值，左、右取上、下值。",
             )
         )
-        self._note(layout, "关闭时沿用各节原有页边距。纸张大小、横竖方向、页码、页眉页脚均保留。")
+        self._note(layout, "关闭统一页边距时保留各节原值。纸张大小、方向和页眉页脚不变。")
+        layout.addWidget(line())
+        self._heading(layout, "目录与引用")
+        layout.addWidget(
+            self._opt(
+                "fit_toc",
+                CheckRow("目录页码对齐版心"),
+                "对带 PAGEREF 的普通目录条目收窄右制表位，使用 1.25 倍行距。",
+            )
+        )
+        layout.addWidget(
+            self._opt(
+                "sync_pages",
+                CheckRow("导出时同步引用页码"),
+                "仅同步最新 Word 分页已确认的文内十进制 PAGEREF 结果。保留书签和域代码。",
+            )
+        )
+        self._note(layout, "需先生成 Word 分页。未确认的页码保持原样。")
         layout.addWidget(line())
         self._heading(layout, "保护范围")
         layout.addWidget(
-            self._opt("protect_front", QCheckBox("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。")
+            self._opt("protect_front", CheckRow("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。")
         )
         self._pair(layout, "跳过", self._opt("skip_first", Spin(0, 9999, 1, 0)))
         self.opts["skip_first"].setSuffix("  个文首段落")
-        layout.addWidget(self._opt("protect_formula", QCheckBox("避免行内公式被固定行距裁切")))
-        self._note(layout, "独立公式、域代码、自动目录、嵌入对象和修订区域默认受保护。可在全文列表按段保留原样。")
+        layout.addWidget(self._opt("protect_formula", CheckRow("避免行内公式被固定行距裁切")))
+        self._note(layout, "保留公式、域代码、嵌入对象和修订区域。可在全文列表按段保留原样。")
         layout.addWidget(line())
         self._heading(layout, "标题与分页")
-        layout.addWidget(self._opt("heading_outline", QCheckBox("同步标题的 Word 大纲级别")))
-        layout.addWidget(self._opt("widow", QCheckBox("避免孤行及末条文献单独跨页")))
-        layout.addWidget(self._opt("black_lists", QCheckBox("普通列表文字统一用黑色")))
-        self._note(layout, "不重写多级列表或目录内容。最终定稿前，建议在 Word 中更新并核对目录和交叉引用。")
+        layout.addWidget(self._opt("heading_outline", CheckRow("同步标题的 Word 大纲级别")))
+        layout.addWidget(self._opt("widow", CheckRow("避免孤行及末条文献单独跨页")))
+        layout.addWidget(self._opt("black_lists", CheckRow("普通列表文字统一用黑色")))
+        self._note(layout, "不重建多级列表和目录条目。定稿前请在 Word 中核对目录与交叉引用。")
 
     def set_schemes(self, names, custom_names=()):
         self.custom_names = set(custom_names)
@@ -618,7 +611,8 @@ class Inspector(QWidget):
         self.select(self.current)
         self.loading = False
 
-    def set_counts(self, blocks):
+    def set_counts(self, blocks, sections=()):
+        self.margin_preview.configure(self.opts, sections)
         self.counts = Counter(b.role for b in blocks)
         self._role_list()
 
@@ -640,7 +634,7 @@ class Inspector(QWidget):
         ]
         for k in keys:
             count = self.counts.get(k, 0)
-            self.roles.addItem(f"{LABELS[k]}    ·    {count} 段", k)
+            self.roles.addItem(f"{LABELS[k]}   ·   {count:,} 段", k)
         self.roles.choose(self.current)
 
     def show_tab(self, key):
@@ -669,7 +663,7 @@ class Inspector(QWidget):
         for name, w in self.style_widgets.items():
             value = getattr(r, name)
             if isinstance(w, Spin):
-                w.setValue(-1 if value is None else value)
+                w.setValue(w.minimum() if value is None else value)
             elif isinstance(w, Combo):
                 w.choose(value)
             else:

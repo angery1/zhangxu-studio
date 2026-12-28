@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light"><title>章序 Studio · 使用指南</title>
 <style>
-:root{--ink:#151c31;--text:#3c465e;--sub:#69738b;--line:#e1e5ee;--brand:#4d50cc;--grey:#f5f6fa}
+:root{--ink:#1d1d1f;--text:#3a3c40;--sub:#626872;--line:#dfe2e6;--brand:#0066cc;--grey:#f5f6f8}
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:var(--text);font:16px/1.8 MiSans,"Microsoft YaHei UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
 main,nav,footer{margin:auto;width:min(1100px,90%)}
@@ -20,8 +20,8 @@ main section{padding:38px 0;border-top:1px solid var(--line);scroll-margin-top:1
 .controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:13px}
 small{color:var(--sub);font-size:13px}.controls small{margin-left:auto}
 button{font:inherit;cursor:pointer;color:var(--text);background:white;border:none;font-size:14px;border-radius:9px;padding:6px 15px}
-button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #c2c6ff}
-button[aria-pressed=true]{background:#ebedff;color:#494dc6;font-weight:600}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #9ecfff}
+button[aria-pressed=true]{background:#e7f2ff;color:#005ebd;font-weight:600}
 button:hover{background:var(--grey)}
 figure{margin:0}figure[hidden]{display:none}
 .shot{display:block;width:100%;height:auto;max-width:100%;border:1px solid #dce1eb;border-radius:15px;box-shadow:0 12px 35px #1c274310;cursor:zoom-in}
@@ -30,24 +30,24 @@ figcaption{margin-top:13px;color:var(--sub);font-size:14px}
 .step{display:grid;grid-template-columns:37px 1fr;gap:7px}.n{color:var(--brand);font-size:14px;line-height:2.15;font-variant-numeric:tabular-nums;font-weight:650}
 p+ p{margin-top:11px}.pair{display:grid;grid-template-columns:1fr 47%;align-items:center;gap:55px}
 .pair img{width:100%;max-height:465px;object-fit:contain}.pair p{margin:14px 0}
-kbd,code{font:500 .9em/1.75 "Cascadia Mono",Consolas,"Microsoft YaHei",monospace;border:1px solid var(--line);background:#f7f8fc;padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+kbd,code{font:500 .9em/1.75 "Cascadia Mono",Consolas,"Microsoft YaHei",monospace;border:1px solid var(--line);background:#f7f8fa;padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
 kbd{white-space:nowrap}
 table{border-collapse:collapse;width:100%;margin-top:18px}td,th{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;font-size:15px}
 th{color:var(--ink);background:var(--grey);font-weight:600}td:first-child{width:20%;color:var(--ink);font-weight:600}td:nth-child(2){width:44%}
-aside{background:#f2f4ff;border-radius:11px;margin:20px 0 0;padding:15px 20px;color:#353e76;font-size:15px}
+aside{background:#f0f7ff;border-radius:11px;margin:20px 0 0;padding:15px 20px;color:#214363;font-size:15px}
 details{border-bottom:1px solid var(--line);padding:12px 0}details:last-child{border:0}summary{cursor:pointer;font-size:16px;color:var(--ink);font-weight:600}details p{padding:6px 0 1px 18px}
 .keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 28px;margin-top:20px}
 .keys span{display:flex;gap:12px;align-items:center;font-size:14px}.keys kbd{min-width:87px;text-align:center}
 footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:18px 0 40px;color:var(--sub);font-size:13px}
-dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-content;max-height:98vh;overflow:auto}dialog::backdrop{background:#10162bdc}dialog img{display:block;width:auto;height:auto;max-height:none;cursor:zoom-out}dialog button{position:fixed;top:15px;right:20px;color:#fff;background:#202638;box-shadow:0 4px 20px #12163533}dialog button:hover{background:var(--brand)}
+dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-content;max-height:98vh;overflow:auto}dialog::backdrop{background:#14181fe5}dialog img{display:block;width:auto;height:auto;max-height:none;cursor:zoom-out}dialog button{position:fixed;top:15px;right:20px;color:#fff;background:#202638;box-shadow:0 4px 20px #12163533}dialog button:hover{background:var(--brand)}
 @media(max-width:800px){nav{gap:12px}nav a{display:none}.intro{padding:32px 0 22px}.grid,.pair,.keys{grid-template-columns:1fr}.pair{gap:20px}.pair img{max-height:none}.controls small{display:none}button{padding:5px 9px}td,th{font-size:13px;padding:8px}h2{font-size:23px}main section{padding:28px 0}}
 @media print{nav a,.controls,dialog{display:none!important}.shot{box-shadow:none}section,tr,.step{break-inside:avoid}.intro{padding:20px 0}body{font-size:13px}details p{display:block}}
 </style></head>
 <body id="top">
-<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
+<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#long">长报告</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
 <main>
 <div class="intro"><div class="eyebrow">使用指南　/　Windows 64 位　·　{{version}}</div>
-<h1>从一份样稿到排版副本</h1>
+<h1>从第一处修改到逐页交稿</h1>
 <p>将压缩包完整解压，保留同目录的 <code>_internal</code> 文件夹。双击 <b>章序 Studio.exe</b>，先用内置的低轨星座论文试一遍，再拖入自己的 Word 文件。</p></div>
 <section class="workspace"><div class="controls" aria-label="切换界面截图">
 <button type="button" aria-pressed="true" data-shot="0">双栏对照</button><button type="button" aria-pressed="false" data-shot="1">六级标题</button><button type="button" aria-pressed="false" data-shot="2">逐段检查</button>
@@ -56,7 +56,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <button type="button" aria-pressed="false" data-shot="5">本次改动</button><small>点击图片查看原尺寸</small></div>
 <figure><img class="shot" src="{{workspace}}" alt="工作台左侧为大纲，中间是原稿与排版后的同页对照，右侧为排版方案"><figcaption>左侧查找内容，中间看 Word 实际分页，右侧调整样式。底栏能打开校验结果和每一条改动。</figcaption></figure>
 <figure hidden><img class="shot" src="{{outline}}" alt="定位到第六级标题缺测标记"><figcaption>单击大纲中的“缺测标记”，两侧定位到第 2 页。右侧可选择修改同类段落或仅此段。</figcaption></figure>
-<figure hidden><img class="shot" src="{{comparison}}" alt="逐段显示两版字体、行距和改动记录"><figcaption>逐段模式显示样式示意，选中项目后双击或点底部“详情”可核对具体参数。公式和图形的视觉效果请看分页。</figcaption></figure>
+<figure hidden><img class="shot" src="{{comparison}}" alt="逐段显示两版字体、行距和改动记录"><figcaption>「逐段」里可按内容类型筛选。选中一段后点「详情」核对参数。带编号的独立公式可直接对照分页截图，双击跳到对应页面。</figcaption></figure>
 <figure hidden><img class="shot" src="{{tutorial}}" alt="界面内的步骤引导，高亮方案库"><figcaption>右上角的“操作教程”可随时重看。左右方向键切换步骤，按 Esc 退出。按 F1 可以搜索使用手册。</figcaption></figure>
 <figure hidden><img class="shot" style="width:min(100%,900px);margin:auto" src="{{library}}" alt="按段落类别展示的工程报告设置"><figcaption>先浏览字号、字体和段落规则，再点“应用方案”。四至九级标题是可调的延用规则，项目有具体要求时请以项目规范为准。</figcaption></figure>
 <figure hidden><img class="shot" src="{{revision}}" alt="从科研论文切换到工程报告，可定位本次修改"><figcaption>下方改动栏比较相邻两次成功的排版。按 Alt + ↑ / ↓ 逐处定位。“逐处查看”筛出这些段落，左右仍然分别展示原稿与当前排版稿。</figcaption></figure>
@@ -66,12 +66,31 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <div class="step"><div class="n">02</div><div><h3>先校对大纲</h3><p>从左侧查看一至九级标题。按 <kbd>F6</kbd> 跳到待核对项，底部可更正类别或保留原样。按住 Ctrl 或 Shift 多选，右击可批量处理。左下三个数字可筛选公式、图形和表格。</p></div></div>
 <div class="step"><div class="n">03</div><div><h3>对照分页与局部细节</h3><p>单击一段可定位两侧。右上链条默认按内容联动，右击可改为按页码联动，单击可解除。按住 Ctrl 滚轮缩放，双击适合宽度，拖动平移。两侧页数可以不同。</p></div></div>
 <div class="step"><div class="n">04</div><div><h3>核对并另存副本</h3><p>点击「检查结果」，查看保护项目与仍待核对的段落。按 <kbd>Ctrl+S</kbd> 另存 DOCX。右上箭头还可导出 PDF、原稿副本或带摘录的 HTML 清单。默认文件名避开已有文件。</p></div></div>
-</div><aside>建议先导出 DOCX，再用 Word 打开副本，更新并核对目录、题注和交叉引用。若更新后分页改变，请从更新后的 Word 副本导出最终 PDF。</aside></section>
+</div><aside>请在最新一次 Word 分页完成后导出。打开副本抽查目录、题注和交叉引用。若还需在 Word 中更新这些域，请复查分页并从更新后的副本生成最终 PDF。</aside></section>
 <section id="engineering"><h2>试一遍工程报告排版</h2>
 <p>先在内置示例中选择「工程报告」。正文采用宋体小四和 Times New Roman，1.5 倍行距、首行缩进 2 字符。前三层标题用黑体四号加粗，一级标题段前、段后各半行。四至九级使用宋体小四加粗，保留原有编号定义。图题、表题用黑体小四，居中、固定行距 30 磅。横向页和竖向页可自动交换长短边边距。</p>
 <p>单击“缺测标记”，选择「仅此段」，把字号改为小三。按「逐处查看」检查本次修改，再用 <kbd>Ctrl+Z</kbd> 撤销。弹出的颜色和页边标记是界面提示，导出时不会写入 Word。</p>
 <p>「统一黑字」作用于已启用的普通文字样式和列表。它保留插图、图表内部配色和公式对象。链接、域结果、修订、封面、页眉页脚和其他受保护内容可能仍有原色，应在 Word 中核对。</p>
 <p>导出后若发现表格或公式靠近纸边，可到「页面」关闭统一页边距，检查分页，再决定是否微调。文末两条较短的参考文献默认尽量同页，可通过孤行控制选项调整。</p>
+</section>
+<section id="long"><div class="eyebrow">实操练习　/　六级标题 · 公式 · 横竖混排</div><h2>把一份长报告检查到最后一页</h2>
+<p>打开单独示例包里的「01 原稿.docx」，选择「工程报告」。这份模拟遥测报告有 8 章、57 个标题、16 个公式和 2 个横向节。本机 Word 2021 将 23 页原稿自动排成 28 页，选中 5 段做孤字试排后得到 27 页。字体和分页引擎会影响页数。</p>
+<div class="grid">
+<div class="step"><div class="n">01</div><div><h3>等分页时先看大纲</h3><p>查找第六级标题，检查自动编号。想留在「逐段」里继续看，可取消勾选「完成后打开对照」。底部会显示分页进度与耗时。</p></div></div>
+<div class="step"><div class="n">02</div><div><h3>试排容易漏掉的孤字</h3><p>排版稿加载后按 <kbd>F7</kbd>。每次只收紧勾选段落的普通文字，建议先试 0.2 磅。检查换行和后续分页，若效果不佳按 <kbd>Ctrl+Z</kbd>。</p></div></div>
+<div class="step"><div class="n">03</div><div><h3>确认每个横向页</h3><p>按 <kbd>Ctrl+3</kbd> 切到「页面」，筛选「仅横向页」。按 <kbd>Ctrl+G</kbd> 输入页码。在「对照」或「排版后」按 <kbd>Ctrl+Enter</kbd> 确认当前页，切回「未确认」检查漏页。</p></div></div>
+<div class="step"><div class="n">04</div><div><h3>点一次目录和文中引用</h3><p>单击分页中可跳转的页码、图号或公式引用。按 <kbd>Alt+←</kbd> 回到原处。完成时从导出菜单保存排版清单，可离线按页查看。重排或关闭文稿后请重新确认。</p></div></div>
+</div>
+<img class="shot" style="margin-top:25px" src="{{long-pages}}" loading="lazy" alt="左侧筛出横向页，原稿第 13 页和排版后第 15 页并排对照">
+<aside>长表跨页时，先看表头是否重复，再核对上一页末行和下一页首行。本次实测第 15 至 18 页依次包含 9、16、16、7 行数据。右侧的绿色页边标记只在预览中显示。</aside>
+</section>
+<section><h2>并排检查公式与编号</h2>
+<p>按 <kbd>Ctrl+4</kbd>，或点击「逐段」，筛选「全部内容」与「公式」。能定位的独立编号公式直接取自分页，双击可检查其上下文。示例里的式（4）和式（5）分别使用布局表和制表位，核对时要看右侧编号、上下标、矩阵和分式有没有裁切。无法定位或含行内公式的段落，请回到整页查看。</p>
+<img class="shot" style="margin-top:20px" src="{{math}}" loading="lazy" alt="对照两个版本的矩阵、加权残差和分式，右端保留编号">
+</section>
+<section><h2>看清插图尺寸和表格开头</h2>
+<p>按 <kbd>Ctrl+5</kbd> 或在「检查结果」里点击「图表对照」。左右两侧按同一比例展示插图，页码旁会显示图形尺寸。表格只截取开头数行，核对后双击回到整页。图题与图片不相邻、浮动或结构复杂时可能没有节选，请结合整页检查图题位置、续表和注释。</p>
+<img class="shot" style="margin-top:20px" src="{{gallery}}" loading="lazy" alt="逐段查看表格首行和 Word 原生图表，比较缩小前后的尺寸">
 </section>
 <section class="pair" id="learn"><div><div class="eyebrow">按学校或项目组规范排版</div><h2>从合格的 Word 样稿提取样式</h2>
 <p>先打开要排版的文稿。点击右侧「提取样式」，选择一份已经排好版的 DOCX。尽量选用有真实标题、正文和题注的完整样稿。</p>
@@ -83,12 +102,13 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <table><thead><tr><th>内容</th><th>软件如何处理</th><th>建议检查</th></tr></thead><tbody>
 <tr><td>标题与编号</td><td>结合内置标题、大纲级别、编号关联和文本特征识别。大纲展示常见自动序号，保留原编号定义。手动更正可同步 Word 大纲级别。</td><td>对无编号小标题、列表、断级、附录和手工目录逐项检查。已有自动编号的段落若改变层级，应在 Word 中核对编号层次。</td></tr>
 <tr><td>Word 公式与 MathType</td><td>保留原有数学对象和公式布局表。独立公式不重排。行内公式的段落可调整文字，默认将指定的固定行距改为最小值。</td><td>检查上下标、矩阵、分式、右侧编号和跨页位置。识别依赖文档结构，图片形态的公式会计入图形。</td></tr>
-<tr><td>插图、图表、题注</td><td>保留嵌入工作簿、图表数据及浮动锚点。可让独立嵌入图与紧邻下方的图题同页。默认不新增题注。</td><td>可选的 SEQ 题注只生成编号，需要自行补写题名。已有同类题注或缺少可靠的章号时会跳过补号。</td></tr>
-<tr><td>表格</td><td>普通数据表可设置三线表、跨页重复首行表头和避免跨页断行。合并单元格等复杂表跳过表头和边框重写，表内文字有独立规则。</td><td>检查长表、合并表头和换页。要完全保留一张表，在全文中选中表格本身并点「保留原样」。</td></tr>
-<tr><td>封面与分节</td><td>默认保留分节、原页边距、纸张方向、页眉页脚和页码。可在「页面」中统一四边页边距。</td><td>确认学校封面、横向大表、装订线和前言页码。独立文稿标题有单独样式，如无需更改可关掉该类开关。</td></tr>
+<tr><td>插图、图表、题注</td><td>保留嵌入工作簿、图表数据及浮动锚点。可等比缩小超出版心的独立嵌入图，尽量与下方图题同页。默认不新增题注。</td><td>可选的 SEQ 题注只生成编号，需要自行补写题名。已有同类题注或缺少可靠的章号时会跳过补号。</td></tr>
+<tr><td>表格</td><td>普通数据表可适配版心、尽量让短表同页，也可设置三线表、跨页重复首行表头和避免跨页断行。合并单元格等复杂表跳过表头和边框重写，表内文字有独立规则。</td><td>检查长表、合并表头和换页。要完全保留一张表，在全文中选中表格本身并点「保留原样」。</td></tr>
+<tr><td>封面与分节</td><td>保留分节、纸张方向、页眉页脚和页码设置。工程报告方案会统一页边距，可到「页面」关掉或调整。</td><td>确认学校封面、横向大表、装订线和前言页码。独立文稿标题有单独样式，如无需更改可关掉该类开关。</td></tr>
 <tr><td>目录、参考文献与域</td><td>对原有域代码、书签、超链接和修订区做保护。排版不会重写参考文献条目的文字和文献类型标识。</td><td>结构校验不能判断文献内容是否正确。定稿前检查 [J]、[C] 等类型标记及引用、目录页码。</td></tr>
 </tbody></table></section>
 <section id="faq"><h2>常见问题</h2>
+<details><summary>为什么导出的目录或引用仍需复查？</summary><p>在「页面」开启「导出时同步引用页码」，并等待当前版本 Word 分页完成。只同步能确认目标的内部十进制 PAGEREF 页码。复杂域、锁定域、罗马数字、外部引用、目录标题文字及新增条目需在 Word 复查。仅有逐段预览或使用 LibreOffice 时不进行这项同步。</p></details>
 <details><summary>可以关闭过渡动画吗？</summary><p>点击「打开文档」右侧箭头，勾选「减少动态效果」。软件也会读取 Windows 的客户端动画设置。普通静态选中效果仍保留。</p></details>
 <details open><summary>为什么刚改完样式，右栏还写着“上次分页”？</summary><p>结构识别与分页分开执行。先用「逐段」看最新样式，点击「刷新分页」或按 F5 可主动更新。大型文稿可从「打开文档」右侧箭头关闭自动分页，调完多个参数再集中刷新。开启自动分页时会短暂复用独立的 Word 进程，空闲后退出。</p></details>
 <details><summary>只看到逐段预览，能继续工作吗？</summary><p>可以。完整分页优先使用本机 Microsoft Word。未安装 Word 时程序会尝试 LibreOffice，版式可能不同。都不可用时仍可检查样式和导出 DOCX。含外链模板、外部数据域或特定控件的文件会限制分页。</p></details>
@@ -103,7 +123,8 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <span><kbd>Ctrl+O</kbd>打开文稿</span><span><kbd>Ctrl+S</kbd>导出 Word 副本</span><span><kbd>Ctrl+Shift+S</kbd>保存新方案</span>
 <span><kbd>Ctrl+F</kbd>查找段落</span><span><kbd>Ctrl+Z / Y</kbd>撤销、重做</span><span><kbd>F6</kbd>下一项待核对</span>
 <span><kbd>Ctrl+1 / 2</kbd>切换左右面板</span><span><kbd>F11</kbd>专注预览</span><span><kbd>Shift+F6</kbd>上一项待核对</span>
-<span><kbd>Ctrl+0</kbd>适合整页</span><span><kbd>PgUp / PgDn</kbd>上页、下页</span><span><kbd>F5</kbd>刷新分页</span>
+<span><kbd>Ctrl+3</kbd>页面缩略图</span><span><kbd>Ctrl+4</kbd>公式对照</span><span><kbd>Ctrl+5</kbd>图表对照</span><span><kbd>Ctrl+G</kbd>输入页码</span><span><kbd>Ctrl+Enter</kbd>确认排版页</span>
+<span><kbd>Alt+← / →</kbd>引用跳转历史</span><span><kbd>F7</kbd>检查段尾孤字</span><span><kbd>Ctrl+0</kbd>适合整页</span><span><kbd>PgUp / PgDn</kbd>上页、下页</span><span><kbd>F5</kbd>刷新分页</span>
 </div></section></main>
 <footer><span>章序 Studio　·　{{version}}　·　离线指南</span><a href="#top">返回顶部 ↑</a></footer>
 <dialog aria-label="大图预览"><button type="button">关闭　Esc</button><img alt="界面大图"></dialog>

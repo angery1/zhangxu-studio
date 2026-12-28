@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import re
+from bisect import bisect_right
 from PyQt6.QtCore import (
     QEvent,
     QAbstractListModel,
@@ -27,6 +28,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .presets import LABELS, HEADINGS
+from .thumbnails import PageBrowser
 from .visual import (
     box,
     label,
@@ -111,9 +113,14 @@ class NavDelegate(QStyledItemDelegate):
         self.compact = True
         self.parents = set()
         self.closed = set()
+        self.pages = {}
+        self.reading = -1
 
     def sizeHint(self, option, idx):
-        return QSize(100, 35 if self.compact else 54)
+        if not self.compact:
+            return QSize(100, 56)
+        b = idx.data(Qt.ItemDataRole.UserRole)
+        return QSize(100, 52 if b and b.role in HEADINGS and b.level >= 4 else 35)
 
     def paint(self, p, option, index):
         b = index.data(Qt.ItemDataRole.UserRole)
@@ -124,13 +131,27 @@ class NavDelegate(QStyledItemDelegate):
         selected = option.state & QStyle.StateFlag.State_Selected
         hover = option.state & QStyle.StateFlag.State_MouseOver
         r = option.rect.adjusted(1, 1, -1, -1)
-        if selected or hover:
-            fill_round(p, r, TINT if selected else "#F0F2F7", 7)
+        active = self.compact and b.id == self.reading and not self.parent().selectionModel().hasSelection()
+        if selected or hover or active:
+            fill_round(p, r, TINT if selected else "#EBEDF0" if hover else "#E6ECF4", 8)
+        if active and not selected:
+            fill_round(p, r.adjusted(0, 9, -r.width() + 3, -9), A, 1.5)
         x, y, w, h = r.x() + 10, r.y(), r.width() - 18, r.height()
-        color = A if selected else INK if b.heading and b.level <= 2 else "#464F63"
+        color = A if selected else INK if b.heading and b.level <= 2 else "#454B55"
         if self.compact:
             level = b.level if b.role in HEADINGS else 0
-            offset = min(42, max(0, (level - 1)) * 8)
+            if b.id in self.pages and w > 154:
+                draw_text(
+                    p,
+                    QRect(x + w - 28, y, 27, h),
+                    str(self.pages[b.id] + 1),
+                    11,
+                    A if selected else SUB,
+                    500,
+                    ALIGN.AlignRight,
+                )
+                w -= 31
+            offset = min(28, max(0, (level - 1)) * 6)
             if level and b.id in self.parents:
                 glyph_name = "right" if b.id in self.closed else "down"
                 p.drawPixmap(x + offset - 4, y + (h - 14) // 2, pixmap(glyph_name, A if selected else SUB, 14))
@@ -138,7 +159,17 @@ class NavDelegate(QStyledItemDelegate):
                 offset += 13
             text = b.display
             prefix = re.match(r"^(\d+(?:\.\d+){0,8})[\s.、]+(.+)$", text)
-            if level and b.list_label:
+            if level >= 4:
+                num = b.list_label or (prefix[1] if prefix else "")
+                if num:
+                    hint = f"{LABELS[b.role][:2]}   ·   {num}"
+                    text = (b.excerpt or b.text or LABELS[b.role]) if b.list_label else prefix[2]
+                else:
+                    hint = LABELS[b.role]
+                draw_text(p, QRect(x + offset, y + 3, w - offset, 18), hint, 11, A if selected else SUB, 500)
+                y += 20
+                h = 26
+            elif level and b.list_label:
                 n = min(w - offset - 46, QFontMetrics(ui_font(12, 500)).horizontalAdvance(b.list_label) + 10)
                 draw_text(p, QRect(x + offset, y, n, h), b.list_label, 12, A if selected else SUB, 500)
                 offset += n
@@ -163,12 +194,16 @@ class NavDelegate(QStyledItemDelegate):
             )
         else:
             role = LABELS[b.role]
+            if b.id in self.pages:
+                role += f"   ·   {self.pages[b.id] + 1} 页"
             draw_text(
                 p, QRect(x, y + 2, w - 44, 23), role, 12, ORANGE if b.review else A if selected else SUB, 550
             )
             status = (
                 "保留"
                 if b.skipped
+                else "版式"
+                if b.locked and b.modified
                 else "保护"
                 if b.locked
                 else "单独"
@@ -219,13 +254,19 @@ class Navigation(QWidget):
         hd.addWidget(self.close_side)
         layout.addLayout(hd)
         outer = box(vertical=True, margin=(13, 0, 13, 8), gap=11)
-        self.segment = Segment([("outline", "大纲"), ("all", "全文"), ("review", "待核对")])
+        self.segment = Segment([("outline", "大纲"), ("pages", "页面"), ("all", "全文"), ("review", "核对")])
+        self.segment.buttons["pages"].setToolTip("按缩略图定位，筛选横向页与改动页  Ctrl+3")
+        self.paper = None
+        self.paper_after = True
+        self.paper_fresh = False
+        self.index_stamp = None
         self.segment.changed.connect(self._switch)
         self.segment.buttons["review"].setToolTip("只查看建议人工确认的段落")
         outer.addWidget(self.segment)
-        search = box(gap=5)
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索全文   Ctrl+F")
+        self.search_bar = QWidget()
+        search = box(self.search_bar, gap=5)
+        self.search = setname(QLineEdit(), "search")
+        self.search.setPlaceholderText("搜索全文     Ctrl+F")
         self.search.setClearButtonEnabled(True)
         self.search.addAction(icon("search", MUTE, 15), QLineEdit.ActionPosition.LeadingPosition)
         self.search.setAccessibleName("检索标题和正文")
@@ -240,7 +281,7 @@ class Navigation(QWidget):
         self.filter.clicked.connect(self._filter_menu)
         search.addWidget(self.search, 1)
         search.addWidget(self.filter)
-        outer.addLayout(search)
+        outer.addWidget(self.search_bar)
         layout.addLayout(outer)
         self.notice = setname(QWidget(), "notice")
         bar = box(self.notice, margin=(17, 1, 12, 4))
@@ -258,7 +299,7 @@ class Navigation(QWidget):
         self.view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
         self.view.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.view.setMouseTracking(True)
-        self.view.setUniformItemSizes(True)
+        self.view.setUniformItemSizes(False)
         self.view.setAccessibleName("文档结构")
         self.model = Blocks(self)
         self.delegate = NavDelegate(self.view)
@@ -276,10 +317,14 @@ class Navigation(QWidget):
         self.empty.setAlignment(ALIGN.AlignCenter)
         self.empty.setWordWrap(True)
         self.stack.addWidget(self.empty)
+        self.browser = PageBrowser()
+        self.stack.addWidget(self.browser)
         wrap = box(margin=(9, 0, 5, 10))
         wrap.addWidget(self.stack)
         layout.addLayout(wrap, 1)
-        layout.addWidget(line())
+        self.overview = QWidget()
+        bottom = box(self.overview, True)
+        bottom.addWidget(line())
         foot = box(vertical=True, margin=(15, 14, 15, 12), gap=9)
         heading = box(gap=6)
         heading.addWidget(label("文档概览", "captionDark"))
@@ -302,7 +347,49 @@ class Navigation(QWidget):
                 facts.addWidget(line(True))
             facts.addWidget(w, 1)
         foot.addLayout(facts)
-        layout.addLayout(foot)
+        bottom.addLayout(foot)
+        layout.addWidget(self.overview)
+
+    def update_position(self, view, after, fresh, detail=None):
+        self.paper, self.paper_after, self.paper_fresh = view, after, fresh
+        if not view or not view.doc:
+            if detail is not None:
+                self._reading(-1, detail)
+            return
+        if self.segment.value() == "pages":
+            self.browser.update_paper(view, after, fresh)
+        stamp = (view.path, id(view.anchor), id(self.blocks), view.index_timer.isActive())
+        if stamp != self.index_stamp:
+            self.index_stamp = stamp
+            self.delegate.pages = {idx: loc[0] for idx, loc in view.anchor.locations.items()}
+            for idx, loc in view.anchor.bookmarks.items():
+                self.delegate.pages.setdefault(idx, loc[0])
+            self.reading_pages = {}
+            last = -1
+            for page in range(view.num_pages):
+                heads = [
+                    i for i in view.anchor.pages.get(page, {}) if i < len(self.blocks) and self.blocks[i].heading
+                ]
+                self.reading_pages[page] = min(heads, default=last)
+                last = max(heads, default=last)
+            self.view.viewport().update()
+        self._reading(self.reading_pages.get(view.current_page(), -1), detail)
+
+    def _reading(self, reading, detail):
+        if detail is not None:
+            heads = getattr(self, "heading_ids", ())
+            limit = bisect_right(heads, detail)
+            reading = heads[limit - 1] if limit else -1
+        if reading != self.delegate.reading:
+            self.delegate.reading = reading
+            self.view.viewport().update()
+            if (
+                not self.view.selectionModel().hasSelection()
+                and self.delegate.compact
+                and reading in self.model.lookup
+                and not self.view.underMouse()
+            ):
+                self.view.scrollTo(self.model.index(self.model.lookup[reading]))
 
     def _fold(self, idx):
         if idx not in self.delegate.parents:
@@ -325,7 +412,7 @@ class Navigation(QWidget):
                 q = self.view.indexAt(event.position().toPoint())
                 if q.isValid():
                     b = q.data(Qt.ItemDataRole.UserRole)
-                    x = 8 + min(42, max(0, b.level - 1) * 8)
+                    x = 9 + min(28, max(0, b.level - 1) * 6)
                     if b.id in self.delegate.parents and x - 4 <= event.position().x() <= x + 16:
                         self._fold(b.id)
                         return True
@@ -486,6 +573,7 @@ class Navigation(QWidget):
         self.blocks = result.blocks
         self.stats = result.stats
         heads = [b for b in self.blocks if b.heading]
+        self.heading_ids = [b.id for b in heads]
         self.delegate.parents = {
             b.id
             for b, c in zip(heads, heads[1:])
@@ -493,13 +581,18 @@ class Navigation(QWidget):
         }
         self.delegate.closed.intersection_update(self.delegate.parents)
         if reset:
+            self.paper = None
+            self.browser.reset()
+            self.index_stamp = None
+            self.delegate.pages = {}
+            self.delegate.reading = -1
             self.delegate.closed.clear()
             self.search.clear()
             self.filter_key = "all"
             self.current = -1
             self.segment.set("outline" if any(b.heading for b in self.blocks) else "all")
         n = self.stats["review"]
-        self.segment.buttons["review"].setText("核对 " + str(n) if n else "核对")
+        self.segment.buttons["review"].setText("核对" + (" ·" if n else ""))
         self.segment.buttons["review"].setToolTip(f"{n} 处建议人工核对")
         self.depth.setText(
             f"{self.stats['headings']} 个标题  ·  {self.stats['max_level']} 级"
@@ -511,20 +604,31 @@ class Navigation(QWidget):
             ("picture", "figures", "图形"),
             ("table", "tables", "表格"),
         ):
-            self.facts[key].setText(str(self.stats[k]))
+            self.facts[key].setText(f" {self.stats[k]}")
             self.facts[key].setToolTip(f"{title} {self.stats[k]} 个，点击查看所在段落")
         self.refresh()
 
     def refresh(self):
         mode = self.segment.value()
+        self.search_bar.setVisible(mode != "pages")
+        self.overview.setVisible(mode != "pages")
+        if mode == "pages":
+            self.notice.hide()
+            self.stack.setCurrentIndex(2)
+            self.browser.update_paper(self.paper, self.paper_after, self.paper_fresh)
+            return
         keyword = self.search.text().strip().casefold()
         k = self.filter_key
         ids = []
         folded_level = None
         for b in self.blocks:
-            if b.role == "blank":
+            if not b.visible_content:
                 continue
-            if mode == "outline" and not (b.heading or b.kind == "group" and b.role == "toc"):
+            if mode == "outline" and not (
+                b.heading
+                or b.role == "toc"
+                and (b.kind == "group" or "".join(b.text.split()).lower() in ("目录", "contents"))
+            ):
                 continue
             if mode == "outline":
                 if folded_level and b.role in HEADINGS and b.level > folded_level:
@@ -539,7 +643,7 @@ class Navigation(QWidget):
                     "single": b.local,
                     "protected": b.locked,
                     "heading": b.role in HEADINGS,
-                    "formula": b.formula or b.role == "equation",
+                    "formula": b.contains_formula,
                     "picture": b.figures,
                     "table": b.kind == "table",
                     "caps": b.role in ("figcap", "tabcap"),
@@ -555,6 +659,7 @@ class Navigation(QWidget):
         self.notice.setVisible(mode != "outline" and (bool(keyword) or k != "all"))
         self.summary.setText(f"{self.categories()[k]}  ·  {len(ids)} 项")
         self.delegate.compact = mode == "outline"
+        self.view.setUniformItemSizes(not self.delegate.compact)
         self.model.assign(self.blocks, ids)
         self.stack.setCurrentIndex(0 if ids else 1)
         self.empty.setText(

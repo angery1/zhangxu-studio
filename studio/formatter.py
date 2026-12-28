@@ -15,76 +15,9 @@ from .analysis import Block, analyze, Styles, LEVEL_NAME
 from .docxio import W, M, DocumentError, read_package, write_package, val, flag
 from .presets import Profile, Rule, Options, HEADINGS
 
-# 子节点按 WordprocessingML 顺序插入，原来存在的节点不重排。
-_ORDERS = {
-    "p": "pPr",
-    "r": "rPr",
-    "tbl": "tblPr tblGrid",
-    "tr": "tblPrEx trPr",
-    "tc": "tcPr",
-    "pPr": (
-        "pStyle keepNext keepLines pageBreakBefore framePr widowControl numPr suppressLineNumbers "
-        "pBdr shd tabs suppressAutoHyphens kinsoku wordWrap overflowPunct topLinePunct autoSpaceDE "
-        "autoSpaceDN bidi adjustRightInd snapToGrid spacing ind contextualSpacing mirrorIndents "
-        "suppressOverlap jc textDirection textAlignment textboxTightWrap outlineLvl divId cnfStyle "
-        "rPr sectPr pPrChange"
-    ),
-    "rPr": (
-        "rStyle rFonts b bCs i iCs caps smallCaps strike dstrike outline shadow emboss imprint noProof "
-        "snapToGrid vanish webHidden color spacing w kern position sz szCs highlight u effect bdr shd "
-        "fitText vertAlign rtl cs em lang eastAsianLayout specVanish oMath rPrChange"
-    ),
-    "tblPr": (
-        "tblStyle tblpPr tblOverlap bidiVisual tblStyleRowBandSize tblStyleColBandSize "
-        "tblW jc tblCellSpacing tblInd tblBorders shd tblLayout tblCellMar tblLook tblCaption "
-        "tblDescription tblPrChange"
-    ),
-    "trPr": (
-        "cnfStyle divId gridBefore gridAfter wBefore wAfter cantSplit trHeight tblHeader "
-        "tblCellSpacing jc hidden ins del trPrChange"
-    ),
-    "tcPr": (
-        "cnfStyle tcW gridSpan hMerge vMerge tcBorders shd noWrap tcMar textDirection "
-        "tcFitText vAlign hideMark headers cellIns cellDel cellMerge tcPrChange"
-    ),
-    "tblBorders": "top left start bottom right end insideH insideV",
-    "tcBorders": "top left start bottom right end insideH insideV tl2br tr2bl",
-    "sectPr": "headerReference footerReference footnotePr endnotePr type pgSz pgMar paperSrc pgBorders lnNumType pgNumType cols",
-}
-ORDER = {W + k: {W + t: i for i, t in enumerate(tags.split())} for k, tags in _ORDERS.items()}
-
-
-def ensure(parent, tag):
-    full = W + tag
-    elem = parent.find(full)
-    if elem is not None:
-        return elem
-    order = ORDER.get(parent.tag, {})
-    elem = ET.Element(full)
-    priority = order.get(full, 900)
-    for i, sibling in enumerate(parent):
-        if order.get(sibling.tag, 1000) > priority:
-            parent.insert(i, elem)
-            return elem
-    parent.append(elem)
-    return elem
-
-
-def attr(n, key, x):
-    if x is None:
-        if W + key in n.attrib:
-            del n.attrib[W + key]
-            return True
-        return False
-    v = str(x)
-    if n.get(W + key) != v:
-        n.set(W + key, v)
-        return True
-    return False
-
-
-def put(n, tag, x="1"):
-    return attr(ensure(n, tag), "val", x)
+from .wordattrs import ensure, attr, put
+from .flow import adapt_sections, section_sizes
+from .references import eligible_references
 
 
 def _font(rp, rule, changes):
@@ -97,6 +30,8 @@ def _font(rp, rule, changes):
         ):
             if value and (attr(fonts, name, value) | attr(fonts, ref, None)):
                 changes.add(label)
+    if rule.tracking is not None and put(rp, "spacing", round(rule.tracking * 20)):
+        changes.add("字距")
     if put(rp, "sz", round(rule.size * 2)):
         changes.add("字号")
     if rule.bold != "keep" and put(rp, "b", "1" if rule.bold == "on" else "0"):
@@ -560,6 +495,7 @@ class Result:
     elapsed: float
     integrity: str
     page_state: tuple = ()
+    reference_ids: tuple[int, ...] = ()
 
     @property
     def review_count(self):
@@ -588,6 +524,7 @@ def format_document(
     root = pkg.document
     before = fingerprint(root)
     opts = profile.settings
+    paper_sizes = section_sizes(root)
     margins = apply_margins(root, opts)
     skip_tables = set()
     styles = Styles(pkg.styles, pkg.numbering)
@@ -658,6 +595,7 @@ def format_document(
         _pair_last_references(analysis)
     report(78, "核对域和嵌入对象")
     added = _objects(analysis, profile)
+    sizes, flow_stats = adapt_sections(analysis, root, profile)
     # 对同一不可变原稿比较相邻两次的实际产物。表体的文字变动只计入对应单元格。
     # 本地散列仅作界面提示，文件完整性仍由下方独立校验。
     for block, node in zip(analysis.blocks, analysis.nodes):
@@ -675,13 +613,19 @@ def format_document(
     page_state = tuple(
         tuple(sec.get(W + k) for k in ("top", "bottom", "left", "right")) for sec in root.iter(W + "pgMar")
     )
-    after = fingerprint(root, added | inherited_numbering)
+    after = sizes.check(fingerprint, root, added | inherited_numbering)
     if before != after:
         raise DocumentError("内容保护校验失败，已取消本次输出。原文件未改动。")
     stats = analysis.stats
+    stats.update(flow_stats)
+    reference_ids = ()
+    if stats["fields"] and opts.sync_pages:
+        reference_ids = eligible_references(root, analysis)
+        stats["page_refs"] = len(reference_ids)
     stats.update(
         changed=sum(bool(b.modified) for b in analysis.blocks),
         margins=margins,
+        section_sizes=paper_sizes,
         added=len(added),
         review=sum(bool(b.review) for b in analysis.blocks),
         protected=sum(b.locked and b.role != "blank" for b in analysis.blocks),
@@ -704,4 +648,5 @@ def format_document(
         time.perf_counter() - start,
         after,
         page_state,
+        reference_ids,
     )

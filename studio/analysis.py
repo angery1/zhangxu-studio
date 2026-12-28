@@ -97,6 +97,10 @@ class Block:
     excerpt: str = ""
     local: bool = False
     list_label: str = ""
+    fixed_tracking: bool = False
+    cross_reference: bool = False
+    # 原稿与排版稿中独立嵌入图的长宽，单位为磅；仅用于当前会话的分页节选。
+    figure_sizes: tuple = ()
 
     @property
     def display(self):
@@ -108,6 +112,16 @@ class Block:
             "equation": "公式或嵌入对象",
             "blank": "空白段落",
         }.get(self.role, LABELS.get(self.role, self.role))
+
+    @property
+    def contains_formula(self):
+        return self.kind == "paragraph" and bool(self.formula or self.role == "equation")
+
+    @property
+    def visible_content(self):
+        return self.role != "blank" and not (
+            self.role == "toc" and self.kind == "paragraph" and not self.text.strip()
+        )
 
     @property
     def heading(self):
@@ -281,7 +295,7 @@ def properties(plist, rlist, theme=None):
             plist,
             ("jc", "spacing", "ind", "numPr", "outlineLvl", "keepNext", "keepLines", "pageBreakBefore", "tabs"),
         ),
-        ("r", rlist, ("sz", "rFonts", "b", "i", "color")),
+        ("r", rlist, ("sz", "rFonts", "b", "i", "color", "spacing")),
     ):
         for pr in elems:
             if pr is None:
@@ -292,7 +306,9 @@ def properties(plist, rlist, theme=None):
                 key = el.tag[len(W) :]
                 if key not in tags:
                     continue
-                if key in ("rFonts", "ind", "spacing"):
+                if key == "spacing" and group == "r":
+                    props.setdefault("tracking", el.get(VAL))
+                elif key in ("rFonts", "ind", "spacing"):
                     if key == "rFonts" and theme:
                         for name in ("eastAsia", "ascii", "hAnsi"):
                             applied = theme.get(el.get(W + name + "Theme", ""))
@@ -333,6 +349,8 @@ def properties(plist, rlist, theme=None):
         out["num_level"] = props.get("ilvl")
     if "tabs" in props:
         out["tabs"] = True
+    if (space := _int(props.get("tracking"))) is not None:
+        out["tracking"] = space / 20
     if (size := _int(props.get("sz"))) is not None:
         out["size"] = size / 2
     if (line := _int(props.get("line"))) is not None:
@@ -484,6 +502,9 @@ def _scan_para(p, idx, styles, table, row, field_stack):
     )
     b.formula = tags[M + "oMath"]
     b.has_ole = bool(tags[W + "object"])
+    b.fixed_tracking = bool(
+        attrs.get("tracking") or any(val(r, W + "spacing", "0") != "0" for r in p.iter(W + "rPr"))
+    )
     b.figures = sum(tags[t] for t in FIG_TAGS)
     if b.formula:
         fragments = []
@@ -496,6 +517,7 @@ def _scan_para(p, idx, styles, table, row, field_stack):
     b.floats = tags[WP + "anchor"]
     b.charts = tags[C + "chart"]
     b.fields = tags[W + "fldSimple"]
+    b.cross_reference = bool(re.search(r"\b(?:REF|PAGEREF|NOTEREF)\s", seq, re.I))
     if re.search(r"\bSEQ\s", seq, re.I):
         b.seq = seq.strip()
     in_field = bool(field_stack)

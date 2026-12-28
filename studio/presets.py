@@ -78,6 +78,7 @@ class Rule:
     line_mode: str = "auto"
     # None means preserve. Hanging indent and list/numbering indents are never reset automatically.
     indent: float | None = 2
+    tracking: float | None = None
     next: bool = False
     keep_lines: bool = False
     break_before: bool = False
@@ -97,6 +98,10 @@ class Options:
     three_line: bool = False
     repeat_header: bool = False
     no_split: bool = False
+    keep_small: bool = False
+    fit_objects: bool = False
+    fit_toc: bool = False
+    sync_pages: bool = False
     picture_align: str = "keep"
     bind_caption: bool = True
     add_figure: bool = False
@@ -128,7 +133,17 @@ def _engineering():
     first = replace(heading, line=2.408, before=0.5, after=0.5, before_unit="line", after_unit="line")
     # 四级之后延续小四宋体加粗，依靠大纲和原编号表示层级。
     sub = replace(heading, size=12, cn="宋体", line=1.5)
-    cap = replace(text, cn="黑体", line=30, line_mode="exact", align="center", indent=0, bold="off", italic="off")
+    cap = replace(
+        text,
+        cn="黑体",
+        line=30,
+        line_mode="exact",
+        align="center",
+        indent=0,
+        bold="off",
+        italic="off",
+        keep_lines=True,
+    )
     rules = {
         "title": replace(heading, align="center", size=18, line=1.5, after=12),
         **{k: replace(first if k == "h1" else heading if k in ("h2", "h3") else sub) for k in HEADINGS},
@@ -152,6 +167,10 @@ def _engineering():
             right=3.175,
             rotate_margins=True,
             black_lists=True,
+            keep_small=True,
+            fit_objects=True,
+            fit_toc=True,
+            sync_pages=True,
             picture_align="center",
             table_align="center",
         ),
@@ -261,6 +280,8 @@ def from_data(d: dict) -> Profile:
                 setattr(rule, k, _number(v, 0, 200, k))
             elif k == "size":
                 rule.size = round(_number(v, 1, 200, "字号") * 2) / 2
+            elif k == "tracking":
+                rule.tracking = None if v is None else round(_number(v, -0.5, 4, "字距") * 20) / 20
             elif k == "indent":
                 rule.indent = None if v is None else _number(v, 0, 30, "缩进")
             elif k == "line":

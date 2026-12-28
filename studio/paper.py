@@ -2,151 +2,20 @@
 
 from __future__ import annotations
 from bisect import bisect_right
-from collections import OrderedDict, defaultdict, deque
-import re
-import unicodedata
+from collections import OrderedDict
 
 from PyQt6 import sip
-from PyQt6.QtCore import QPoint, QRectF, QSize, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal, QModelIndex
 from PyQt6.QtGui import QColor, QPainter, QPalette
-from PyQt6.QtPdf import QPdfDocument
+from PyQt6.QtPdf import QPdfDocument, QPdfLinkModel
 from PyQt6.QtWidgets import QAbstractScrollArea, QFrame
 
 from .visual import A, ALIGN, CANVAS, MUTE, ui_font
 
 
-def clean_text(s):
-    return "".join(c for c in unicodedata.normalize("NFKC", s).lower() if c.isalnum())
-
-
-def indexed_text(text):
-    """Qt PDF 偏移以 UTF-16 单元计，数学字母和部分生僻字占两个单元。"""
-    normalized, indexes = [], []
-    pos = 0
-    for c in text:
-        for char in unicodedata.normalize("NFKC", c).lower():
-            if char.isalnum():
-                normalized.append(char)
-                indexes.append(pos)
-        pos += 1 + (ord(c) > 0xFFFF)
-    indexes.append(pos)
-    return "".join(normalized), indexes
-
-
-class AnchorMap:
-    def __init__(self, blocks):
-        self.blocks = blocks
-        self.locations = {}
-        self.pages = {}
-        self.prefixes = defaultdict(dict)
-        self.fallbacks = {}
-        self.numbers = defaultdict(deque)
-        for b in blocks:
-            if b.heading and b.list_label and not b.text:
-                self.numbers[self._number_key(b.list_label)].append(b.id)
-                continue
-            if b.kind != "paragraph" or not b.text or b.role in ("blank", "equation", "toc"):
-                continue
-            text = clean_text(b.text)
-            if len(text) < 2 and not b.heading:
-                continue
-            if b.formula:
-                chunks = re.findall(r"[\u3400-\u9fff]{4,}", b.text)
-                if chunks:
-                    text = max(chunks, key=len)
-            if len(text) < 2:
-                continue
-            sample = text[:72]
-            self.prefixes[text[:2]].setdefault((sample, b.heading), deque()).append(b.id)
-        for b in blocks:
-            if b.role == "picture":
-                self.fallbacks[b.id] = (
-                    b.id + 1 if b.id + 1 < len(blocks) and blocks[b.id + 1].role == "figcap" else b.id - 1
-                )
-            elif b.kind == "table":
-                self.fallbacks[b.id] = b.id - 1 if b.id and blocks[b.id - 1].role == "tabcap" else b.id + 1
-            elif b.role == "equation":
-                self.fallbacks[b.id] = b.id - 1
-
-    @staticmethod
-    def _number_key(text):
-        return re.sub(r"\s+", "", unicodedata.normalize("NFKC", text)).rstrip(".、")
-
-    def _raw_page(self, doc, page, hits):
-        # 在去标点前提取单独占行的自动编号。省略带引导点和页码的目录行，避免正文误定位到目录。
-        raw = doc.getAllText(page).text()
-        if not self.numbers and not re.search(r"[.·…．]{2,}", raw):
-            return raw
-        offset = 0
-        filtered = []
-        for line in raw.splitlines(keepends=True):
-            units = len(line.encode("utf-16-le")) // 2
-            if re.search(r"(?:[.·…．_]\s*){3,}\s*(?:[0-9]+|[ivxlcdm]+)\s*$", line, re.I):
-                filtered.append(" " * units)
-            else:
-                filtered.append(line)
-                queue = self.numbers.get(self._number_key(line))
-                if queue:
-                    length = len(line.rstrip().encode("utf-16-le")) // 2
-                    rect = doc.getSelectionAtIndex(page, offset, length).boundingRectangle()
-                    if not rect.isEmpty():
-                        idx = queue.popleft()
-                        hits[idx] = rect
-                        self.locations[idx] = (page, rect)
-            offset += units
-        return "".join(filtered)
-
-    def index(self, doc, page):
-        if page in self.pages:
-            return
-        hits = {}
-        text, positions = indexed_text(self._raw_page(doc, page, hits))
-        busy = set()
-        sent = self.prefixes
-        for i in range(len(text) - 1):
-            key = text[i : i + 2]
-            if key not in sent:
-                continue
-            choices = sent[key]
-            for (sample, heading), queue in choices.items():
-                if not queue:
-                    continue
-                block_id = queue[0]
-                short = sample[: min(12, len(sample))]
-                if not text.startswith(short, i):
-                    continue
-                if len(sample) <= 4 and any(j in busy for j in range(i, i + len(sample))):
-                    continue
-                if heading and len(sample) <= 8 and not text.startswith(sample, i):
-                    continue
-                length = len(short)
-                while length < len(sample) and i + length < len(text) and text[i + length] == sample[length]:
-                    length += 1
-                lo, hi = positions[i], positions[i + length - 1] + 1
-                sel = doc.getSelectionAtIndex(page, lo, hi - lo)
-                rect = sel.boundingRectangle()
-                if rect.isEmpty() or rect.height() > doc.pagePointSize(page).height() * 0.6:
-                    continue
-                queue.popleft()
-                self.locations[block_id] = (page, rect)
-                hits[block_id] = rect
-                busy.update(range(i, i + length))
-                break
-        self.pages[page] = hits
-
-    def locate(self, idx):
-        if idx in self.locations:
-            return self.locations[idx]
-        if idx in self.fallbacks:
-            return self.locations.get(self.fallbacks[idx])
-        return None
-
-    def nearest(self, idx):
-        for distance in range(1, 18):
-            for i in (idx - distance, idx + distance):
-                if i in self.locations:
-                    return self.locations[i]
-        return None
+from .anchors import AnchorMap
+from .fragments import equation_crop, object_crop
+from .presets import LABELS
 
 
 class Paper(QAbstractScrollArea):
@@ -156,13 +25,16 @@ class Paper(QAbstractScrollArea):
     focused = pyqtSignal()
     doubleClicked = pyqtSignal()
     indexed = pyqtSignal()
+    follow = pyqtSignal(int, QPointF)
+    back = pyqtSignal()
+    forward = pyqtSignal()
     GAP = 16
     PAD = 13
 
     def __init__(self):
         super().__init__()
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setStyleSheet("QAbstractScrollArea {background:#EDEFF4;} QScrollBar {background:#EDEFF4;}")
+        self.setStyleSheet("QAbstractScrollArea {background:#EBEDF0;} QScrollBar {background:#EBEDF0;}")
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustIgnored)
@@ -180,13 +52,17 @@ class Paper(QAbstractScrollArea):
         self.flashes = frozenset()
         self.strength = 0.0
         self.mode = "fit"
-        self.pad_y, self.gap_y = self.PAD, self.GAP
         self.zoom = 1.0
-        self.scale = 1.0
+        self.slots, self.advances, self.page_scales = [], [], []
         self.widths, self.heights, self.page_tops = [], [], []
         self.num_pages = 0
-        self.max_width = 0
+        self.canvas_width = 0
         self.cache = OrderedDict()
+        self.link_model = QPdfLinkModel(self)
+        self.links = OrderedDict()
+        self.fragments = OrderedDict()
+        self.hover_link = None
+        self.hover_idx = -1
         self._internal = False
         self._press = None
         self._dragging = False
@@ -203,10 +79,15 @@ class Paper(QAbstractScrollArea):
     def clear(self):
         self.index_timer.stop()
         self.cache.clear()
+        self.link_model.setDocument(None)
+        self.links.clear()
+        self.fragments.clear()
+        self._clear_hover()
         self.anchor = AnchorMap([])
         self.num_pages = 0
         self.path = None
         self.widths, self.heights, self.page_tops = [], [], []
+        self.slots, self.advances, self.page_scales = [], [], []
         if self.doc is not None:
             self.doc.close()
             # Qt PDF 会持有源文件直到析构。最后一次关闭时事件循环可能已经停止。
@@ -229,10 +110,11 @@ class Paper(QAbstractScrollArea):
             self.clear()
             raise ValueError("无法读取分页文件。请刷新预览。")
         self.path = path
+        self.link_model.setDocument(self.doc)
         sizes = [self.doc.pagePointSize(i) for i in range(self.num_pages)]
         self.widths = [max(1, v.width()) for v in sizes]
         self.heights = [max(1, v.height()) for v in sizes]
-        self.anchor = AnchorMap(blocks)
+        self.anchor = AnchorMap(blocks, self.doc)
         self._index_page = 0
         self.relayout(old)
         self._index()
@@ -251,28 +133,38 @@ class Paper(QAbstractScrollArea):
         if self.current in self.anchor.pages.get(page, {}):
             self.indexed.emit()
 
+    @property
+    def scale(self):
+        """当前显示页的缩放。命中测试和渲染始终使用各页自己的缩放。"""
+        return self.page_scales[self.current_page()] if self.page_scales else 1.0
+
+    def current_page(self):
+        i, frac, _ = self.position()
+        if self.mode == "fit" and frac >= 0.5:
+            return min(i + 1, self.num_pages - 1)
+        return i
+
     def position(self):
-        if not self.page_tops or not self.num_pages:
+        if not self.slots or not self.num_pages:
             return 0, 0.0, 0.5
         y = self.verticalScrollBar().value()
-        i = max(0, min(len(self.page_tops) - 1, bisect_right(self.page_tops, y + self.pad_y + 3) - 1))
-        frac = (y + self.pad_y - self.page_tops[i]) / max(1, self.heights[i] * self.scale + self.gap_y)
+        i = max(0, min(len(self.slots) - 1, bisect_right(self.slots, y + 0.6) - 1))
+        frac = (y - self.slots[i]) / self.advances[i]
         hbar = self.horizontalScrollBar()
-        return i, max(0.0, min(1.0, frac)), (hbar.value() / hbar.maximum() if hbar.maximum() else 0.5)
+        return i, max(0.0, min(1.0, frac)), hbar.value() / hbar.maximum() if hbar.maximum() else 0.5
 
     def set_position(self, page, frac=0.0, x=0.5):
-        if not self.num_pages:
+        if not self.slots:
             return
         page = max(0, min(page, self.num_pages - 1))
         self._internal = True
-        self.verticalScrollBar().setValue(
-            round(self.page_tops[page] - self.pad_y + frac * (self.heights[page] * self.scale + self.gap_y))
-        )
+        self.verticalScrollBar().setValue(round(self.slots[page] + frac * self.advances[page]))
         self.horizontalScrollBar().setValue(round(x * self.horizontalScrollBar().maximum()))
         self._internal = False
         self.viewport().update()
 
     def _scrolled(self):
+        self._clear_hover()
         if not self._internal and self.num_pages:
             self.scrolled.emit(*self.position())
         self.viewport().update()
@@ -280,6 +172,7 @@ class Paper(QAbstractScrollArea):
     def relayout(self, pos=None):
         if self._internal:
             return
+        self._clear_hover()
         if not self.num_pages:
             self.verticalScrollBar().setRange(0, 0)
             self.horizontalScrollBar().setRange(0, 0)
@@ -288,30 +181,31 @@ class Paper(QAbstractScrollArea):
         self._internal = True
         pos = pos or self.position()
         w, h = self.viewport().width(), self.viewport().height()
-        width = max(30, w - 2 * self.PAD)
-        tallest = max(self.heights)
-        self.max_width = max(self.widths)
-        if self.mode == "fit":
-            self.scale = min(width / self.max_width, max(50, h - 2 * self.PAD) / tallest)
-        elif self.mode == "width":
-            self.scale = width / self.max_width
-        else:
-            self.scale = 96 / 72 * self.zoom
-        self.scale = max(0.06, self.scale)
-        self.pad_y = round(max(self.PAD, (h - tallest * self.scale) / 2)) if self.mode == "fit" else self.PAD
-        self.gap_y = 2 * self.pad_y if self.mode == "fit" else self.GAP
-        top = float(self.pad_y)
-        self.page_tops = []
-        for height in self.heights:
-            self.page_tops.append(top)
-            top += height * self.scale + self.gap_y
-        total = top - self.gap_y + self.pad_y
-        if self.mode == "fit":
-            # 支持最后一页完整停靠在顶端，即使窗口比页面高。
-            total = max(total, self.page_tops[-1] + h - self.pad_y)
-        self.verticalScrollBar().setPageStep(max(1, h - 10))
+        width, height = max(30, w - 2 * self.PAD), max(30, h - 2 * self.PAD)
+        top = 0.0
+        self.slots, self.page_tops, self.advances, self.page_scales = [], [], [], []
+        self.canvas_width = float(w)
+        for pw, ph in zip(self.widths, self.heights):
+            if self.mode == "fit":
+                scale = min(width / pw, height / ph)
+            elif self.mode == "width":
+                scale = width / pw
+            else:
+                scale = 96 / 72 * self.zoom
+            # 适合整页时每一张纸独占一个视口，混排稿翻过横页后恢复竖页的高度。
+            gap = max(self.PAD, (h - ph * scale) / 2) if self.mode == "fit" else self.PAD
+            advance = ph * scale + (2 * gap if self.mode == "fit" else self.GAP)
+            self.page_scales.append(scale)
+            self.page_tops.append(top + gap)
+            self.advances.append(max(1.0, advance))
+            self.slots.append(top)
+            self.canvas_width = max(self.canvas_width, pw * scale + self.PAD * 2)
+            top += advance
+        # 尾页为横页时也应能输入它的页码并让它完整停靠。
+        total = max(self.page_tops[-1] + self.heights[-1] * self.page_scales[-1] + self.PAD, self.slots[-1] + h)
+        self.verticalScrollBar().setPageStep(max(1, h if self.mode == "fit" else h - 10))
         self.verticalScrollBar().setRange(0, max(0, round(total) - h))
-        self.horizontalScrollBar().setRange(0, max(0, round(self.max_width * self.scale + 2 * self.PAD) - w))
+        self.horizontalScrollBar().setRange(0, max(0, round(self.canvas_width) - w))
         self.horizontalScrollBar().setPageStep(w)
         self._internal = False
         self.set_position(*pos)
@@ -332,8 +226,9 @@ class Paper(QAbstractScrollArea):
         return range(first, last)
 
     def _rect(self, page):
-        w, h = self.widths[page] * self.scale, self.heights[page] * self.scale
-        left = (max(self.viewport().width(), self.max_width * self.scale + 2 * self.PAD) - w) / 2
+        scale = self.page_scales[page]
+        w, h = self.widths[page] * scale, self.heights[page] * scale
+        left = (self.canvas_width - w) / 2
         return QRectF(
             round(left) - self.horizontalScrollBar().value(),
             round(self.page_tops[page]) - self.verticalScrollBar().value(),
@@ -351,7 +246,7 @@ class Paper(QAbstractScrollArea):
             return self.cache[key]
         img = self.doc.render(page, output)
         self.cache[key] = img
-        while len(self.cache) > 2 and (
+        while len(self.cache) > 1 and (
             len(self.cache) > 5 or sum(x.sizeInBytes() for x in self.cache.values()) > 16 * 1024**2
         ):
             self.cache.popitem(last=False)
@@ -370,8 +265,10 @@ class Paper(QAbstractScrollArea):
             r = self._rect(page)
             if not r.intersects(QRectF(self.viewport().rect())):
                 continue
-            for d, alpha in ((6, 3), (4, 5), (2, 8), (1, 14)):
-                p.fillRect(r.adjusted(-d, -d + 1, d, d + 2), QColor(51, 62, 88, alpha))
+            p.setPen(Qt.PenStyle.NoPen)
+            for d, alpha in ((9, 2), (7, 2), (5, 3), (4, 4), (3, 6), (2, 8), (1, 16)):
+                p.setBrush(QColor(38, 44, 54, alpha))
+                p.drawRoundedRect(r.adjusted(-d, -d + 2, d, d + 3), d + 1, d + 1)
             p.fillRect(r, QColor("white"))
             img = self._image(page, r.size())
             if not img.isNull():
@@ -380,22 +277,34 @@ class Paper(QAbstractScrollArea):
                 p.setPen(QColor(MUTE))
                 p.drawText(r, ALIGN.AlignCenter, "此页无法渲染")
             p.setPen(Qt.PenStyle.NoPen)
+            scale = self.page_scales[page]
+            if self.hover_link and self.hover_link[0] == page:
+                rect = self.hover_link[1]
+                target = QRectF(r.topLeft() + rect.topLeft() * scale, rect.size() * scale)
+                tint = QColor(A)
+                tint.setAlpha(32)
+                p.setBrush(tint)
+                p.drawRoundedRect(target.adjusted(-1, -1, 1, 1), 3, 3)
+                p.fillRect(QRectF(target.left(), target.bottom(), target.width(), 1.0), QColor(A))
             for idx, bbox in self.anchor.pages.get(page, {}).items():
                 is_sel = idx == self.current
                 flash = self.strength if idx in self.flashes else 0.0
                 if not is_sel and not flash and not (self.mark and self.anchor.blocks[idx].modified):
                     continue
                 target = QRectF(
-                    bbox.x() * self.scale + r.x(),
-                    bbox.y() * self.scale + r.y(),
-                    bbox.width() * self.scale,
-                    bbox.height() * self.scale,
+                    bbox.x() * scale + r.x(),
+                    bbox.y() * scale + r.y(),
+                    bbox.width() * scale,
+                    bbox.height() * scale,
                 )
+                if self.mark and idx == self.hover_idx and not is_sel and not flash:
+                    p.setBrush(QColor(16, 131, 101, 30))
+                    p.drawRoundedRect(target.adjusted(-3, -2, 3, 2), 3.0, 3.0)
                 if is_sel or flash:
-                    p.setBrush(QColor(85, 89, 217, int((34 if is_sel else 0) + 62 * flash)))
+                    p.setBrush(QColor(0, 122, 245, int((34 if is_sel else 0) + 62 * flash)))
                     spread = 1.8 * flash
                     p.drawRoundedRect(target.adjusted(-3 - spread, -2 - spread, 3 + spread, 2 + spread), 3.0, 3.0)
-                marker = QColor(A if is_sel or flash else "#4FAE91")
+                marker = QColor(A if is_sel or flash else "#35A588")
                 if not is_sel and not self.mark:
                     marker.setAlphaF(flash)
                 p.setBrush(marker)
@@ -410,21 +319,106 @@ class Paper(QAbstractScrollArea):
         if not found:
             return False
         page, rect = found
-        y = rect.y() * self.scale
+        y = rect.y() * self.page_scales[page]
         fraction = (
-            0.0
-            if self.mode == "fit"
-            else max(0, (y - self.viewport().height() * 0.25) / (self.heights[page] * self.scale + self.gap_y))
+            0.0 if self.mode == "fit" else max(0, (y - self.viewport().height() * 0.25) / self.advances[page])
         )
         self.set_position(page, fraction)
         return True
+
+    def formula_image(self, idx):
+        if not self.doc or idx not in self.anchor.equation_lines:
+            return None
+        page, rect = self.anchor.locations[idx]
+        return self._fragment(idx, lambda: equation_crop(self.doc, page, rect.center().y()))
+
+    def object_image(self, idx, side):
+        if not self.doc or not 0 <= idx < len(self.anchor.blocks):
+            return None
+        b = self.anchor.blocks[idx]
+        size = None
+        if b.role == "picture" and b.figure_sizes and idx + 1 < len(self.anchor.blocks):
+            if self.anchor.blocks[idx + 1].role != "figcap" or idx + 1 not in self.anchor.locations:
+                return None
+            page, rect = self.anchor.locations[idx + 1]
+            size = b.figure_sizes[side]
+            # 图题上方若有其他已定位的正文，宁可退回整页，避免把正文当作图。
+            for n, other in self.anchor.pages.get(page, {}).items():
+                if n != idx and other.bottom() > rect.top() - size[1] + 2 and other.top() < rect.top() - 1:
+                    return None
+        elif b.role == "table" and idx in self.anchor.table_samples:
+            page, last, rect = self.anchor.table_samples[idx]
+            if last == 0:
+                return None
+        else:
+            return None
+        return self._fragment((idx, side), lambda: object_crop(self.doc, page, rect, size))
+
+    def _fragment(self, idx, render):
+        if idx not in self.fragments:
+            self.fragments[idx] = render()
+            while len(self.fragments) > 8 or (
+                len(self.fragments) > 1
+                and sum(im.sizeInBytes() for im in self.fragments.values() if im is not None) > 2 * 1024**2
+            ):
+                self.fragments.popitem(last=False)
+        self.fragments.move_to_end(idx)
+        return self.fragments[idx]
+
+    def page_links(self, page):
+        if page not in self.links:
+            links = []
+            self.link_model.setPage(page)
+            role = self.link_model.Role
+            for i in range(self.link_model.rowCount(QModelIndex())):
+                m = self.link_model.index(i, 0)
+                target = m.data(role.Page.value)
+                url = m.data(role.Url.value)
+                rect = m.data(role.Rectangle.value)
+                spot = m.data(role.Location.value)
+                if (
+                    isinstance(target, int)
+                    and 0 <= target < self.num_pages
+                    and (not url or url.isEmpty())
+                    and isinstance(rect, QRectF)
+                    and not rect.isEmpty()
+                    and isinstance(spot, QPointF)
+                ):
+                    links.append((page, rect, target, spot))
+            self.links[page] = links
+            if len(self.links) > 8:
+                self.links.popitem(last=False)
+        return self.links[page]
+
+    def _link_at(self, point):
+        for page in self.visible_pages():
+            r = self._rect(page)
+            if not r.contains(point):
+                continue
+            local = (point - r.topLeft()) / self.page_scales[page]
+            for link in self.page_links(page):
+                if link[1].contains(local):
+                    return link
+        return None
+
+    def _clear_hover(self):
+        if self.hover_link is not None or self.hover_idx >= 0:
+            self.hover_link = None
+            self.hover_idx = -1
+            self.viewport().setToolTip("")
+            self.viewport().unsetCursor()
+            self.viewport().update()
+
+    def leaveEvent(self, event):
+        self._clear_hover()
+        super().leaveEvent(event)
 
     def _hit(self, point):
         for page in self.visible_pages():
             r = self._rect(page)
             if not r.contains(point):
                 continue
-            local = (point - r.topLeft()) / self.scale
+            local = (point - r.topLeft()) / self.page_scales[page]
             if page not in self.anchor.pages:
                 # 保持逐页顺序，同一标题或表头多次出现时不能从尾页提前消耗匹配项。
                 continue
@@ -443,6 +437,14 @@ class Paper(QAbstractScrollArea):
 
     def mousePressEvent(self, e):
         self.focused.emit()
+        if e.button() == Qt.MouseButton.BackButton:
+            self.back.emit()
+            e.accept()
+            return
+        if e.button() == Qt.MouseButton.ForwardButton:
+            self.forward.emit()
+            e.accept()
+            return
         if e.button() == Qt.MouseButton.LeftButton:
             self._press = e.position()
             self._scroll = QPoint(self.horizontalScrollBar().value(), self.verticalScrollBar().value())
@@ -458,16 +460,34 @@ class Paper(QAbstractScrollArea):
                 self.horizontalScrollBar().setValue(self._scroll.x() - round(delta.x()))
                 self.verticalScrollBar().setValue(self._scroll.y() - round(delta.y()))
         else:
-            hit = self._hit(e.position())
+            link = self._link_at(e.position())
+            hit = -1 if link else self._hit(e.position())
+            changed = hit if hit >= 0 and self.mark and self.anchor.blocks[hit].modified else -1
+            if link != self.hover_link or changed != self.hover_idx:
+                self.hover_link = link
+                self.hover_idx = changed
+                tip = ""
+                if link:
+                    tip = f"跳到第 {link[2] + 1} 页 · Alt+← 返回"
+                elif changed >= 0:
+                    b = self.anchor.blocks[changed]
+                    tip = LABELS[b.role] + "  ·  " + (b.outcome or "、".join(b.modified)) + "\n单击查看这段的设置"
+                self.viewport().setToolTip(tip)
+                self.viewport().update()
             self.viewport().setCursor(
-                Qt.CursorShape.PointingHandCursor if hit >= 0 else Qt.CursorShape.OpenHandCursor
+                Qt.CursorShape.PointingHandCursor if link or hit >= 0 else Qt.CursorShape.OpenHandCursor
             )
 
     def mouseReleaseEvent(self, e):
         if self._press is not None and not self._dragging:
-            hit = self._hit(e.position())
-            if hit >= 0:
-                self.selected.emit(hit)
+            link = self._link_at(e.position())
+            self._clear_hover()
+            if link:
+                self.follow.emit(link[2], link[3])
+            else:
+                hit = self._hit(e.position())
+                if hit >= 0:
+                    self.selected.emit(hit)
         self._press = None
         self._dragging = False
         self.viewport().unsetCursor()

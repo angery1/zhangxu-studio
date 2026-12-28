@@ -31,7 +31,9 @@ from PyQt6.QtWidgets import (
 
 from . import NAME, VERSION
 from .coach import Tour
+from .polish import EndingDialog
 from .changes import compare_results
+from .references import page_index, synced_copy
 from .library import ProfileLibrary
 from .analysis import sample_document
 from .sampling import SampleDialog
@@ -58,7 +60,7 @@ from .visual import (
 from .navigation import Navigation
 from .inspector import Inspector
 from .stage import CompareStage
-from .review import BlockDialog, help_dialog, report_html, indicators
+from .review import AuditDialog, BlockDialog, help_dialog, report_html, indicators
 
 
 class Studio(QMainWindow):
@@ -140,8 +142,8 @@ class Studio(QMainWindow):
         if isinstance(sizes, list) and len(sizes) == 3 and all(isinstance(i, int) and i > 0 for i in sizes):
             self.splitter.setSizes(sizes)
         else:
-            right = 286 if self.width() >= 1300 else 266
-            left = 253 if self.width() >= 1330 else 225
+            right = 296 if self.width() >= 1300 else 269
+            left = 264 if self.width() >= 1330 else 232
             self.splitter.setSizes([left, max(425, self.width() - left - right - 2), right])
         self.open_path(self.initial, self.initial == ASSETS / "demo.docx")
         if self.cfg.warnings:
@@ -152,48 +154,63 @@ class Studio(QMainWindow):
         self.setCentralWidget(central)
         layout = box(central, True)
         bar = setname(QWidget(), "top")
-        bar.setFixedHeight(62)
-        hd = box(bar, margin=(17, 0, 16, 0), gap=7)
-        self.brand = glyph("logo", size=32)
+        bar.setFixedHeight(66)
+        hd = box(bar, margin=(18, 0, 18, 0), gap=12)
+        self.leading = QWidget()
+        dock = box(self.leading, gap=7)
+        self.brand = glyph("logo", size=34)
         self.brand.setToolTip("章序 Studio " + VERSION)
-        hd.addWidget(self.brand)
+        dock.addWidget(self.brand)
         self.wordmark = label("章序 Studio", "brand")
-        self.wordmark.setStyleSheet("padding-right:6px;")
-        hd.addWidget(self.wordmark)
-        hd.addWidget(line(True))
-        hd.addSpacing(2)
-        self.open = button(" 打开文档", "folder", "打开文件，或拖放一份 Word 文稿  Ctrl+O", "flat", 17)
-        self.open.setStyleSheet("padding: 0 10px;")
-        self.open_arrow = button("", "down", "最近使用、打开示例与偏好设置", size=15, width=23)
-        hd.addWidget(self.open)
-        hd.addWidget(self.open_arrow)
-        hd.addSpacing(8)
-        self.doc_glyph = glyph("word", "#426CB9", 18)
-        hd.addWidget(self.doc_glyph)
-        self.filename = ElidedLabel("准备文档", "bold", middle=True)
-        self.filename.setMinimumWidth(55)
-        hd.addWidget(self.filename)
-        self.demo_badge = label(
-            "内置示例", "pill", "这是可操作的练习稿。点击「打开文档」或将文稿拖入窗口即可替换。"
-        )
-        self.demo_badge.setFixedHeight(24)
-        hd.addWidget(self.demo_badge)
-        hd.addStretch(1)
-        hd.addSpacing(8)
-        self.undo = button("", "undo", "撤销  Ctrl+Z")
-        self.redo = button("", "redo", "重做  Ctrl+Y")
+        dock.addWidget(self.wordmark)
+        dock.addSpacing(8)
+        self.open = button(" 打开文档", "folder", "打开文件，或拖放一份 Word 文稿  Ctrl+O", "open", 17, "#323940")
+        self.open_arrow = button("", "down", "最近使用、打开示例与偏好设置", "openMore", 15, width=27)
+        open_group = box()
+        open_group.addWidget(self.open)
+        open_group.addWidget(self.open_arrow)
+        dock.addLayout(open_group)
+        dock.addSpacing(4)
+        self.undo = button("", "undo", "撤销  Ctrl+Z", width=28)
+        self.redo = button("", "redo", "重做  Ctrl+Y", width=28)
+        dock.addWidget(self.undo)
+        dock.addWidget(self.redo)
+        dock.addStretch()
+        hd.addWidget(self.leading)
+        document_title = box(vertical=True, gap=3)
+        document_title.addStretch()
+        self.filename = ElidedLabel("准备文档", "document", middle=True)
+        self.filename.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.filename.setMinimumWidth(54)
+        document_title.addWidget(self.filename)
+        sub = box(gap=6)
+        sub.addStretch()
+        self.doc_glyph = glyph("word", A, 14)
+        sub.addWidget(self.doc_glyph)
+        self.demo_badge = label("内置示例", "small", "这是可操作的练习稿。打开文件或将文稿拖入窗口即可替换。")
+        sub.addWidget(self.demo_badge)
+        self.subtitle = label("正在分析…", "small")
+        self.subtitle.setSizePolicy(SP.Preferred, SP.Preferred)
+        sub.addWidget(self.subtitle)
+        sub.addStretch()
+        document_title.addLayout(sub)
+        document_title.addStretch()
+        hd.addLayout(document_title, 1)
+        self.trailing = QWidget()
+        commands = box(self.trailing, gap=14)
+        commands.addStretch()
         self.help = button(" 操作教程", "read", "逐步操作教程  Shift+F1，使用手册  F1", "ghost", 17)
-        self.help.setStyleSheet("QPushButton{padding:0 7px;color:#43506C;}")
-        for c in (self.undo, self.redo, self.help):
-            hd.addWidget(c)
-        hd.addSpacing(3)
+        self.help.setStyleSheet("QPushButton{padding:0 7px;color:#3E444E;}")
+        commands.addWidget(self.help)
         export_group = box()
         self.export = button(" 导出副本", "export", "另存为新 Word 文稿  Ctrl+S", "primary", 17)
         self.export.setProperty("split", True)
         self.export_arrow = button("", "down", "导出 PDF、排版清单或原稿副本", "primaryArrow", 16, "#FFFFFF", 30)
         export_group.addWidget(self.export)
         export_group.addWidget(self.export_arrow)
-        hd.addLayout(export_group)
+        commands.addLayout(export_group)
+        hd.addWidget(self.trailing)
+        self._size_header()
         layout.addWidget(bar)
         self.progress = QProgressBar()
         self.progress.setTextVisible(False)
@@ -216,7 +233,7 @@ class Studio(QMainWindow):
         layout.addWidget(self.splitter, 1)
         layout.addWidget(line())
         self.bottom = setname(QWidget(), "bottom")
-        self.bottom.setFixedHeight(44)
+        self.bottom.setFixedHeight(42)
         foot = box(self.bottom, margin=(15, 0, 16, 0), gap=8)
         self.protected = glyph("shield", GREEN, 17)
         foot.addWidget(self.protected)
@@ -243,6 +260,10 @@ class Studio(QMainWindow):
         self.review = button("待核对 0 项", "alert", "下一项 F6，上一项 Shift+F6", "type", 15, ORANGE)
         self.audit = button("检查结果", "shield", "检查文件结构和排版结果", "type", 15, GREEN)
         self.check_sep = line(True)
+        self.ending_button = button("段尾孤字", "text", "检查实际排版页的段尾孤字  F7", "link", 15, A)
+        self.ending_button.clicked.connect(self._short_lines)
+        self.ending_button.hide()
+        foot.addWidget(self.ending_button)
         foot.addWidget(self.changes)
         foot.addWidget(self.review)
         foot.addWidget(self.check_sep)
@@ -250,9 +271,9 @@ class Studio(QMainWindow):
         layout.addWidget(self.bottom)
         self.toast = setname(QFrame(central), "toast")
         self.toast.setStyleSheet(
-            "QFrame#toast{background:#22293D;border:1px solid #242E46;border-radius:11px;}"
-            "QLabel {color:#FFFFFF;font-size:13px;} QPushButton{color:#D4D5FF;font-weight:600;}"
-            "QPushButton:hover{background:#3C4258;}"
+            "QFrame#toast{background:#222327;border:1px solid #23262B;border-radius:11px;}"
+            "QLabel {color:#FFFFFF;font-size:13px;} QPushButton{color:#BADCFF;font-weight:600;}"
+            "QPushButton:hover{background:#393B40;}"
         )
         tl = box(self.toast, margin=(14, 6, 9, 6), gap=8)
         self.toast_text = label()
@@ -291,6 +312,12 @@ class Studio(QMainWindow):
             )
         )
         self.inspect.clicked.connect(lambda: self._inspect(self._selection))
+        self.stage.position_changed.connect(self._page_changed)
+        self.stage.indexed.connect(self._page_changed)
+        self.nav.browser.requested.connect(self._browse_page)
+        self.nav.segment.changed.connect(lambda _key: self._page_changed())
+        self.nav.browser.generate.connect(self.manual_proof)
+        self.nav.browser.notify.connect(self.message)
         self.nav.chosen.connect(lambda i: self._choose(i, "nav"))
         self.nav.inspect.connect(self._inspect)
         self.nav.keep_requested.connect(self._keep)
@@ -321,6 +348,14 @@ class Studio(QMainWindow):
             ("Ctrl+S", lambda: self.export_file("word")),
             ("Ctrl+Shift+S", lambda: self._profile_action("save")),
             ("Ctrl+F", self.find),
+            ("Ctrl+G", self.stage.focus_page),
+            ("Ctrl+3", self._pages),
+            ("Ctrl+4", lambda: self._compare_objects("math")),
+            ("Ctrl+5", lambda: self._compare_objects("gallery")),
+            ("Ctrl+Return", self._confirm_page),
+            ("Ctrl+Enter", self._confirm_page),
+            ("Alt+Left", self.stage.go_back),
+            ("Alt+Right", self.stage.go_forward),
             ("Ctrl+Z", lambda: self._step(True)),
             ("Ctrl+Y", lambda: self._step(False)),
             ("Ctrl+Shift+Z", lambda: self._step(False)),
@@ -329,6 +364,7 @@ class Studio(QMainWindow):
             ("F11", self.focus_view),
             ("F5", self.manual_proof),
             ("F6", self._review),
+            ("F7", self._short_lines),
             ("Shift+F6", lambda: self._review_step(-1)),
             ("Ctrl+0", lambda: self.stage.set_zoom("fit")),
             ("Ctrl++", lambda: self.stage.change_zoom(1.18)),
@@ -357,16 +393,39 @@ class Studio(QMainWindow):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if hasattr(self, "wordmark"):
-            self.wordmark.setVisible(self.width() >= 1030)
-            self.help.setText(" 操作教程" if self.width() >= 962 else " 教程")
+            self._size_header()
             if self.width() < 1000 and not (self.nav.isHidden() or self.inspector.isHidden()):
                 self._toggle_panel(0, False)
             self._footer_width()
             if self.toast.isVisible():
                 self._toast_position()
 
+    def _size_header(self):
+        wide = self.width() >= 1080
+        self.wordmark.setVisible(wide)
+        self.help.setText(" 操作教程" if self.width() >= 950 else " 教程")
+        side = 365 if wide else 260 if self.width() >= 950 else 246
+        self.leading.setFixedWidth(side)
+        self.trailing.setFixedWidth(side)
+
+    def _subtitle(self):
+        if not (self.result and self.source):
+            return
+        before, after = self.stage.views
+        if self.stage.fresh:
+            info = f"原稿 {before.num_pages} 页   →   排版后 {after.num_pages} 页"
+        elif self.stage.stale:
+            info = "版式已修改  ·  等待分页"
+        else:
+            info = f"{self.result.stats['paragraphs']:,} 段   ·   {self.result.stats['headings']} 个标题"
+        if self.source.demo or self.source.converted:
+            info = "  /  " + info
+        if self.subtitle.text() != info:
+            self.subtitle.setText(info)
+
     def _footer_width(self):
         compact = self.width() < 1170 and self._selection >= 0
+        self.ending_button.setVisible(bool(self._endings()) and (not compact or self.width() >= 1050))
         self.audit.setVisible(not compact and self.width() >= 930)
         self.check_sep.setVisible(not compact and self.width() >= 930)
         self.changes.setVisible(self.width() >= 965 or self._selection < 0)
@@ -393,6 +452,103 @@ class Studio(QMainWindow):
             self._toggle_panel(0, self._pane_visibility[0])
             self._toggle_panel(1, self._pane_visibility[1])
             self._focus_mode = False
+
+    def _page_changed(self):
+        self._subtitle()
+        stage = self.stage
+        after = stage.active == 1
+        if self.nav.segment.value() == "pages" and stage.layout_mode == "split":
+            after = True
+        if stage.fresh:
+            self.nav.browser.observe_proof(stage.views[1].path)
+        self.nav.browser.parked = stage.stack.currentIndex() == 1
+        reading = stage.details.reading() if self.nav.browser.parked else None
+        self.nav.update_position(stage.views[int(after)], after, stage.fresh, reading)
+        count = len(self._endings())
+        if count != getattr(self, "_short_count", -1):
+            self._short_count = count
+            self.ending_button.setText(f" 段尾孤字 {count}")
+            self._footer_width()
+
+    def _endings(self):
+        if not self.result or not self.stage.fresh or self.stage.views[1].index_timer.isActive():
+            return {}
+        return self.stage.views[1].anchor.short_lines
+
+    def _short_lines(self):
+        if self._opening or self._closing or not self.result:
+            return
+        if not self.stage.fresh:
+            self.message("先按 F5 生成当前分页，再按 F7 检查段尾孤字。")
+            return
+        if self.stage.views[1].index_timer.isActive():
+            self.message("页面仍在定位，请稍后检查。")
+            return
+        if not self._endings():
+            self.message("未发现可定位的正文段尾孤字。")
+            return
+        source, key, proof = self.source, self.result_key, self.stage.views[1].path
+        dialog = EndingDialog(self, self.result.blocks, self._endings())
+        try:
+            ok = dialog.exec()
+            if source is not self.source or key != self.state.key() or proof != self.stage.views[1].path:
+                return
+            if dialog.jump is not None:
+                if self.stage.layout_mode == "before" or self.stage.stack.currentIndex() == 1:
+                    self.stage.change_mode("after")
+                self._choose(dialog.jump, "revision")
+            if not ok:
+                return
+            ids = dialog.picked()
+            value = -dialog.amount.currentData()
+            todo = [
+                i for i in ids if i in self._endings() and self.result.blocks[i].target.get("tracking") != value
+            ]
+            if not todo:
+                self.message("这些段落已使用相同字距。可改用其他字距，或保留本次版式。")
+                return
+            self.history.checkpoint(self.state)
+            for idx in todo:
+                self.state.local.setdefault(idx, {})["tracking"] = value
+            self._choose(-1)
+            self._update()
+            self._requested = True
+        finally:
+            dialog.deleteLater()
+
+    def _pages(self):
+        self._toggle_panel(0, True)
+        self.nav.segment.set("pages")
+        self.nav._switch()
+        self._page_changed()
+        self.nav.browser.view.setFocus()
+
+    def _compare_objects(self, key):
+        if not self.result or self._opening or self._closing:
+            return
+        from .stage import includes
+
+        if not any(includes(b, key) for b in self.result.blocks):
+            self.message("未识别到公式。" if key == "math" else "未识别到独立插图或数据表。")
+            return
+        if self._selection >= 0 and not includes(self.result.blocks[self._selection], key):
+            self._choose(-1)
+        self.stage.show_changes("all", key)
+        # 直接聚焦列表会让 Qt 擅自选中第一个对象，改变当前编辑目标。
+        self.stage.details.category.setFocus()
+
+    def _confirm_page(self):
+        if self.stage.stack.currentIndex() == 0 and self.stage.fresh and self.nav.browser.isVisible():
+            self.nav.browser.confirm()
+
+    def _browse_page(self, index):
+        if self.stage.stack.currentIndex() == 1:
+            self.stage.change_mode(self.stage.layout_mode)
+        if self._selection >= 0:
+            self._choose(-1)
+        if self.stage.layout_mode == "split":
+            self.stage.active = 1
+        self.stage.go(index)
 
     def find(self):
         self._toggle_panel(0, True)
@@ -449,6 +605,7 @@ class Studio(QMainWindow):
         self.open.setEnabled(not self._opening)
         self.open_arrow.setEnabled(not self._opening)
         self.inspect.setEnabled(ready)
+        self.review.setVisible(bool(self.result and self.result.stats["review"]))
         self.review.setEnabled(ready and self.result.stats["review"] > 0)
         self.audit.setEnabled(current)
         self.changes.setEnabled(ready)
@@ -637,9 +794,6 @@ class Studio(QMainWindow):
         self.state = state
         self.history = History()
         self._selection = -1
-        self.filename.setFixedWidth(min(465, self.filename.fontMetrics().horizontalAdvance(source.title) + 9))
-        self.filename.setSizePolicy(SP.Preferred, SP.Preferred)
-        self.filename.setMinimumWidth(54)
         self.filename.setText(source.title)
         self.filename.setToolTip("内置示例，未读取私人文档" if source.demo else str(source.original))
         self.demo_badge.setText("内置示例" if source.demo else "已转换")
@@ -687,13 +841,14 @@ class Studio(QMainWindow):
             self.inspector.load(self.state.profile)
         if self._pdf_request and self._pdf_request[1] != self.state.key():
             self._pdf_request = None
-            self.message("版式已变化，已取消上一版的 PDF 导出。")
+            self.message("版式已变化，已取消上一版的导出。")
         self._block_auto = False
         self.proof_timer.stop()
         self._requested = False
         self._proof_queue = None
         if self.result:
             self.stage.invalidate()
+            self._page_changed()
             self._set_status("正在应用方案…")
             self.calc_timer.start()
         self._buttons()
@@ -753,11 +908,12 @@ class Studio(QMainWindow):
             self.draft_timer.start()
         s = self.result.stats
         self.nav.assign(self.result, first)
-        self.inspector.set_counts(self.result.blocks)
+        self.inspector.set_counts(self.result.blocks, s.get("section_sizes", ()))
         revision = compare_results(old, self.result, self.applied_profile, self.state.profile.name)
         self.applied_profile = self.state.profile.name
         self.stage.assign(self.result.blocks, revision)
-        self.changes.setText(f"{s['changed']} 项调整")
+        self._subtitle()
+        self.changes.setText(f"{s['changed']:,} 项调整")
         self.review.setText(f"待核对 {s['review']} 项")
         self.review.setIcon(icon("alert" if s["review"] else "check", ORANGE if s["review"] else GREEN, 15))
         self._buttons()
@@ -829,8 +985,12 @@ class Studio(QMainWindow):
         files = ([source.snapshot] if not source.before_pdf else []) + [self.result.path]
         self._active_files.update(files)
         worker = ProofProcess(self, source.folder, files)
+        if self.result.stats.get("page_refs"):
+            (worker.root / "check_pages").touch()
         self._active_proof = worker
         self.stage.status("正在生成分页", "loading")
+        if manual:
+            self.stage.show_when_ready.setChecked(True)
 
         def track(text):
             if self.source is source and key == self.state.key() and not worker.cancelled:
@@ -850,7 +1010,12 @@ class Studio(QMainWindow):
                     old = source.proofs.pop(key, None)
                     source.proofs[key] = (paths[-1], engine)
                     if key == self.state.key() == self.result_key:
-                        self._show_proof(source.before_pdf, paths[-1], engine, switch)
+                        show = (
+                            self.stage.show_when_ready.isChecked()
+                            if self.stage.stack.currentIndex() == 1
+                            else switch
+                        )
+                        self._show_proof(source.before_pdf, paths[-1], engine, show)
                     self._purge_proofs(source, old)
                 elif key == self.state.key() and not self._proof_queue:
                     self._pdf_request = None
@@ -880,9 +1045,10 @@ class Studio(QMainWindow):
             key = next(iter(source.proofs))
             retired.append(source.proofs.pop(key))
         for p, engine in retired:
-            if p.parent.parent == source.folder and p != self.stage.views[1].path:
+            if p.parent.parent == source.folder and p != self.stage.views[1].path and p not in self._active_files:
                 try:
                     p.unlink(missing_ok=True)
+                    page_index(p).unlink(missing_ok=True)
                 except OSError:
                     pass
 
@@ -907,7 +1073,7 @@ class Studio(QMainWindow):
             and self.stage.fresh
             and pending[1] == self.state.key() == self.result_key
         ):
-            self.export_file("pdf", pending[2])
+            self.export_file(pending[3], pending[2])
 
     def cancel_proof(self):
         self._pdf_request = None
@@ -1144,7 +1310,7 @@ class Studio(QMainWindow):
         if idx < 0:
             name = "示例文稿" if self.source.demo else "原稿未修改"
             self._set_status(
-                f"{name}    ·    {stats['paragraphs']} 段    ·    {stats['formulas']} 个公式    ·    内容校验通过",
+                f"{name}    ·    {stats['paragraphs']:,} 段    ·    内容校验通过",
                 indicators(stats) + "\n单击文稿或左侧条目可定位，双击条目可校对。",
             )
             return
@@ -1255,62 +1421,56 @@ class Studio(QMainWindow):
             return (self.stage.engine, *(v.num_pages for v in self.stage.views))
         return None
 
+    def _reviewed_pages(self):
+        browser = self.nav.browser
+        if not self.stage.fresh or self.stage.views[1].path != browser.review_path:
+            return ()
+        return tuple(sorted(n + 1 for n in browser.confirmed))
+
+    def _report_locations(self):
+        if not self.stage.fresh:
+            return {}
+
+        def page(view, idx):
+            # 不将附近段落的回退位置当作已知页码。
+            found = view.anchor.locations.get(idx) or view.anchor.bookmarks.get(idx)
+            return found[0] + 1 if found else ""
+
+        return {
+            b.id: tuple(page(v, b.id) for v in self.stage.views) for b in self.result.blocks if b.visible_content
+        }
+
     def _audit(self):
         if not self.result:
             return
-        d = QDialog(self)
-        d.setMinimumWidth(480)
-        d.setMaximumWidth(560)
-        d.setWindowTitle("排版检查")
-        layout = box(d, True, 22, 14)
-        head = box(gap=8)
-        head.addWidget(glyph("shield", GREEN, 23))
-        head.addWidget(label("内容校验通过", "title"))
-        head.addStretch()
-        s = self.result.stats
-        head.addWidget(
-            label(f"耗时 {self.result.elapsed:.2f} 秒", "dimPill", "仅计算识别、排版与文档校验，不含 Word 分页。")
-        )
-        layout.addLayout(head)
-
-        def note(text, kind="caption"):
-            l = label(text, kind)
-            l.setWordWrap(True)
-            l.setMaximumWidth(491)
-            layout.addWidget(l)
-
-        note(indicators(s), "regular")
-        layout.addWidget(line())
-        note(f"已调整 {s['changed']} 项，变更 {s['margins']} 个分节的页边距，新增 {s['added']} 处题注。")
-        note(
-            f"已核对原有文字、公式、图形、域代码、书签及 {s['parts']} 个正文之外的包条目。"
-            "这项检查针对文档内容和结构，仍需查看分页与图表的位置。"
-        )
         proof = self._proof_info()
-        if proof:
-            note(f"{proof[0]} 预览　原稿 {proof[1]} 页　排版后 {proof[2]} 页", "bold")
-        else:
-            note("当前版式尚无有效分页，请在定稿前核对版面。", "amber")
-        for info in self.result.notices + ([self.result.proof_block] if self.result.proof_block else []):
-            note(info, "amber")
-        if s["review"]:
-            note(f"建议人工核对 {s['review']} 项。尚未确定的标题保留原样。", "amber")
-        layout.addWidget(line())
-        row = box(gap=8)
-        save = button("导出排版清单", kind="flat")
-        save.clicked.connect(lambda: (d.accept(), self.export_file("report")))
-        row.addWidget(save)
-        row.addStretch()
-        if s["review"]:
-            review = button("逐项核对", kind="flat")
-            review.clicked.connect(lambda: (d.accept(), self._review()))
-            row.addWidget(review)
-        close = button("完成", kind="primary")
-        close.clicked.connect(d.accept)
-        row.addWidget(close)
-        layout.addLayout(row)
-        d.exec()
-        d.deleteLater()
+        has_index = proof and proof[0] == "Word" and page_index(self.stage.views[1].path).is_file()
+        dialog = AuditDialog(self, self.result, proof, self._reviewed_pages(), has_index, len(self._endings()))
+        dialog.exec()
+        action = dialog.action
+        dialog.deleteLater()
+        if action == "save":
+            self.export_file("report")
+        elif action == "review":
+            self._review()
+        elif action == "changes":
+            self.stage.show_changes("changes")
+        elif action == "proof":
+            self.manual_proof()
+        elif action == "ends":
+            self._short_lines()
+        elif action in ("math", "gallery"):
+            self._compare_objects(action)
+        elif action == "pages" and self.stage.fresh:
+            if self.stage.stack.currentIndex() or self.stage.layout_mode == "before":
+                self.stage.change_mode("after")
+            self._pages()
+            browser = self.nav.browser
+            browser.filter.choose("all")
+            if len(browser.confirmed) < len(browser.info):
+                browser.filter.choose("pending")
+                if browser.active not in browser.model.lookup:
+                    browser.next_unchecked()
 
     def _black_text(self):
         updated = deepcopy(self.state)
@@ -1445,12 +1605,22 @@ class Studio(QMainWindow):
         if self.result_key != self.state.key() or self._processing:
             self.message("正在生成最新副本，请在排版完成后导出。")
             return
-        if kind == "pdf" and not self.stage.fresh:
+        check_on_finish = (
+            kind == "word"
+            and self.result.stats.get("page_refs")
+            and not self.result.proof_block
+            and (self.stage.busy or self.proof_timer.isActive())
+        )
+        if (kind == "pdf" or check_on_finish) and not self.stage.fresh:
             if self.result.proof_block:
                 self.message(self.result.proof_block)
             else:
-                self._pdf_request = (self.source, self.result_key, dest)
-                self.message("正在生成最新分页，完成后将继续导出 PDF。")
+                self._pdf_request = (self.source, self.result_key, dest, kind)
+                self.message(
+                    "正在核对引用页码，分页后将继续导出 Word。"
+                    if check_on_finish
+                    else "正在生成最新分页，完成后将继续导出 PDF。"
+                )
                 if not self.stage.busy or self.proof_timer.isActive():
                     self.manual_proof()
             return
@@ -1463,6 +1633,8 @@ class Studio(QMainWindow):
         ext, title = formats[kind]
         source, result, state = self.source, self.result, deepcopy(self.state)
         proof = self._proof_info()
+        locations = self._report_locations() if kind == "report" else {}
+        confirmed = self._reviewed_pages() if kind == "report" else ()
         data = (
             self.stage.views[1].path
             if kind == "pdf"
@@ -1472,6 +1644,9 @@ class Studio(QMainWindow):
             if kind == "word"
             else None
         )
+        page_count = result.stats.get("page_refs", 0) if kind == "word" else 0
+        page_proof = self.stage.views[1].path if page_count and proof and proof[0] == "Word" else None
+        checked = updated = 0
         explicit = dest is not None
         if not explicit:
             proposed = source.export_default(ext)
@@ -1488,10 +1663,11 @@ class Studio(QMainWindow):
         if same_file(source.original, dest):
             self.message("当前路径是原稿。请选择其他文件名。")
             return
-        if kind != "pdf":
-            self._pdf_request = None
+        self._pdf_request = None
         if data:
             self._active_files.add(data)
+        if page_proof:
+            self._active_files.add(page_proof)
         self._exporting = True
         self._buttons()
         self._set_status("正在核对原稿并导出…")
@@ -1505,13 +1681,22 @@ class Studio(QMainWindow):
                         )
                 except FileNotFoundError:
                     raise DocumentError("找不到原稿，无法确认当前版本。请恢复文件路径后再导出。") from None
-            payload = report_html(source, state, result, proof) if kind == "report" else data
-            atomic_output(payload, dest, source.original, overwrite=not explicit)
+            nonlocal checked, updated
+            payload = report_html(source, state, result, proof, locations, confirmed) if kind == "report" else data
+            if page_proof:
+                with tempfile.TemporaryDirectory(dir=source.folder) as workdir:
+                    payload, updated, checked = synced_copy(
+                        data, page_proof, Path(workdir) / "pages.docx", result.reference_ids
+                    )
+                    atomic_output(payload, dest, source.original, overwrite=not explicit)
+            else:
+                atomic_output(payload, dest, source.original, overwrite=not explicit)
             return dest
 
         def end(path=None, error=""):
             self._exporting = False
             self._active_files.discard(data)
+            self._active_files.discard(page_proof)
             if self._closing:
                 return
             self._buttons()
@@ -1520,7 +1705,12 @@ class Studio(QMainWindow):
                 QMessageBox.warning(self, "无法导出", error)
             else:
                 self._latest_export = path
-                self.message("已导出  " + path.name, True)
+                if page_count and checked < page_count:
+                    self.message(f"已导出 · {page_count - checked} 处页码保留原值，请在 Word 核对", True)
+                elif checked:
+                    self.message(f"已导出 · 核对 {checked} 处页码，更新 {updated} 处", True)
+                else:
+                    self.message("已导出  " + path.name, True)
 
         self._task(work, end, lambda err: end(error=err), False)
 
@@ -1575,7 +1765,9 @@ def run(argv=None):
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("ZhangXu.Studio.Word5")
         except Exception:
             pass
-    app = QApplication(argv)
+    from .visual import desktop_app
+
+    app = desktop_app(argv)
     app.setApplicationName(NAME)
     app.setApplicationVersion(VERSION)
     init_ui(app)

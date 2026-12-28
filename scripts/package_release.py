@@ -25,13 +25,27 @@ from studio.visual import ASSETS
 def offline_guide(check):
     html = (ROOT / "scripts" / "guide.html").read_text(encoding="utf8")
     html = html.replace("{{logo}}", (ASSETS / "logo.svg").read_text(encoding="utf8"))
-    for stem in ("workspace", "outline", "comparison", "sampling", "tutorial", "library", "revision"):
-        data = (check / (stem + ".png")).read_bytes()
+    field_shots = ("long-pages", "math", "gallery")
+    for stem in (
+        "workspace",
+        "outline",
+        "comparison",
+        "sampling",
+        "tutorial",
+        "library",
+        "revision",
+        *field_shots,
+    ):
+        folder = (ROOT / "docs") if stem in field_shots else check
+        data = (folder / (stem + ".png")).read_bytes()
         if not data.startswith(b"\x89PNG") or len(data) < 5000:
             raise RuntimeError("自检截图异常，请重新运行 --self-check")
         uri = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
         html = html.replace("{{" + stem + "}}", uri)
-    return html.replace("{{version}}", VERSION)
+    html = html.replace("{{version}}", VERSION)
+    if re.search(r"\{\{[\w-]+\}\}", html):
+        raise RuntimeError("指南未完整生成")
+    return html
 
 
 def licenses(directory):
