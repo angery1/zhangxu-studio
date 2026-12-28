@@ -1,0 +1,685 @@
+"""右侧方案与样式面板。修改只发出局部意图，历史和任务版本由主窗口统一管理。"""
+
+from __future__ import annotations
+from dataclasses import replace
+from collections import Counter
+import re
+
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF
+from PyQt6.QtGui import QColor, QPainter, QFontDatabase, QFontMetrics, QIcon, QPixmap
+from PyQt6.QtWidgets import (
+    QColorDialog,
+    QWidget,
+    QFrame,
+    QScrollArea,
+    QCheckBox,
+    QStackedWidget,
+    QGridLayout,
+    QMenu,
+)
+
+from .visual import (
+    box,
+    setname,
+    button,
+    label,
+    line,
+    glyph,
+    Segment,
+    Combo,
+    Spin,
+    Switch,
+    icon,
+    ui_font,
+    A,
+    INK,
+    MUTE,
+    SP,
+    ALIGN,
+)
+from .presets import (
+    preset,
+    LABELS,
+    HEADINGS,
+    SIZES,
+    ALIGNS,
+    BOLD,
+    ITALIC,
+    COLORS,
+    LINE,
+    MARGINS,
+    Rule,
+    TNR,
+    pretty_size,
+)
+
+
+class TypeSample(QFrame):
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(61)
+        self.rule = Rule()
+        self.role = "body"
+        self.setAccessibleName("样式字形预览")
+
+    def show_rule(self, key, rule):
+        self.rule, self.role = rule, key
+        self.update()
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor("#F6F7FA"))
+        p.drawRoundedRect(QRectF(self.rect()), 8, 8)
+        r = self.rule
+        size = max(16, min(26, round(r.size * 1.55)))
+        cn = ui_font(size, 700 if r.bold == "on" else 400, r.cn or "宋体")
+        en = ui_font(size + 1, 700 if r.bold == "on" else 400, r.en or TNR)
+        cn.setItalic(r.italic == "on")
+        en.setItalic(r.italic == "on")
+        sample = {"figcap": "图 1  示意", "tabcap": "表 1  参数", "cell": "采样间隔", "ref": "参考文献"}.get(
+            self.role, "星地链路" if self.role not in HEADINGS else "研究方法"
+        )
+        letters = "Aa 0123"
+        a, b = QFontMetrics(cn), QFontMetrics(en)
+        if a.horizontalAdvance(sample) + b.horizontalAdvance(letters) + 35 > self.width():
+            letters = "Aa"
+        x = max(6, (self.width() - a.horizontalAdvance(sample) - b.horizontalAdvance(letters) - 15) // 2)
+        p.setFont(cn)
+        p.setPen(QColor("#" + r.color if r.color not in ("auto", "keep") else INK))
+        p.drawText(
+            QRectF(x, 1, self.width() - x, self.height() - 19), ALIGN.AlignLeft | ALIGN.AlignVCenter, sample
+        )
+        p.setFont(en)
+        p.setPen(QColor("#" + r.color if r.color not in ("auto", "keep") else INK))
+        p.drawText(
+            QRectF(x + a.horizontalAdvance(sample) + 15, 1, self.width(), self.height() - 19),
+            ALIGN.AlignLeft | ALIGN.AlignVCenter,
+            letters,
+        )
+        p.setFont(ui_font(11))
+        p.setPen(QColor("#677087"))
+        line_text = (
+            f"{r.line:g} 倍行距"
+            if r.line_mode == "auto"
+            else "原行距"
+            if r.line_mode == "keep"
+            else f"{LINE[r.line_mode]} {r.line:g} 磅"
+        )
+        meta = (
+            f"{r.size:g} 磅    ·    {line_text}    ·    {COLORS.get(r.color, '#' + r.color)}"
+            if r.enabled
+            else "此类保留原稿格式"
+        )
+        p.drawText(QRectF(3, 37, self.width() - 6, 19), ALIGN.AlignCenter, meta)
+
+
+class Inspector(QWidget):
+    edit = pyqtSignal(str, str, object)
+    scheme = pyqtSignal(str)
+    action = pyqtSignal(str)
+    hide_requested = pyqtSignal()
+    role_selected = pyqtSignal(str)
+    notify = pyqtSignal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("panel")
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        self.setMinimumWidth(255)
+        self.setMaximumWidth(420)
+        self.profile = preset()
+        self.current = "body"
+        self.loading = True
+        self.local_id = -1
+        self.local_values = {}
+        self.counts = Counter()
+        self.opts, self.style_widgets = {}, {}
+        self.fonts = [f for f in QFontDatabase.families() if not f.startswith("@")]
+        main = box(self, True)
+        hd = box(margin=(16, 12, 12, 9), gap=4)
+        hd.addWidget(label("排版方案", "title"))
+        self.edited = label("•", "accent", "方案已调整，可按 Ctrl+Shift+S 另存")
+        self.edited.setFixedHeight(22)
+        self.edited.hide()
+        hd.addWidget(self.edited)
+        hd.addStretch()
+        self.library = button(" 方案库", "library", "浏览、比较和应用排版方案  Ctrl+T", "link", 15, A)
+        self.library.clicked.connect(lambda: self.action.emit("library"))
+        hd.addWidget(self.library)
+        self.more = button("", "more", "保存、导入或管理方案", width=25)
+        self.more.clicked.connect(self._menu)
+        hd.addWidget(self.more)
+        self.hide_button = button("", "props", "收起排版面板  Ctrl+2", width=25)
+        self.hide_button.clicked.connect(self.hide_requested)
+        hd.addWidget(self.hide_button)
+        main.addLayout(hd)
+        top = box(vertical=True, margin=(16, 0, 16, 12), gap=12)
+        layout = box(gap=5)
+        self.schemes = setname(Combo(), "scheme")
+        self.schemes.setAccessibleName("选择排版方案")
+        self.schemes.activated.connect(lambda _: self.scheme.emit(self.schemes.currentData()))
+        layout.addWidget(self.schemes, 1)
+        self.import_button = button(
+            " 提取样式", "tray", "仅读取 Word 样稿中的排版属性", kind="flat", width=81, size=15
+        )
+        self.import_button.setStyleSheet("padding:0px;min-height:35px;")
+        self.import_button.clicked.connect(lambda: self.action.emit("learn"))
+        layout.addWidget(self.import_button)
+        top.addLayout(layout)
+        self.tabs = Segment([("style", "样式"), ("object", "图表"), ("layout", "页面")])
+        top.addWidget(self.tabs)
+        self.tabs.changed.connect(self.show_tab)
+        main.addLayout(top)
+        main.addWidget(line())
+        self.stack = QStackedWidget()
+        for fn in (self._typography, self._objects, self._layout):
+            area = QScrollArea()
+            area.setWidgetResizable(True)
+            area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            area.setFrameShape(QFrame.Shape.NoFrame)
+            w = setname(QWidget(), "panel")
+            layout = box(w, True, (16, 13, 16, 15), gap=10)
+            fn(layout)
+            layout.addStretch(1)
+            area.setWidget(w)
+            self.stack.addWidget(area)
+        main.addWidget(self.stack, 1)
+        self.loading = False
+        self.load(self.profile)
+
+    def _menu(self):
+        m = QMenu(self)
+        for key, text in (
+            ("library", "浏览方案库…     Ctrl+T"),
+            ("save", "保存为新方案…"),
+            ("reset", "还原当前方案"),
+            ("delete", "删除自定义方案…"),
+            ("-", ""),
+            ("learn", "从 Word 样稿提取样式…"),
+            ("import", "导入方案或 v4 模板…"),
+            ("export", "导出当前方案…"),
+        ):
+            if key == "-":
+                m.addSeparator()
+            else:
+                a = m.addAction(text)
+                if key == "delete":
+                    a.setEnabled(self.schemes.currentData() in self.custom_names)
+                a.triggered.connect(lambda _, k=key: self.action.emit(k))
+        m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
+        m.deleteLater()
+
+    def _pair(self, layout, text, control, extra=None):
+        row = box(gap=7)
+        lab = label(text, "caption")
+        lab.setFixedWidth(48)
+        lab.setBuddy(control)
+        row.addWidget(lab)
+        control.setAccessibleName(text)
+        row.addWidget(control, 1)
+        if extra is not None:
+            row.addWidget(extra, 1)
+        layout.addLayout(row)
+
+    def _heading(self, layout, text, tip=""):
+        row = box(gap=4)
+        t = label(text, "bold")
+        row.addWidget(t)
+        if tip:
+            i = glyph("info", MUTE, 14)
+            i.setToolTip(tip)
+            row.addWidget(i)
+        row.addStretch()
+        layout.addLayout(row)
+
+    def _fontbox(self, key, popular):
+        w = Combo(editable=True)
+        w.addItems(list(dict.fromkeys(popular + self.fonts)))
+        w.lineEdit().setPlaceholderText("留空保留原字体")
+        w.lineEdit().setMaxLength(80)
+        w.setToolTip("可输入字体名称，或清空以保留原字体。")
+        self.style_widgets[key] = w
+        w.lineEdit().editingFinished.connect(lambda: self._font_change(key, w.currentText().strip()))
+        w.activated.connect(lambda _: self._font_change(key, w.currentText().strip()))
+        return w
+
+    def _font_change(self, key, value):
+        if self.loading:
+            return
+        if value and value not in self.fonts and value not in ("宋体", "黑体", TNR, "微软雅黑"):
+            self.notify.emit("本机未找到该字体。Word 预览可能使用替代字体。")
+        self._style_set(key, value)
+
+    def is_local(self):
+        return self.local_id >= 0 and self.scope.value() == "one"
+
+    def active_rule(self):
+        r = self.profile.rules[self.current]
+        return replace(r, **self.local_values) if self.is_local() else r
+
+    def bind_selection(self, b, local, reset=False):
+        usable = b and b.role in self.profile.rules and b.role == self.current and not b.locked and not b.skipped
+        idx = b.id if usable else -1
+        previous = self.local_id
+        self.local_id = idx
+        self.local_values = local if usable else {}
+        self.scope.setVisible(idx >= 0)
+        if idx != previous or reset:
+            self.scope.set("one" if self.local_values else "all")
+        self.scope.buttons["one"].setText("此段已调" if self.local_values else "仅此段")
+        self.reset_rule.setText("清除此段调整" if self.is_local() else "还原此类样式")
+        if (idx != previous or reset or self.is_local()) and not self.loading:
+            self.select(self.current)
+
+    def _scope_change(self, *_):
+        self.reset_rule.setText("清除此段调整" if self.is_local() else "还原此类样式")
+        self.select(self.current)
+
+    def _style_set(self, name, value):
+        if self.loading or getattr(self.active_rule(), name) == value:
+            return
+        self.edit.emit(self.current, name, value)
+        self.sample.show_rule(self.current, self.active_rule())
+
+    def _control(self, name, w):
+        self.style_widgets[name] = w
+        if isinstance(w, Combo):
+            w.activated.connect(lambda _: self._style_set(name, w.currentData()))
+        elif isinstance(w, Spin):
+            w.valueChanged.connect(lambda v: self._style_set(name, None if name == "indent" and v < 0 else v))
+        elif isinstance(w, QCheckBox):
+            w.clicked.connect(lambda state: self._style_set(name, state))
+        return w
+
+    def _typography(self, layout):
+        row = box(gap=8)
+        self.roles = Combo()
+        self.roles.setAccessibleName("当前编辑的段落类别")
+        self.roles.activated.connect(lambda _: self.select(self.roles.currentData(), user=True))
+        row.addWidget(self.roles, 1)
+        self.apply = Switch("启用这类段落的排版", True)
+        self.apply.clicked.connect(self._enabled)
+        row.addWidget(self.apply)
+        layout.addLayout(row)
+        self.scope = Segment([("all", "同类段落"), ("one", "仅此段")])
+        self.scope.buttons["all"].setToolTip("以下设置作用于全文同类段落")
+        self.scope.buttons["one"].setToolTip("只调整当前段落，独立设置不会写入通用方案")
+        self.scope.changed.connect(self._scope_change)
+        self.scope.hide()
+        layout.addWidget(self.scope)
+        self.sample = TypeSample()
+        layout.addWidget(self.sample)
+        self.body = QWidget()
+        form = box(self.body, True, gap=9)
+        self._pair(
+            form, "中文", self._fontbox("cn", ["宋体", "黑体", "楷体", "仿宋", "微软雅黑", "等线", "MiSans"])
+        )
+        self._pair(form, "西文", self._fontbox("en", [TNR, "Arial", "Calibri", "Cambria", "Consolas", "Georgia"]))
+        self.size = Combo(editable=True)
+        for v in SIZES.values():
+            self.size.addItem(pretty_size(v), v)
+        self.size.setToolTip("可输入字号名或磅值，如 小四、12、10.5")
+        self.size.setStyleSheet("QComboBox {padding:0 3px 0 7px;} QComboBox::drop-down {width:17px;}")
+        self.size.activated.connect(self._size_changed)
+        self.size.lineEdit().editingFinished.connect(self._read_size)
+        weight = self._control("bold", Combo(BOLD))
+        weight.setAccessibleName("字重")
+        weight.setToolTip("正文建议保留原字重，以免覆盖局部强调。")
+        weight.setSizePolicy(SP.Fixed, SP.Fixed)
+        weight.setFixedWidth(72)
+        weight.setStyleSheet("QComboBox {padding:0 2px 0 8px;} QComboBox::drop-down {width:18px;}")
+        size_row = box(gap=7)
+        size_row.addWidget(self.size, 1)
+        size_row.addWidget(weight)
+        w = QWidget()
+        w.setLayout(size_row)
+        self._pair(form, "字号", w)
+        self.color = Combo()
+        self.color.activated.connect(self._color_changed)
+        self.black_all = button(
+            "统一黑字", tip="将所有已启用的文字样式及普通列表统一为黑色，受保护对象除外", kind="type"
+        )
+        self.black_all.setFixedWidth(72)
+        self.black_all.clicked.connect(lambda: self.action.emit("black"))
+        colors = QWidget()
+        group = box(colors, gap=5)
+        group.addWidget(self.color, 1)
+        group.addWidget(self.black_all)
+        self._pair(form, "颜色", colors)
+        self.color.setAccessibleName("当前类别的字体颜色")
+        self.align = Segment(
+            [
+                ("keep", "", "align_keep", "保留原对齐"),
+                *[(k, "", "align_" + k, ALIGNS[k]) for k in ("left", "center", "right", "both")],
+            ]
+        )
+        self.align.changed.connect(lambda k: self._style_set("align", k))
+        self._pair(form, "对齐", self.align)
+        form.addSpacing(2)
+        form.addWidget(line())
+        form.addSpacing(1)
+        self._heading(form, "段落", "段前、段后可用行或磅。自动编号和悬挂缩进保持原样。")
+        self.line_size = self._control("line", Spin(0.1, 240, 0.1, 3))
+        self.line_mode = Combo(LINE)
+        self.line_mode.activated.connect(self._line_mode)
+        self.line_mode.setAccessibleName("行距模式")
+        self._pair(form, "行距", self.line_size, self.line_mode)
+        for key, text in (("before", "段前"), ("after", "段后")):
+            n = self._control(key, Spin(0, 200, 0.5))
+            unit = self._control(key + "_unit", Combo({"pt": "磅", "line": "行"}))
+            unit.setAccessibleName(text + "单位")
+            self._pair(form, text, n, unit)
+        self.indent = self._control("indent", Spin(-1, 30, 0.5))
+        self.indent.setSpecialValueText("保留原缩进")
+        self.indent.setSuffix("  字符")
+        self.indent.setToolTip("设置为 -1 可保留原缩进。自动编号和悬挂缩进不重置。")
+        self._pair(form, "首行", self.indent)
+        self.extra = QWidget()
+        options = box(self.extra, True, gap=6)
+        self._pair(options, "字形", self._control("italic", Combo(ITALIC)))
+        options.addWidget(self._control("keep_lines", QCheckBox("段中不分页")))
+        options.addWidget(self._control("next", QCheckBox("与下一段同页")))
+        options.addWidget(self._control("break_before", QCheckBox("段前分页")))
+        form.addWidget(self.extra)
+        self.advanced = button("更多字形与分页选项", "down", "控制分页和标题位置", kind="type", size=14)
+        self.advanced.clicked.connect(self._advanced)
+        form.addWidget(self.advanced, 0, ALIGN.AlignLeft)
+        self.extra.hide()
+        self.reset_rule = button("还原此类样式", "refresh", "将此类样式还原为方案默认值", "link", 14, A)
+        self.reset_rule.clicked.connect(lambda: self.action.emit("reset_rule"))
+        form.addWidget(self.reset_rule, 0, ALIGN.AlignLeft)
+        layout.addWidget(self.body)
+        self.disabled_tip = label("这类段落将保留原格式。打开右侧开关即可调整。", "caption")
+        self.disabled_tip.setWordWrap(True)
+        layout.addWidget(self.disabled_tip)
+
+    def _color_ui(self, value):
+        self.color.clear()
+        self.color.setStyleSheet("QComboBox {padding:0 2px 0 6px;} QComboBox::drop-down {width:17px;}")
+        options = COLORS if value in COLORS else {**COLORS, value: "#" + value}
+        for code, label_text in options.items():
+            if code in ("keep", "auto"):
+                self.color.addItem(label_text, code)
+                continue
+            spot = QPixmap(28, 28)
+            spot.fill(Qt.GlobalColor.transparent)
+            pen = QPainter(spot)
+            pen.setRenderHint(QPainter.RenderHint.Antialiasing)
+            pen.setPen(QColor("#D7DBE6"))
+            pen.setBrush(QColor("#" + code))
+            pen.drawEllipse(3, 3, 21, 21)
+            pen.end()
+            spot.setDevicePixelRatio(2)
+            self.color.addItem(QIcon(spot), label_text, code)
+        self.color.addItem("自定义颜色…", "other")
+        self.color.choose(value)
+
+    def _color_changed(self, *_):
+        val = self.color.currentData()
+        if val == "other":
+            orig = self.active_rule().color
+            c = QColorDialog.getColor(
+                QColor("#" + orig if orig not in ("auto", "keep") else "#000000"), self, "选择字体颜色"
+            )
+            if not c.isValid():
+                self._color_ui(orig)
+                return
+            val = c.name()[1:].upper()
+        self._style_set("color", val)
+        self._color_ui(val)
+
+    def _advanced(self):
+        self.extra.setVisible(self.extra.isHidden())
+        self.advanced.setText("更多字形与分页选项" if self.extra.isHidden() else "收起更多选项")
+        self.advanced.setIcon(icon("down" if self.extra.isHidden() else "up", size=14))
+        if not self.extra.isHidden():
+            self.stack.widget(0).ensureWidgetVisible(self.advanced)
+
+    def _size_changed(self, index):
+        v = self.size.itemData(index)
+        if v is not None:
+            self._style_set("size", v)
+            self._show_size(v)
+
+    def _show_size(self, size):
+        short = pretty_size(size).replace(" · ", " ").replace(" pt", "")
+        self.size.setCurrentText(short)
+        self.size.lineEdit().setCursorPosition(0)
+        self.size.setToolTip(f"{pretty_size(size)}。可输入字号名或磅值。")
+
+    def _read_size(self):
+        if self.loading:
+            return
+        value = self.size.currentText().strip()
+        if value in (
+            pretty_size(self.active_rule().size),
+            pretty_size(self.active_rule().size).replace(" · ", " ").replace(" pt", ""),
+        ):
+            return
+        if value in SIZES:
+            n = SIZES[value]
+        else:
+            match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:pt|磅)?", value, re.I)
+            n = float(match[1]) if match else 0
+        if 1 <= n <= 200:
+            self._style_set("size", round(n * 2) / 2)
+        else:
+            self.notify.emit("字号应为 1 至 200 磅，支持半磅。")
+        self._show_size(self.active_rule().size)
+
+    def _enabled(self, on):
+        self.body.setVisible(on)
+        self.disabled_tip.setVisible(not on)
+        self._style_set("enabled", on)
+
+    def _line_mode(self, *_):
+        mode = self.line_mode.currentData()
+        self.line_size.setMaximum(240)
+        if mode == "auto" and self.line_size.value() > 6:
+            self.line_size.setValue(1.5)
+        elif mode in ("atLeast", "exact") and self.line_size.value() < 5:
+            self.line_size.setValue(round(self.active_rule().size * 1.5, 1))
+        self._style_set("line_mode", mode)
+        self._line_ui(mode)
+
+    def _line_ui(self, mode):
+        self.line_size.setEnabled(mode != "keep")
+        self.line_size.setSuffix("  磅" if mode in ("exact", "atLeast") else "")
+        self.line_size.setMaximum(12 if mode == "auto" else 240)
+        self.line_size.setSingleStep(0.05 if mode == "auto" else 0.5)
+
+    def _opt(self, key, widget, tip=""):
+        self.opts[key] = widget
+        if tip:
+            widget.setToolTip(tip)
+        if isinstance(widget, Combo):
+            widget.activated.connect(lambda _: self._option(key, widget.currentData()))
+        elif isinstance(widget, Spin):
+            widget.valueChanged.connect(lambda v: self._option(key, int(v) if key == "skip_first" else v))
+        else:
+            widget.clicked.connect(lambda on: self._option(key, on))
+        return widget
+
+    def _option(self, key, value):
+        if not self.loading:
+            self.edit.emit("options", key, value)
+            self._sync_options()
+
+    def _sync_options(self):
+        self.margin_fields.setEnabled(self.opts["margins"].isChecked())
+        self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
+        self.opts["chapter"].setEnabled(self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked())
+
+    def _objects(self, layout):
+        aligns = {"keep": "保留原布局", "left": "靠左", "center": "居中", "right": "靠右"}
+        self._heading(layout, "图片与题注")
+        self._pair(layout, "插图", self._opt("picture_align", Combo(aligns)))
+        layout.addWidget(
+            self._opt(
+                "bind_caption", QCheckBox("图片与下方图题同页"), "只处理紧邻的嵌入式图片，保留浮动对象的锚点。"
+            )
+        )
+        self._note(layout, "浮动图片、文本框及图文混排段落保持原样。题注字体可在「样式」中调整。")
+        layout.addWidget(line())
+        self._heading(layout, "数据表格")
+        self._pair(layout, "表格", self._opt("table_align", Combo(aligns)))
+        for k, txt, tip in (
+            ("three_line", "转换为三线表", "顶、底线 1.5 磅，表头下线 0.75 磅。"),
+            ("repeat_header", "跨页重复首行表头", "仅应用到简单数据表格。"),
+            ("no_split", "尽量避免跨页断行", "相当于关闭允许跨页断行。"),
+        ):
+            layout.addWidget(self._opt(k, QCheckBox(txt), tip))
+        self._note(layout, "公式布局表受保护。有合并单元格的表格将跳过三线表和重复表头。")
+        layout.addWidget(line())
+        self._heading(layout, "补充缺失题注", "仅新增标签和编号，需在 Word 中补全题名。")
+        for k, text in (
+            ("add_figure", "在独立插图下方加图题"),
+            ("add_table", "在数据表上方加表题"),
+            ("chapter", "按一级标题分章编号"),
+        ):
+            layout.addWidget(self._opt(k, QCheckBox(text)))
+        self._note(layout, "以 SEQ 域插入编号。已有同类题注时只提示核对，避免新旧编号冲突。")
+
+    @staticmethod
+    def _note(layout, text):
+        l = label(text, "small")
+        l.setWordWrap(True)
+        l.setSizePolicy(SP.Ignored, SP.Preferred)
+        layout.addWidget(l)
+
+    def _layout(self, layout):
+        h = box(gap=7)
+        h.addWidget(label("统一页边距", "bold"))
+        h.addStretch()
+        h.addWidget(self._opt("margins", Switch("统一正文各节页边距")))
+        layout.addLayout(h)
+        self.margin_fields = QWidget()
+        grid = QGridLayout(self.margin_fields)
+        grid.setHorizontalSpacing(9)
+        grid.setVerticalSpacing(8)
+        grid.setContentsMargins(0, 0, 0, 0)
+        for i, (k, txt) in enumerate(zip(MARGINS, ("上", "下", "左", "右"))):
+            r, c = i // 2, (i % 2) * 2
+            grid.addWidget(label(txt, "caption"), r, c)
+            s = self._opt(k, Spin(0, 25, 0.1, 3))
+            s.setSuffix(" cm")
+            s.setAccessibleName(txt + "页边距")
+            grid.addWidget(s, r, c + 1)
+            grid.setColumnStretch(c + 1, 1)
+        layout.addWidget(self.margin_fields)
+        layout.addWidget(
+            self._opt(
+                "rotate_margins",
+                QCheckBox("横向页交换长短边的页边距"),
+                "横向分节上、下边距分别取竖向的左、右值，左、右取上、下值。",
+            )
+        )
+        self._note(layout, "关闭时沿用各节原有页边距。纸张大小、横竖方向、页码、页眉页脚均保留。")
+        layout.addWidget(line())
+        self._heading(layout, "保护范围")
+        layout.addWidget(
+            self._opt("protect_front", QCheckBox("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。")
+        )
+        self._pair(layout, "跳过", self._opt("skip_first", Spin(0, 9999, 1, 0)))
+        self.opts["skip_first"].setSuffix("  个文首段落")
+        layout.addWidget(self._opt("protect_formula", QCheckBox("避免行内公式被固定行距裁切")))
+        self._note(layout, "独立公式、域代码、自动目录、嵌入对象和修订区域默认受保护。可在全文列表按段保留原样。")
+        layout.addWidget(line())
+        self._heading(layout, "标题与分页")
+        layout.addWidget(self._opt("heading_outline", QCheckBox("同步标题的 Word 大纲级别")))
+        layout.addWidget(self._opt("widow", QCheckBox("避免孤行及末条文献单独跨页")))
+        layout.addWidget(self._opt("black_lists", QCheckBox("普通列表文字统一用黑色")))
+        self._note(layout, "不重写多级列表或目录内容。最终定稿前，建议在 Word 中更新并核对目录和交叉引用。")
+
+    def set_schemes(self, names, custom_names=()):
+        self.custom_names = set(custom_names)
+        self.schemes.clear()
+        for name in names:
+            self.schemes.addItem(icon("stack", A, 16), name, name)
+        self.schemes.choose(self.profile.name)
+
+    def load(self, profile):
+        self.profile = profile
+        self.loading = True
+        self.schemes.choose(profile.name)
+        self.schemes.setToolTip(profile.name)
+        for key, w in self.opts.items():
+            value = getattr(profile.settings, key)
+            if isinstance(w, Spin):
+                w.setValue(value)
+            elif isinstance(w, Combo):
+                w.choose(value)
+            else:
+                w.setChecked(value)
+        self._sync_options()
+        self._role_list()
+        self.select(self.current)
+        self.loading = False
+
+    def set_counts(self, blocks):
+        self.counts = Counter(b.role for b in blocks)
+        self._role_list()
+
+    def _role_list(self):
+        self.roles.clear()
+        keys = [
+            "body",
+            *HEADINGS,
+            "title",
+            "abstract_head",
+            "abstract",
+            "keywords",
+            "figcap",
+            "tabcap",
+            "cell",
+            "ref_head",
+            "ref",
+            "appendix",
+        ]
+        for k in keys:
+            count = self.counts.get(k, 0)
+            self.roles.addItem(f"{LABELS[k]}    ·    {count} 段", k)
+        self.roles.choose(self.current)
+
+    def show_tab(self, key):
+        self.tabs.set(key)
+        self.stack.setCurrentIndex(["style", "object", "layout"].index(key))
+
+    def select(self, key, user=False, reveal=False):
+        if key not in self.profile.rules:
+            return
+        if self.current != key:
+            self.scope.hide()
+            self.local_id = -1
+            self.local_values = {}
+            self.scope.set("all")
+            self.reset_rule.setText("还原此类样式")
+        self.current = key
+        self.loading = True
+        self.roles.choose(key)
+        r = self.active_rule()
+        self._color_ui(r.color)
+        self.sample.show_rule(key, r)
+        self._show_size(r.size)
+        self.align.set(r.align)
+        self.line_mode.choose(r.line_mode)
+        self._line_ui(r.line_mode)
+        for name, w in self.style_widgets.items():
+            value = getattr(r, name)
+            if isinstance(w, Spin):
+                w.setValue(-1 if value is None else value)
+            elif isinstance(w, Combo):
+                w.choose(value)
+            else:
+                w.setChecked(value)
+        self.body.setVisible(r.enabled)
+        self.apply.setChecked(r.enabled)
+        self.disabled_tip.setVisible(not r.enabled)
+        self.loading = False
+        if user or reveal:
+            self.show_tab("style")
+            self.stack.widget(0).verticalScrollBar().setValue(0)
+        if user:
+            self.role_selected.emit(key)

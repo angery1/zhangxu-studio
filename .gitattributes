@@ -1,0 +1,15 @@
+* text=auto eol=lf
+*.docx binary
+*.pdf binary
+*.ico binary
+*.png binary
+*.svg text
+*.json text
+*.py text
+*.spec text
+*.md text
+*.html text
+*.txt text
+# Windows 生成资源按字节校验，检出时使用构建工具写入的换行
+/studio/resources/logo.svg text eol=crlf
+/studio/resources/demo.json text eol=crlf

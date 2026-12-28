@@ -1,0 +1,12 @@
+-r requirements.txt
+pyinstaller>=6.10,<7
+pytest>=8,<10
+ruff>=0.10
+# 仅重新生成内置样稿时使用
+matplotlib>=3.8
+numpy>=1.26
+xlsxwriter>=3.2
+latex2mathml>=3.77
+
+# 仅 scripts/benchmark.py 测量进程资源时需要
+psutil>=5.9

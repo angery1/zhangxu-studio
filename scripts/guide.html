@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light"><title>章序 Studio · 使用指南</title>
+<style>
+:root{--ink:#151c31;--text:#3c465e;--sub:#69738b;--line:#e1e5ee;--brand:#4d50cc;--grey:#f5f6fa}
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:var(--text);font:16px/1.8 MiSans,"Microsoft YaHei UI","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+main,nav,footer{margin:auto;width:min(1100px,90%)}
+header{border-bottom:1px solid var(--line)}
+nav{display:flex;align-items:center;height:70px;gap:26px}
+nav strong{font-size:19px;display:flex;gap:11px;align-items:center;margin-right:auto;letter-spacing:-.5px}
+svg{height:31px;width:31px}a{color:inherit;text-decoration:none}a:hover{color:var(--brand)}
+nav a{font-size:14px}h1,h2,h3,b,strong{color:var(--ink)}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(31px,4.4vw,50px);letter-spacing:-.04em;line-height:1.27;margin:6px 0 14px}
+h2{font-size:27px;line-height:1.45;letter-spacing:-.02em;margin-bottom:10px}h3{font-size:17px;margin-bottom:3px}
+.intro{padding:46px 0 27px}.intro p{max-width:790px;font-size:17px}
+.eyebrow{font-size:13px;color:var(--brand);font-weight:650;letter-spacing:.04em}
+main section{padding:38px 0;border-top:1px solid var(--line);scroll-margin-top:12px}
+.workspace{padding:0 0 34px;border:none}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:13px}
+small{color:var(--sub);font-size:13px}.controls small{margin-left:auto}
+button{font:inherit;cursor:pointer;color:var(--text);background:white;border:none;font-size:14px;border-radius:9px;padding:6px 15px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #c2c6ff}
+button[aria-pressed=true]{background:#ebedff;color:#494dc6;font-weight:600}
+button:hover{background:var(--grey)}
+figure{margin:0}figure[hidden]{display:none}
+.shot{display:block;width:100%;height:auto;max-width:100%;border:1px solid #dce1eb;border-radius:15px;box-shadow:0 12px 35px #1c274310;cursor:zoom-in}
+figcaption{margin-top:13px;color:var(--sub);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 50px;margin-top:22px}
+.step{display:grid;grid-template-columns:37px 1fr;gap:7px}.n{color:var(--brand);font-size:14px;line-height:2.15;font-variant-numeric:tabular-nums;font-weight:650}
+p+ p{margin-top:11px}.pair{display:grid;grid-template-columns:1fr 47%;align-items:center;gap:55px}
+.pair img{width:100%;max-height:465px;object-fit:contain}.pair p{margin:14px 0}
+kbd,code{font:500 .9em/1.75 "Cascadia Mono",Consolas,"Microsoft YaHei",monospace;border:1px solid var(--line);background:#f7f8fc;padding:2px 6px;border-radius:5px;overflow-wrap:anywhere}
+kbd{white-space:nowrap}
+table{border-collapse:collapse;width:100%;margin-top:18px}td,th{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;font-size:15px}
+th{color:var(--ink);background:var(--grey);font-weight:600}td:first-child{width:20%;color:var(--ink);font-weight:600}td:nth-child(2){width:44%}
+aside{background:#f2f4ff;border-radius:11px;margin:20px 0 0;padding:15px 20px;color:#353e76;font-size:15px}
+details{border-bottom:1px solid var(--line);padding:12px 0}details:last-child{border:0}summary{cursor:pointer;font-size:16px;color:var(--ink);font-weight:600}details p{padding:6px 0 1px 18px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 28px;margin-top:20px}
+.keys span{display:flex;gap:12px;align-items:center;font-size:14px}.keys kbd{min-width:87px;text-align:center}
+footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:18px 0 40px;color:var(--sub);font-size:13px}
+dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-content;max-height:98vh;overflow:auto}dialog::backdrop{background:#10162bdc}dialog img{display:block;width:auto;height:auto;max-height:none;cursor:zoom-out}dialog button{position:fixed;top:15px;right:20px;color:#fff;background:#202638;box-shadow:0 4px 20px #12163533}dialog button:hover{background:var(--brand)}
+@media(max-width:800px){nav{gap:12px}nav a{display:none}.intro{padding:32px 0 22px}.grid,.pair,.keys{grid-template-columns:1fr}.pair{gap:20px}.pair img{max-height:none}.controls small{display:none}button{padding:5px 9px}td,th{font-size:13px;padding:8px}h2{font-size:23px}main section{padding:28px 0}}
+@media print{nav a,.controls,dialog{display:none!important}.shot{box-shadow:none}section,tr,.step{break-inside:avoid}.intro{padding:20px 0}body{font-size:13px}details p{display:block}}
+</style></head>
+<body id="top">
+<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
+<main>
+<div class="intro"><div class="eyebrow">使用指南　/　Windows 64 位　·　{{version}}</div>
+<h1>从一份样稿到排版副本</h1>
+<p>将压缩包完整解压，保留同目录的 <code>_internal</code> 文件夹。双击 <b>章序 Studio.exe</b>，先用内置的低轨星座论文试一遍，再拖入自己的 Word 文件。</p></div>
+<section class="workspace"><div class="controls" aria-label="切换界面截图">
+<button type="button" aria-pressed="true" data-shot="0">双栏对照</button><button type="button" aria-pressed="false" data-shot="1">六级标题</button><button type="button" aria-pressed="false" data-shot="2">逐段检查</button>
+<button type="button" aria-pressed="false" data-shot="3">操作教程</button>
+<button type="button" aria-pressed="false" data-shot="4">方案库</button>
+<button type="button" aria-pressed="false" data-shot="5">本次改动</button><small>点击图片查看原尺寸</small></div>
+<figure><img class="shot" src="{{workspace}}" alt="工作台左侧为大纲，中间是原稿与排版后的同页对照，右侧为排版方案"><figcaption>左侧查找内容，中间看 Word 实际分页，右侧调整样式。底栏能打开校验结果和每一条改动。</figcaption></figure>
+<figure hidden><img class="shot" src="{{outline}}" alt="定位到第六级标题缺测标记"><figcaption>单击大纲中的“缺测标记”，两侧定位到第 2 页。右侧可选择修改同类段落或仅此段。</figcaption></figure>
+<figure hidden><img class="shot" src="{{comparison}}" alt="逐段显示两版字体、行距和改动记录"><figcaption>逐段模式显示样式示意，选中项目后双击或点底部“详情”可核对具体参数。公式和图形的视觉效果请看分页。</figcaption></figure>
+<figure hidden><img class="shot" src="{{tutorial}}" alt="界面内的步骤引导，高亮方案库"><figcaption>右上角的“操作教程”可随时重看。左右方向键切换步骤，按 Esc 退出。按 F1 可以搜索使用手册。</figcaption></figure>
+<figure hidden><img class="shot" style="width:min(100%,900px);margin:auto" src="{{library}}" alt="按段落类别展示的工程报告设置"><figcaption>先浏览字号、字体和段落规则，再点“应用方案”。四至九级标题是可调的延用规则，项目有具体要求时请以项目规范为准。</figcaption></figure>
+<figure hidden><img class="shot" src="{{revision}}" alt="从科研论文切换到工程报告，可定位本次修改"><figcaption>下方改动栏比较相邻两次成功的排版。按 Alt + ↑ / ↓ 逐处定位。“逐处查看”筛出这些段落，左右仍然分别展示原稿与当前排版稿。</figcaption></figure>
+</section>
+<section id="start"><h2>第一次排版</h2><div class="grid">
+<div class="step"><div class="n">01</div><div><h3>选择处理范围</h3><p>按 <kbd>Ctrl+O</kbd> 打开 DOCX，按 <kbd>Ctrl+T</kbd> 查看方案库。从「科研论文」「工程报告」「仅规范标题」中选择，或用「按需排版」从原稿逐类启用。</p></div></div>
+<div class="step"><div class="n">02</div><div><h3>先校对大纲</h3><p>从左侧查看一至九级标题。按 <kbd>F6</kbd> 跳到待核对项，底部可更正类别或保留原样。按住 Ctrl 或 Shift 多选，右击可批量处理。左下三个数字可筛选公式、图形和表格。</p></div></div>
+<div class="step"><div class="n">03</div><div><h3>对照分页与局部细节</h3><p>单击一段可定位两侧。右上链条默认按内容联动，右击可改为按页码联动，单击可解除。按住 Ctrl 滚轮缩放，双击适合宽度，拖动平移。两侧页数可以不同。</p></div></div>
+<div class="step"><div class="n">04</div><div><h3>核对并另存副本</h3><p>点击「检查结果」，查看保护项目与仍待核对的段落。按 <kbd>Ctrl+S</kbd> 另存 DOCX。右上箭头还可导出 PDF、原稿副本或带摘录的 HTML 清单。默认文件名避开已有文件。</p></div></div>
+</div><aside>建议先导出 DOCX，再用 Word 打开副本，更新并核对目录、题注和交叉引用。若更新后分页改变，请从更新后的 Word 副本导出最终 PDF。</aside></section>
+<section id="engineering"><h2>试一遍工程报告排版</h2>
+<p>先在内置示例中选择「工程报告」。正文采用宋体小四和 Times New Roman，1.5 倍行距、首行缩进 2 字符。前三层标题用黑体四号加粗，一级标题段前、段后各半行。四至九级使用宋体小四加粗，保留原有编号定义。图题、表题用黑体小四，居中、固定行距 30 磅。横向页和竖向页可自动交换长短边边距。</p>
+<p>单击“缺测标记”，选择「仅此段」，把字号改为小三。按「逐处查看」检查本次修改，再用 <kbd>Ctrl+Z</kbd> 撤销。弹出的颜色和页边标记是界面提示，导出时不会写入 Word。</p>
+<p>「统一黑字」作用于已启用的普通文字样式和列表。它保留插图、图表内部配色和公式对象。链接、域结果、修订、封面、页眉页脚和其他受保护内容可能仍有原色，应在 Word 中核对。</p>
+<p>导出后若发现表格或公式靠近纸边，可到「页面」关闭统一页边距，检查分页，再决定是否微调。文末两条较短的参考文献默认尽量同页，可通过孤行控制选项调整。</p>
+</section>
+<section class="pair" id="learn"><div><div class="eyebrow">按学校或项目组规范排版</div><h2>从合格的 Word 样稿提取样式</h2>
+<p>先打开要排版的文稿。点击右侧「提取样式」，选择一份已经排好版的 DOCX。尽量选用有真实标题、正文和题注的完整样稿。</p>
+<p>列表显示各类别的样本数和读到的常见属性。可以只取标题，也可以再勾选正文、题注或表格文字。各节边距一致或横向页可自动换边时，可选择带入页边距。勾选黑色选项即可忽略样稿文字颜色。</p>
+<p>默认只保存通用名称与版式参数，不记录样稿文件名、路径和正文。默认只启用所选类别。类别内未读到的属性沿用当前方案。勾选「其他类别继续使用当前方案的样式」可一起保留其他类别的规则。确认后点「保存并应用」。</p>
+<p>右侧「···」可导入或导出 JSON 方案，也支持 v4 模板。单段设置随文稿记忆，通用方案只保存类别规则和页面、图表选项。</p></div>
+<img class="shot" src="{{sampling}}" loading="lazy" alt="样稿提取对话框可单独勾选需要学习的标题和正文样式"></section>
+<section id="objects"><h2>科研论文与工程报告的核对重点</h2>
+<table><thead><tr><th>内容</th><th>软件如何处理</th><th>建议检查</th></tr></thead><tbody>
+<tr><td>标题与编号</td><td>结合内置标题、大纲级别、编号关联和文本特征识别。大纲展示常见自动序号，保留原编号定义。手动更正可同步 Word 大纲级别。</td><td>对无编号小标题、列表、断级、附录和手工目录逐项检查。已有自动编号的段落若改变层级，应在 Word 中核对编号层次。</td></tr>
+<tr><td>Word 公式与 MathType</td><td>保留原有数学对象和公式布局表。独立公式不重排。行内公式的段落可调整文字，默认将指定的固定行距改为最小值。</td><td>检查上下标、矩阵、分式、右侧编号和跨页位置。识别依赖文档结构，图片形态的公式会计入图形。</td></tr>
+<tr><td>插图、图表、题注</td><td>保留嵌入工作簿、图表数据及浮动锚点。可让独立嵌入图与紧邻下方的图题同页。默认不新增题注。</td><td>可选的 SEQ 题注只生成编号，需要自行补写题名。已有同类题注或缺少可靠的章号时会跳过补号。</td></tr>
+<tr><td>表格</td><td>普通数据表可设置三线表、跨页重复首行表头和避免跨页断行。合并单元格等复杂表跳过表头和边框重写，表内文字有独立规则。</td><td>检查长表、合并表头和换页。要完全保留一张表，在全文中选中表格本身并点「保留原样」。</td></tr>
+<tr><td>封面与分节</td><td>默认保留分节、原页边距、纸张方向、页眉页脚和页码。可在「页面」中统一四边页边距。</td><td>确认学校封面、横向大表、装订线和前言页码。独立文稿标题有单独样式，如无需更改可关掉该类开关。</td></tr>
+<tr><td>目录、参考文献与域</td><td>对原有域代码、书签、超链接和修订区做保护。排版不会重写参考文献条目的文字和文献类型标识。</td><td>结构校验不能判断文献内容是否正确。定稿前检查 [J]、[C] 等类型标记及引用、目录页码。</td></tr>
+</tbody></table></section>
+<section id="faq"><h2>常见问题</h2>
+<details><summary>可以关闭过渡动画吗？</summary><p>点击「打开文档」右侧箭头，勾选「减少动态效果」。软件也会读取 Windows 的客户端动画设置。普通静态选中效果仍保留。</p></details>
+<details open><summary>为什么刚改完样式，右栏还写着“上次分页”？</summary><p>结构识别与分页分开执行。先用「逐段」看最新样式，点击「刷新分页」或按 F5 可主动更新。大型文稿可从「打开文档」右侧箭头关闭自动分页，调完多个参数再集中刷新。开启自动分页时会短暂复用独立的 Word 进程，空闲后退出。</p></details>
+<details><summary>只看到逐段预览，能继续工作吗？</summary><p>可以。完整分页优先使用本机 Microsoft Word。未安装 Word 时程序会尝试 LibreOffice，版式可能不同。都不可用时仍可检查样式和导出 DOCX。含外链模板、外部数据域或特定控件的文件会限制分页。</p></details>
+<details><summary>为何滚动时两边显示的页码不同？</summary><p>正文重新排版后，同一段可能出现在不同页。默认根据共同文字定位，放大时用附近的段落估算，无法匹配时按页数比例估算。重复文本、纯图片页和公式页需要人工核对。需要比较相同页码时右键点击链条，选择「按页码联动」。</p></details>
+<details><summary>为什么我的 DOCX 无法导出？</summary><p>软件从打开时的快照排版。若原稿已被 Word 更新或移动，请先保存，再用「打开文档」菜单重新读取，检查调整后重新导出。无法覆盖原稿。另存副本时若目标文件被占用，请更换文件名或关闭该副本。</p></details>
+<details><summary>哪些文件需要先在 Word 里处理？</summary><p>优先使用常规无宏 DOCX。旧版 DOC 会先提示转换，版面可能略变，只打开来源可信的文件。加密、编辑保护、数字签名、宏文件或非标准文档需由有权限的人在 Word 中准备合适的副本。程序保留修订记录，不替你接受或拒绝修订。</p></details>
+<details><summary>最近记录、文稿内容和方案放在哪里？</summary><p>章序在本机处理，程序无需账号和云端模型。最近路径、方案、文件指纹和逐段选择保存在 <code>%LOCALAPPDATA%\ZhangXuStudio\preferences.json</code>，偏好中不保存段落正文。默认记忆最近 10 份文稿的调整，原稿内容改变后不沿用旧定位。打开菜单可关闭或清空最近记录。临时工作副本在正常退出时清理，导出的 HTML 清单包含原稿摘录，请按文稿的保密等级保管。</p></details>
+</section>
+<section id="keys"><h2>常用快捷键</h2><div class="keys">
+<span><kbd>F1</kbd>搜索手册</span><span><kbd>Shift+F1</kbd>操作教程</span><span><kbd>Ctrl+T</kbd>方案库</span>
+<span><kbd>Alt+↑ / ↓</kbd>上处、下处改动</span><span><kbd>Esc</kbd>退出教程或清除选择</span><span><kbd>Ctrl+滚轮</kbd>缩放分页</span>
+<span><kbd>Ctrl+O</kbd>打开文稿</span><span><kbd>Ctrl+S</kbd>导出 Word 副本</span><span><kbd>Ctrl+Shift+S</kbd>保存新方案</span>
+<span><kbd>Ctrl+F</kbd>查找段落</span><span><kbd>Ctrl+Z / Y</kbd>撤销、重做</span><span><kbd>F6</kbd>下一项待核对</span>
+<span><kbd>Ctrl+1 / 2</kbd>切换左右面板</span><span><kbd>F11</kbd>专注预览</span><span><kbd>Shift+F6</kbd>上一项待核对</span>
+<span><kbd>Ctrl+0</kbd>适合整页</span><span><kbd>PgUp / PgDn</kbd>上页、下页</span><span><kbd>F5</kbd>刷新分页</span>
+</div></section></main>
+<footer><span>章序 Studio　·　{{version}}　·　离线指南</span><a href="#top">返回顶部 ↑</a></footer>
+<dialog aria-label="大图预览"><button type="button">关闭　Esc</button><img alt="界面大图"></dialog>
+<script>
+const panels=document.querySelectorAll('figure'),buttons=document.querySelectorAll('[data-shot]')
+buttons.forEach((button,i)=>button.onclick=()=>{
+  buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+  panels.forEach((p,j)=>p.hidden=j!==i)
+})
+const dialog=document.querySelector('dialog'),picture=dialog.querySelector('img')
+document.querySelectorAll('.shot').forEach(img=>{
+  img.tabIndex=0
+  img.setAttribute('role','button')
+  const zoom=()=>{
+    picture.src=img.src
+    picture.alt=img.alt
+    dialog.showModal()
+    dialog.scrollTo(0,0)
+  }
+  img.onclick=zoom
+  img.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();zoom()}}
+})
+dialog.onclick=()=>dialog.close()
+</script></body></html>

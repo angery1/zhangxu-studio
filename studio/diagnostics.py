@@ -1,0 +1,326 @@
+"""本地安装自检。使用内置稿，隔离设置，不读取最近文件或用户原稿。"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import json
+import tempfile
+import time
+import traceback
+
+from PyQt6.QtCore import QTimer, Qt
+from PyQt6.QtWidgets import QApplication, QMessageBox
+
+from . import VERSION
+from .app import Studio
+from .analysis import sample_document
+from .sampling import SampleDialog
+from .library import ProfileLibrary
+from .presets import ENGINEERING
+from .visual import ASSETS
+from .visual import init_ui
+from .session import Settings
+from .docxio import digest
+
+
+def run(folder):
+    root = Path(folder).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix="studio-check-", dir=root))
+    app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    init_ui(app)
+    config = Settings(out / "config")
+    config.auto = False
+    config.reduce_motion = True
+    window = Studio(settings=config)
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    area = app.primaryScreen().availableGeometry()
+    window.resize(max(1080, min(1536, area.width())), max(640, min(880, area.height() - 32)))
+    begin = time.perf_counter()
+    log = {"version": VERSION, "ok": False}
+    step = 0
+
+    def finish(error=None):
+        timer.stop()
+        if error:
+            log["error"] = str(error)
+        else:
+            log["ok"] = True
+        window.close()
+        log["temporary_files_cleared"] = not window.workspace.exists()
+        if not log["temporary_files_cleared"]:
+            log["ok"] = False
+            log.setdefault("error", "临时文件未释放")
+        (out / "result.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf8")
+        app.exit(0 if log["ok"] else 1)
+
+    def tick():
+        nonlocal step
+        try:
+            if time.perf_counter() - begin > 25:
+                finish("自检超时，请检查安装目录。")
+                return
+            if step == 0 and window.stage.fresh and window.result and not window.tasks:
+                if not all(v.num_pages > 0 for v in window.stage.views):
+                    raise ValueError("PDF 预览不可用")
+                log["stats"] = window.result.stats
+                log["pages"] = [v.num_pages for v in window.stage.views]
+                log["sample_ready_ms"] = round((time.perf_counter() - begin) * 1000)
+                step = 1
+            elif step == 1:
+                if any(v.index_timer.isActive() for v in window.stage.views):
+                    return
+                if not window.grab().save(str(out / "workspace.png")):
+                    raise ValueError("界面截图未能写入")
+                if any(not v.cache or any(img.isNull() for img in v.cache.values()) for v in window.stage.views):
+                    raise ValueError("分页渲染为空")
+                window.help.click()
+                window.tour.go(1)
+                step = 20
+            elif step == 20:
+                if not window.tour.isVisible() or not window.grab().save(str(out / "tutorial.png")):
+                    raise ValueError("无法显示操作教程")
+                window.tour.stop()
+                lib = ProfileLibrary(window, window.cfg, window.state.profile)
+                lib.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                lib.show()
+                lib.names.setCurrentRow(1)
+                lib.grab().save(str(out / "library.png"))
+                lib.apply.click()
+                selected = lib.pick
+                lib.deleteLater()
+                if selected != ENGINEERING:
+                    raise ValueError("方案库默认顺序有误")
+                window._scheme(selected)
+                step = 21
+            elif step == 21 and window.result_key == window.state.key() and not window.tasks:
+                if (
+                    not window.stage.fresh
+                    or not window.stage.revision.ids
+                    or window.stage.views[1].path.name != "engineering.pdf"
+                ):
+                    raise ValueError("工程报告分页或本次改动列表有误")
+                if any(v.index_timer.isActive() for v in window.stage.views):
+                    return
+                log["report_pages"] = window.stage.views[1].num_pages
+                log["report_changes"] = len(window.stage.revision.ids)
+                window.stage.marks.click()
+                window.stage.recent_next.click()
+                step = 22
+            elif step == 22:
+                if window._selection not in window.stage.revision.ids:
+                    raise ValueError("改动导航未定位到实际内容")
+                window.grab().save(str(out / "revision.png"))
+                window.stage.marks.click()
+                window._choose(-1)
+                window.undo.click()
+                step = 23
+            elif (
+                step == 23 and window.stage.fresh and window.result_key == window.state.key() and not window.tasks
+            ):
+                if any(v.index_timer.isActive() for v in window.stage.views):
+                    return
+                window.stage.recent_bar.hide()
+                window.nav.view.setCurrentIndex(window.nav.model.index(window.nav.model.lookup[28]))
+                if any(v.position()[0] != 1 for v in window.stage.views):
+                    raise ValueError("大纲跳转失败")
+                step = 10
+            elif step == 10:
+                window.grab().save(str(out / "outline.png"))
+                window.inspector.tabs.buttons["object"].click()
+                window.inspector.opts["three_line"].click()
+                step = 2
+            elif step == 2 and window.result_key == window.state.key() and not window.tasks:
+                if "三线表" not in window.result.blocks[31].modified:
+                    raise ValueError("表格设置未生效")
+                window.undo.click()
+                step = 3
+            elif step == 3 and window.stage.fresh and window.result_key == window.state.key() and not window.tasks:
+                window.stage.recent_bar.hide()
+                window.stage.show_changes("changes")
+                step = 11
+            elif step == 11:
+                window.grab().save(str(out / "comparison.png"))
+                ref = sample_document(ASSETS / "demo.docx")
+                dlg = SampleDialog(window, ref, window.state.profile, ref.profile.name)
+                dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dlg.show()
+                dlg.grab().save(str(out / "sampling.png"))
+                dlg._filter("headings")
+                picked = dlg.selected_profile()
+                dlg.close()
+                dlg.deleteLater()
+                if picked.rules["body"].enabled or not picked.rules["h6"].enabled:
+                    raise ValueError("样稿类别选择异常")
+                window.export_file("word", out / "sample.docx")
+                step = 4
+            elif step == 4 and not window._exporting and not window.tasks:
+                if digest(out / "sample.docx") != digest(window.result.path):
+                    raise ValueError("导出文稿校验失败")
+                log["sha256"] = digest(out / "sample.docx")
+                log["tested"] = [
+                    "示例文稿",
+                    "双栏 PDF",
+                    "操作教程",
+                    "方案库",
+                    "工程报告与改动跳转",
+                    "六级标题跳转",
+                    "三线表",
+                    "撤销",
+                    "逐段对照",
+                    "样稿取样",
+                    "导出副本",
+                ]
+                finish()
+        except Exception:
+            finish(traceback.format_exc())
+
+    def error_dialog(_parent, _title, error, *_):
+        QTimer.singleShot(0, lambda: finish(error))
+        return QMessageBox.StandardButton.Close
+
+    QMessageBox.warning = error_dialog
+    timer = QTimer(app)
+    timer.timeout.connect(tick)
+    timer.start(180)
+    window.show()
+    return app.exec()
+
+
+def office_check(folder):
+    """手动运行的 Office 集成检查，使用内置稿的临时复本，不读取最近文件。"""
+    import shutil
+    from zipfile import ZipFile
+    from .docxio import MAIN, xml
+    from .formatter import fingerprint
+
+    root = Path(folder).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix="office-check-", dir=root))
+    original = out / "星座研究 复测.docx"
+    shutil.copyfile(ASSETS / "demo.docx", original)
+    start_hash = digest(original)
+    app = QApplication([])
+    app.setQuitOnLastWindowClosed(False)
+    init_ui(app)
+    cfg = Settings(out / "prefs")
+    cfg.auto = True
+    cfg.recent_enabled = False
+    cfg.remember = False
+    window = Studio(original, settings=cfg)
+    window.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    window.resize(1460, 780)
+    begin = time.monotonic()
+    log = {"version": VERSION, "ok": False}
+    phase = 0
+    started = begin
+    pdf = out / "变更后.pdf"
+    word = out / "变更后.docx"
+    report = out / "排版清单.html"
+
+    def stop(err=""):
+        nonlocal phase
+        if phase >= 6:
+            return
+        if err:
+            log["error"] = str(err)
+        phase = 6
+        window.close()
+
+    def tick():
+        nonlocal phase, started
+        try:
+            now = time.monotonic()
+            if phase == 6:
+                if window.tasks or window.proof_pool.hosts or window._convert or window._active_proof:
+                    return
+                if window.workspace.exists():
+                    window.close()
+                log["temporary_files_cleared"] = not window.workspace.exists()
+                log["original_unchanged"] = start_hash == digest(original)
+                log["ok"] = bool(
+                    log["temporary_files_cleared"] and log["original_unchanged"] and not log.get("error")
+                )
+                log["elapsed_s"] = round(now - begin, 2)
+                (out / "result.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf8")
+                timer.stop()
+                app.exit(0 if log["ok"] else 1)
+                return
+            if now - begin > 300:
+                stop("分页检查超时")
+                return
+            if (
+                window.result
+                and not window._processing
+                and not window._opening
+                and not window.stage.fresh
+                and not window._active_proof
+                and not window.calc_timer.isActive()
+                and not window.proof_timer.isActive()
+                and phase in (0, 2)
+            ):
+                stop(window.stage.doc_state.toolTip() or "分页未完成")
+                return
+            if phase == 0 and window.stage.fresh:
+                if window.source.demo or not window.stage.views[0].path.is_relative_to(window.workspace):
+                    raise ValueError("未使用独立的原稿副本")
+                log["pages_before_edit"] = window._proof_info()
+                log["first_proof_s"] = round(now - begin, 2)
+                window.grab().save(str(out / "实时分页.png"))
+                window._edit("body", "line", 1.88)
+                started = now
+                phase = 1
+            elif phase == 1 and window.result_key == window.state.key() and not window._processing:
+                if window.stage.fresh or not window.stage.stale:
+                    raise ValueError("未标识上一次预览")
+                window.export_file("pdf", pdf)
+                phase = 2
+            elif phase == 2 and pdf.exists() and window.stage.fresh and not window._exporting:
+                log["pages_after_edit"] = window._proof_info()
+                log["refresh_s"] = round(now - started, 2)
+                if digest(pdf) != digest(window.stage.views[1].path):
+                    raise ValueError("PDF 和所见预览不一致")
+                if window.result.blocks[6].target.get("line") != 1.88:
+                    raise ValueError("变更未生效")
+                window.export_file("word", word)
+                phase = 3
+            elif phase == 3 and word.exists() and not window._exporting:
+                if digest(word) != digest(window.result.path):
+                    raise ValueError("DOCX 和所见预览版本不一致")
+                with ZipFile(word) as dst, ZipFile(original) as src:
+                    if fingerprint(xml(src.read(MAIN))) != fingerprint(xml(dst.read(MAIN))):
+                        raise ValueError("受保护内容校验失败")
+                    if any(src.read(n) != dst.read(n) for n in src.namelist() if n != MAIN):
+                        raise ValueError("非正文部件发生变化")
+                log["protected_content_identical"] = True
+                window.export_file("report", report)
+                phase = 4
+            elif phase == 4 and report.exists() and not window._exporting:
+                if "1.88" not in report.read_text(encoding="utf8"):
+                    raise ValueError("排版清单未体现新行距")
+                window.undo.click()
+                phase = 5
+            elif (
+                phase == 5
+                and window.stage.fresh
+                and not window._processing
+                and window.result_key == window.state.key()
+            ):
+                if window._proof_info() != log["pages_before_edit"]:
+                    raise ValueError("撤销后分页未恢复")
+                log["restored"] = True
+                stop()
+        except Exception:
+            stop(traceback.format_exc())
+
+    def error_dialog(_parent, _title, error, *_):
+        QTimer.singleShot(0, lambda: stop(error))
+        return QMessageBox.StandardButton.Close
+
+    QMessageBox.warning = error_dialog
+    timer = QTimer(app)
+    timer.timeout.connect(tick)
+    timer.start(125)
+    window.show()
+    return app.exec()
