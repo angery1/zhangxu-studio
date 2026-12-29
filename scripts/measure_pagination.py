@@ -18,7 +18,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 EXAMPLE = "636e200641406a035de419ddd7bc534a83fa87c6ad5066fcdcc29f1203839b82"
 
 
-def benchmark(source, folder, report, project):
+def benchmark(source, folder, report, project, *, resources=False):
     from PyQt6.QtCore import Qt
     from PyQt6.QtTest import QTest
     from PyQt6.QtWidgets import QMessageBox
@@ -94,6 +94,13 @@ def benchmark(source, folder, report, project):
     def stamps():
         return tuple(digest(f) for f in (win.result.path, *(v.path for v in win.stage.views)))
 
+    meter = None
+    if resources:
+        if __package__:
+            from .resource_probe import ResourceProbe
+        else:
+            from resource_probe import ResourceProbe
+        meter = ResourceProbe()
     started = monotonic()
     win = Studio(source, settings=cfg)
     win.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -101,7 +108,15 @@ def benchmark(source, folder, report, project):
     win.show()
     app.setActiveWindow(win)
     try:
+        if meter:
+            meter.start(win)
         open_and_wait("first", started)
+        if meter:
+            result["resources"] = meter.exercise(source, wait, open_and_wait, stamps)
+            result["unchanged_source"] = digest(source) == start_digest
+            if not result["unchanged_source"]:
+                raise ValueError("原稿发生变化。")
+            return result
         original = stamps()
         change("f5", win.manual_proof)
         if report:
@@ -121,6 +136,8 @@ def benchmark(source, folder, report, project):
         if not (result["same_layout_on_reopen"] and result["unchanged_source"]):
             raise ValueError("未能复现同一文稿与版式。")
     finally:
+        if meter:
+            meter.timer.stop()
         win.close()
         wait(lambda: not win.workspace.exists(), limit=90)
         QMessageBox.warning = old_warning
@@ -132,6 +149,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--project", type=Path, default=PROJECT, help="可信的 Studio 源码根目录")
     p.add_argument("--example", type=Path, help="本次公开示例中的 01 原稿.docx")
+    p.add_argument("--resources", action="store_true", help="测量工作集、CPU 时间、连续翻页和五次重开后的定位")
     args = p.parse_args()
     repo = args.project.resolve(strict=True)
     if not (repo / "studio" / "app.py").is_file():
@@ -143,13 +161,23 @@ def main():
         if args.example:
             raw = args.example.read_bytes()
             if sha256(raw).hexdigest() != EXAMPLE:
-                p.error("自动计时只接受 7.0.0 示例包中未经另存的 01 原稿.docx。")
+                p.error("自动计时只接受 7.0 系列示例包中未经另存的 01 原稿.docx。")
             source.write_bytes(raw)
         else:
             from scripts.benchmark import make_test_doc
 
-            make_test_doc(source, 25)
-        print(json.dumps(benchmark(source, folder, bool(args.example), repo), ensure_ascii=False, indent=2))
+            if args.resources:
+                from multiprocessing import get_context
+
+                generator = get_context("spawn").Process(target=make_test_doc, args=(source, 25))
+                generator.start()
+                generator.join()
+                if generator.exitcode:
+                    raise RuntimeError("生成合成压力稿失败。")
+            else:
+                make_test_doc(source, 25)
+        data = benchmark(source, folder, bool(args.example), repo, resources=args.resources)
+        print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

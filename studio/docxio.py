@@ -278,11 +278,29 @@ def write_package(source, target, document, changed):
             if z.testzip():
                 raise DocumentError("文档部件校验未通过。")
             return len(z.infolist()) - 1
-    raw = ET.tostring(document, encoding="UTF-8", xml_declaration=True, standalone=True)
-    return _copy_parts(source, target, raw)[0] - 1
+    return _copy_parts(source, target, document)[0] - 1
 
 
-def _copy_parts(source, target, raw):
+def _write_document(package, info, document):
+    """让序列化器直接写入 ZIP，同时记录完整的未压缩内容摘要。"""
+    checksum = sha256()
+
+    class Writer:
+        def write(self, data):
+            checksum.update(data)
+            return dst.write(data)
+
+    with package.open(info, "w") as dst:
+        writer = Writer()
+        if document.getprevious() is not None or document.getnext() is not None:
+            # ElementTree 会额外输出根节点之外的注释或处理指令。此时沿用逐元素序列化。
+            writer.write(ET.tostring(document, encoding="UTF-8", xml_declaration=True, standalone=True))
+        else:
+            ET.ElementTree(document).write(writer, encoding="UTF-8", xml_declaration=True, standalone=True)
+    return checksum.hexdigest()
+
+
+def _copy_parts(source, target, document):
     hashes = {}
     with (
         ZipFile(source) as old,
@@ -294,10 +312,9 @@ def _copy_parts(source, target, raw):
             name = info.filename
             meta = copy(info)
             if name == MAIN:
-                if raw is None:
+                if document is None:
                     continue
-                new.writestr(meta, raw)
-                hashes[name] = sha256(raw).hexdigest()
+                hashes[name] = _write_document(new, meta, document)
             else:
                 # 图片本身已经采用了压缩编码。对上一轮 DEFLATE 只节约很少空间的大图，
                 # 以原始媒体字节流存入新的 ZIP，仍完整读取并按 SHA-256 核对每个部件。
@@ -384,7 +401,6 @@ class VerifiedParts:
     def write(self, source, target, document):
         if not self.ready:
             self._prepare(source)
-        raw = ET.tostring(document, encoding="UTF-8", xml_declaration=True, standalone=True)
         with self.path.open("rb") as src, target.open("xb") as dst:
             shutil.copyfileobj(src, dst, CHUNK)
         try:
@@ -395,16 +411,18 @@ class VerifiedParts:
                     or updated.comment != self.comment
                 ):
                     raise DocumentError("工作副本的部件目录发生变化，请重新读取原稿。")
-                updated.writestr(copy(self.info), raw)
+                expected = _write_document(updated, copy(self.info), document)
             with ZipFile(target) as updated:
                 if (
                     _manifest(updated) != self.checked
                     or updated.getinfo(MAIN).header_offset != self.length
                     or len(updated.infolist()) != len(self.checked) + 1
-                    or updated.read(MAIN) != raw
                     or updated.comment != self.comment
                 ):
                     raise DocumentError("文稿部件校验异常，请重新读取原稿。")
+                with updated.open(MAIN) as content:
+                    if sha256_stream(content) != expected:
+                        raise DocumentError("工作副本的正文校验异常，请重新读取原稿。")
             before, self.output_key = _prefix_checksum(target, self.length)
             if before != self.checksum:
                 raise DocumentError("非正文部件发生意外变化，已取消排版。")

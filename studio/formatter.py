@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from copy import deepcopy
 from dataclasses import dataclass, asdict, replace
 from hashlib import sha256
 from pathlib import Path
@@ -89,6 +90,11 @@ def protected_char_styles(styles):
     return protected
 
 
+_RUN_CHILDREN = frozenset(
+    W + tag for tag in ("rPr", "t", "br", "tab", "cr", "lastRenderedPageBreak", "noBreakHyphen", "softHyphen")
+)
+
+
 def _runs(p, protected_styles=()):
     # Preserve fields, hyperlinks, note anchors, equations, glyphs, explicit super/subscripts.
     depth = 0
@@ -102,20 +108,7 @@ def _runs(p, protected_styles=()):
                 depth = max(0, depth - 1)
         if skip or r.find(W + "t") is None:
             continue
-        if any(
-            t.tag
-            not in (
-                W + "rPr",
-                W + "t",
-                W + "br",
-                W + "tab",
-                W + "cr",
-                W + "lastRenderedPageBreak",
-                W + "noBreakHyphen",
-                W + "softHyphen",
-            )
-            for t in r
-        ):
+        if any(t.tag not in _RUN_CHILDREN for t in r):
             continue
         rp = r.find(W + "rPr")
         if rp is not None:
@@ -139,7 +132,7 @@ def _runs(p, protected_styles=()):
                 )
             ):
                 continue
-        yield r
+        yield r, rp
 
 
 def align_word_style(node, block, styles, roles, generated):
@@ -173,9 +166,7 @@ def align_word_style(node, block, styles, roles, generated):
     return False
 
 
-def apply_paragraph(p, b: Block, rule: Rule, opts: Options, protected_styles=()):
-    changes = set()
-    pp = ensure(p, "pPr")
+def _paragraph_properties(pp, b, rule, opts, changes):
     if rule.align != "keep" and put(pp, "jc", rule.align):
         changes.add("对齐")
     if rule.next and put(pp, "keepNext"):
@@ -219,8 +210,44 @@ def apply_paragraph(p, b: Block, rule: Rule, opts: Options, protected_styles=())
             ind, "firstLine", round(rule.indent * rule.size * 20)
         ):
             changes.add("首行缩进")
-    for r in _runs(p, protected_styles):
-        _font(ensure(r, "rPr"), rule, changes)
+
+
+def apply_paragraph(p, b: Block, rule: Rule, opts: Options, protected_styles=(), templates=None):
+    # 缓存只在一次排版中有效，且调用方仅为未修改的方案规则传入。
+    # 只克隆缺失的格式节点，不替换任何已有属性、文字、字段或图形。
+    changes = set()
+    pp = p.find(W + "pPr")
+    plain = (
+        templates is not None
+        and pp is None
+        and b.role == b.auto_role
+        and b.role in ("body", "cell", "ref", "abstract")
+        and not (b.numbered or b.formula or b.assets or b.original.get("hanging") or b.original.get("tabs"))
+    )
+    key = ("p", b.role, b.table >= 0)
+    if plain and key in templates:
+        pattern, hints = templates[key]
+        pp = deepcopy(pattern)
+        p.insert(0, pp)
+        changes.update(hints)
+    else:
+        if pp is None:
+            pp = ensure(p, "pPr")
+        _paragraph_properties(pp, b, rule, opts, changes)
+        if plain:
+            templates[key] = deepcopy(pp), frozenset(changes)
+    for r, rp in _runs(p, protected_styles):
+        if rp is not None or templates is None:
+            _font(rp if rp is not None else ensure(r, "rPr"), rule, changes)
+        else:
+            if b.role not in templates:
+                pattern = ET.Element(W + "rPr")
+                updates = set()
+                _font(pattern, rule, updates)
+                templates[b.role] = pattern, frozenset(updates)
+            pattern, hints = templates[b.role]
+            r.insert(0, deepcopy(pattern))
+            changes.update(hints)
     # Numbered headings may contain no visible text at all; set the paragraph mark independently.
     if b.role in HEADINGS and (not b.text or b.numbered or rule.color != "keep"):
         _font(ensure(pp, "rPr"), rule, changes)
@@ -387,7 +414,8 @@ PROTECTED = {
 def fingerprint(root, ignore=()):
     """按顺序校验正文、图形、域、公式、书签等原节点的完整结构，忽略排版新建的题注段。"""
     h = sha256()
-    it = ET.iterwalk(root, events=("start",))
+    tags = tuple(PROTECTED | {node.tag for node in ignore})
+    it = ET.iterwalk(root, events=("start",), tag=tags)
     for _, e in it:
         if ignore and e in ignore:
             it.skip_subtree()
@@ -584,6 +612,8 @@ def format_document(
     protected_styles = protected_char_styles(styles)
     inherited_numbering = set()
     rule_data = {key: asdict(r) for key, r in profile.rules.items()}
+    templates = {}
+    deltas = {}
     first_count = 0
     for i, (b, node) in enumerate(zip(analysis.blocks, analysis.nodes)):
         if i % 250 == 0:
@@ -628,8 +658,8 @@ def format_document(
         elif b.role == "list" and opts.black_lists:
             # 独立列表只改文字颜色，保留项目符号、自动编号、缩进和行距。
             changes = set()
-            for run in _runs(node, protected_styles):
-                _ink(ensure(run, "rPr"), "000000", changes)
+            for run, rp in _runs(node, protected_styles):
+                _ink(rp if rp is not None else ensure(run, "rPr"), "000000", changes)
             b.modified = tuple(changes)
             b.target = {"color": "000000"}
         elif rule := profile.rules.get(b.role):
@@ -655,13 +685,15 @@ def format_document(
                 # 保留图与题的 keepNext，不删除文稿既有的段中不分页设置。
                 rule = replace(rule, keep_lines=False)
                 b.outcome = "下段有浮动图形，沿用原稿的段中分页设置。"
-            changes = apply_paragraph(node, b, rule, opts, protected_styles)
+            standard = rule is profile.rules[b.role]
+            changes = apply_paragraph(node, b, rule, opts, protected_styles, templates if standard else None)
             if updated_style:
                 changes.add("段落样式")
                 if b.role not in HEADINGS:
                     put(ensure(node, "pPr"), "outlineLvl", "9")
-            b.modified = tuple(sorted(changes))
-            b.target = asdict(rule) if b.local or rule is not profile.rules[b.role] else rule_data[b.role]
+            delta = tuple(sorted(changes))
+            b.modified = deltas.setdefault(delta, delta) if len(deltas) < 256 else delta
+            b.target = rule_data[b.role] if standard else asdict(rule)
             if (b.inline_objects or b.formula and opts.protect_formula) and rule.line_mode == "exact":
                 b.target = dict(b.target, line_mode="atLeast")
             if rule.line_mode == "exact" and rule.line <= rule.size and not b.formula and not b.inline_objects:

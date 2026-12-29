@@ -158,16 +158,38 @@ class AnalysisCache:
         self.key = key
         self.data = None
         self.hits = 0
+        self.reviewed = False
 
     @staticmethod
     def _nodes(pkg):
         return pkg.document.iter(*(W + tag for tag in ("p", "tbl", "sdt", "customXml", "ins", "del", "altChunk")))
 
     @staticmethod
-    def _clone(blocks):
-        return [replace(b, original=b.original.copy(), target={}) for b in blocks]
+    def _clone(blocks, compact=False):
+        if not compact:
+            return [replace(b, original=b.original.copy(), target={}) for b in blocks]
+        # 只让缓存内部共享完全相同的原始属性。交给核对和排版的字典仍各自独立。
+        pool = {}
+        saved = []
+        for b in blocks:
+            key = tuple(b.original.items())
+            props = pool.get(key)
+            if props is None:
+                props = b.original.copy()
+                if len(pool) < 384:
+                    pool[key] = props
+            saved.append(replace(b, original=props, target={}))
+        return saved
 
-    def keep(self, pkg, choices, analysis):
+    def copy_review(self, key):
+        # 仅复用未作人工改判的识别结果，不把旧稿的文字、局部样式或决定加入新稿。
+        if self.key == key and key and self.reviewed and self.data and not self.data[0]:
+            other = AnalysisCache(key)
+            other.data = self.data
+            other.reviewed = True
+            return other
+
+    def keep(self, pkg, choices, analysis, *, review=False):
         if len(analysis.blocks) > 25000:
             return
         order = {n: i for i, n in enumerate(analysis.nodes)}
@@ -182,11 +204,12 @@ class AnalysisCache:
         self.data = (
             dict(choices or {}),
             frozenset(index),
-            self._clone(analysis.blocks),
+            self._clone(analysis.blocks, compact=True),
             analysis.stats.copy(),
             tuple(analysis.notices),
             analysis.proof_block,
         )
+        self.reviewed = review
 
     def match(self, pkg, choices):
         if not self.data or self.data[0] != (choices or {}):
@@ -218,6 +241,7 @@ class Styles:
             for tag in ("pPr", "rPr"):
                 self.defaults[tag] = root.find(f"{W}docDefaults/{W}{tag}Default/{W}{tag}")
         self.cache = {}
+        self.plain = {}
         self.numbers = {}
         if numbering is not None:
             abstracts = {a.get(W + "abstractNumId"): a for a in numbering.iterchildren(W + "abstractNum")}
@@ -300,8 +324,6 @@ class Styles:
     def para(self, p):
         pp = p.find(W + "pPr")
         sid = val(pp, W + "pStyle", self.default_id)
-        chain = self.chain(sid)
-        plist = [pp] + [s.find(W + "pPr") for s in chain] + [self.defaults.get("pPr")]
         # 首段常以加粗小标签或上标文献号开头，选可见文本最多的普通文本串。
         run = None
         longest = -1
@@ -314,6 +336,15 @@ class Styles:
                 run, longest = r, size
         rp = run.find(W + "rPr") if run is not None else None
         runstyle = val(rp, W + "rStyle", "")
+        # 没有直接格式的段落可以复用样式继承结果。首个长文本串仍按上面的原规则选取。
+        plain = (pp is None or len(pp) == 1 and pp[0].tag == W + "pStyle") and (
+            rp is None or len(rp) == 1 and rp[0].tag == W + "rStyle"
+        )
+        if plain and (saved := self.plain.get((sid, runstyle))) is not None:
+            name, values, level, why = saved
+            return sid, name, values.copy(), level, why
+        chain = self.chain(sid)
+        plist = [pp] + [s.find(W + "pPr") for s in chain] + [self.defaults.get("pPr")]
         rlist = [rp] + [s.find(W + "rPr") for s in self.chain(runstyle) + chain] + [self.defaults.get("rPr")]
         attrs = properties(plist, rlist, self.theme)
         level = 0
@@ -339,10 +370,15 @@ class Styles:
             level = self._number_heading(sid, attrs)
             if level:
                 why = f"多级编号关联到第 {level} 级标题"
-        return sid, self.name(sid), attrs, level, why
+        name = self.name(sid)
+        if plain and len(self.plain) < 384:
+            self.plain[sid, runstyle] = (name, attrs.copy(), level, why)
+        return sid, name, attrs, level, why
 
 
 def _int(s, default=None):
+    if s is None:
+        return default
     try:
         return int(s)
     except (ValueError, TypeError, OverflowError):
@@ -482,9 +518,10 @@ def _heading_text(text, strong=False):
         lvl = num.count(".") + 1
         if not tail or re.match(r"^[%‰°+\-×*/=<>≈≤≥]", tail):
             return "", "", ""
+        if lvl <= 2 and (unit := UNIT_PREFIX.match(tail)):
+            return "", f"数字 {num} 后接单位 {unit[0]}，按测量值处理", ""
         if lvl <= 2 and (
-            UNIT_PREFIX.match(tail)
-            or re.match(
+            re.match(
                 r"^(?:\d+(?![a-zA-Z\d])|年月|倍|年(?!度|均|报)|次(?!级|数)|个(?!人|性)|秒|毫秒|微秒|纳秒|分钟|小时|千克|毫米|厘米|千米|米|分贝|赫兹|伏特|瓦特|误差为|版本)",
                 tail,
             )
@@ -822,7 +859,7 @@ def _classify(blocks):
                     "大号短段，未找到层级依据",
                 )
             else:
-                b.role, b.reason = "body", "普通段落" if not b.formula else "含行内公式的正文"
+                b.role, b.reason = "body", why or ("普通段落" if not b.formula else "含行内公式的正文")
         if b.role in HEADINGS:
             b.level = int(b.role[1])
             if b.level > last_level + 1 and last_level:
@@ -975,7 +1012,7 @@ def _sequence_context(blocks):
 
 
 def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None, *, review=False) -> Analysis:
-    if cache is not None and not review:
+    if cache is not None and (not review or cache.reviewed):
         cached = cache.match(pkg, media_choices)
         if cached is not None:
             return cached
@@ -1049,7 +1086,9 @@ def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None
         "paragraphs": sum(1 for _ in body.iter(W + "p")),
         "tables": sum(1 for _ in body.iter(W + "tbl")),
         "formulas": sum(1 for _ in body.iter(M + "oMath"))
-        + sum(1 for n in body.iter() if re.search("Equation|MathType|DSMT", n.get("ProgID", ""), re.I)),
+        + sum(
+            1 for n in body.iter() if (prog := n.get("ProgID")) and re.search("Equation|MathType|DSMT", prog, re.I)
+        ),
         "figures": sum(a.kind in ("picture", "chart") for b in blocks for a in b.assets),
         "image_math": sum(a.kind == "math" for b in blocks for a in b.assets),
         "symbols": sum(a.kind == "symbol" for b in blocks for a in b.assets),
@@ -1069,7 +1108,7 @@ def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None
     result = Analysis(blocks, nodes, stats, notices, pkg.proof_block)
     # 仍有图形用途不明时，临时提供给核对页的文字判定不能成为排版计划。
     if cache is not None and not provisional:
-        cache.keep(pkg, media_choices, result)
+        cache.keep(pkg, media_choices, result, review=review)
     return result
 
 

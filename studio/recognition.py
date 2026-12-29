@@ -284,7 +284,9 @@ def inspect_source(source, state, progress=None):
         progress(45, "识别标题层级、公式和图表")
     if source.before_key and digest(source.snapshot) != source.before_key:
         raise DocumentError("只读副本已变化，请重新打开原稿。")
-    cache = AnalysisCache(source.before_key)
+    cache = source.plan.copy_review(source.before_key) if source.plan is not None else None
+    if cache is None:
+        cache = AnalysisCache(source.before_key)
     a = analyze(package, cache=cache, review=True)
     source.plan = cache
     source.reusable = package.reusable

@@ -376,6 +376,20 @@ class AnchorMap:
             if len(ids) == 1:
                 self.short_lines[ids[0]] = page
 
+    def finish(self):
+        """全部页面处理完后，定位与节选只需要结果，不再需要匹配队列。"""
+        for pending in (
+            self.prefixes,
+            self.numbers,
+            self.equations,
+            self.rows,
+            self.row_start,
+            self.last_cell,
+            self.seen_headers,
+            self.auxiliary,
+        ):
+            pending.clear()
+
     def locate(self, idx):
         if idx in self.locations:
             return self.locations[idx]

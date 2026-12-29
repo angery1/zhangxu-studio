@@ -23,6 +23,29 @@ from .session import Settings
 from .docxio import digest
 
 
+def _check_cold_page(view):
+    """在自检副本里压缩、还原真实渲染页，确保便携版也带齐了加速库。"""
+    from PyQt6.QtCore import QSize
+    from .pagecache import PageImages, _codec
+
+    if _codec() is None:
+        return False
+    cache = PageImages(view)
+    try:
+        image = view.doc.render(0, QSize(640, 906))
+        # 负页码只供这个隔离缓存使用，不改变工作台的可见页或翻页记录。
+        key = (-3, 640, 906)
+        for number in (-3, -2, -1):
+            cache.store((number, 640, 906), image)
+        cache._compact_one()
+        if cache[key].sizeInBytes() >= image.sizeInBytes() or cache.image(key) != image:
+            raise ValueError("离屏页未能无损还原")
+        return True
+    finally:
+        cache.clear()
+        cache.timer.deleteLater()
+
+
 def run(folder):
     root = Path(folder).resolve()
     root.mkdir(parents=True, exist_ok=True)
@@ -203,6 +226,9 @@ def run(folder):
                 finally:
                     batch.close()
                 log["tested"].append("文字页批量定位")
+                log["lossless_cache"] = _check_cold_page(original)
+                if log["lossless_cache"]:
+                    log["tested"].append("离屏页无损还原")
                 window.open_practice()
                 step = 31
             elif step == 31 and window.intake and not window.tasks:
@@ -228,6 +254,18 @@ def run(folder):
                     page.apply.click()
                 if page.book.pending or not page.continue_btn.isEnabled():
                     raise ValueError("识别练习不能完成")
+                page.filter("body")
+                page.search.setText("GHz")
+                if (
+                    page.focus_code != "3"
+                    or "GHz" not in page.reason.text()
+                    or page.book.blocks[1].role != "h2"
+                    or page.book.blocks[3].role != "body"
+                ):
+                    raise ValueError("同号小节与数值的判定有误")
+                log["tested"].append("区分 1.1 章节号和 1.1 GHz 测量值")
+                page.search.clear()
+                page.filter("all")
                 from .wizard import TemplateWizard
 
                 dlg = TemplateWizard(window, page.book.state.profile, window.cfg)

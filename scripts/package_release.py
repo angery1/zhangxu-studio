@@ -58,7 +58,7 @@ def licenses(directory):
     if path.exists():
         shutil.copyfile(path, directory / "Python-LICENSE.txt")
     lines.append("CPython " + sys.version.split()[0])
-    for name in ("PyQt6", "PyQt6-Qt6", "PyQt6-sip", "lxml", "pywin32", "pyinstaller", "pypdfium2"):
+    for name in ("PyQt6", "PyQt6-Qt6", "PyQt6-sip", "lxml", "pywin32", "pyinstaller", "pypdfium2", "lz4"):
         d = distribution(name)
         lines.append(name + " " + d.version)
         for f in d.files or []:
@@ -86,6 +86,7 @@ def prepare(app, check):
         info.get("version") != VERSION
         or not info.get("ok")
         or not info.get("temporary_files_cleared")
+        or not info.get("lossless_cache")
         or digest(check / "sample.docx") != info.get("sha256")
     ):
         raise RuntimeError("未找到匹配且通过的安装自检结果")

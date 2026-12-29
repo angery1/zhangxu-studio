@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal, QProcess
 
-from .docxio import snapshot, atomic_output, digest
+from .docxio import snapshot, atomic_output, digest, DocumentError
 from .formatter import format_document
 from .presets import Profile, Rule, preset, read_templates, from_data, DEFAULT, BUILTINS
 from .proof import arguments, make_job
@@ -344,9 +344,35 @@ def exercise_pdf(source, output_digest=None):
         return
 
 
-def calculate(source, target, state, progress):
+def calculate(source, target, state, progress, *, previous=None):
     if source.unresolved(state):
         raise ValueError("仍有未判定的内容，请完成全文识别。")
+    # 仅重开当前文稿时传入已核验的成品。仍要求通过确认页、快照和完整方案校验。
+    # 新工作区只拿副本，避免文件清理、导出、撤销与上次工作区互相影响。
+    if previous is not None and source.reusable and not source.demo and not source.converted:
+        before, recipe, result = previous
+        if (
+            before
+            and before == source.before_key
+            and recipe == state.key()
+            and result.proof_key
+            and not result.proof_block
+            and result.path.is_file()
+        ):
+            start = time.perf_counter()
+            if digest(source.snapshot) != before:
+                raise DocumentError("工作副本已改变，请重新打开原稿。")
+            try:
+                previous_valid = digest(result.path) == result.proof_key
+            except OSError:
+                # 上一份临时成品已被清理或被独占时，仍可直接按当前原稿计算。
+                previous_valid = False
+            if previous_valid:
+                if snapshot(result.path, target) != result.proof_key or digest(target) != result.proof_key:
+                    raise DocumentError("上次排版副本校验失败，请重新打开原稿。")
+                if progress:
+                    progress(100, "排版副本已校验")
+                return replace(result, path=target, elapsed=time.perf_counter() - start), None
     if source.parts is None and 4 * 1024**2 <= source.snapshot.stat().st_size <= 192 * 1024**2:
         from .docxio import VerifiedParts
 

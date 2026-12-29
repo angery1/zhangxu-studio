@@ -2,7 +2,7 @@
 
 在 Windows 上排版带公式、图表和多级标题的 Word 论文与工程报告。先核对文稿内容，再选择或创建模板，对照 Word 的真实分页，最后另存为可编辑的 DOCX。文件在本机处理，无需登录。
 
-[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.0/ZhangXu-Studio-7.0.0-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.0/ZhangXu-Studio-7.0.0-Example.zip)　·　[7.0.0 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.0.0)　·　[验证记录](验证记录.md)
+[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.1/ZhangXu-Studio-7.0.1-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.1/ZhangXu-Studio-7.0.1-Example.zip)　·　[7.0.1 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.0.1)　·　[资源实测](docs/resources.md)　·　[验证记录](验证记录.md)
 
 ![识别页逐项查看图片公式、环绕方式和原稿上下文](docs/recognition.png)
 
@@ -18,13 +18,34 @@
 
 打开自己的文稿也会先进入识别页。自动分页开启时，识别阶段可以在后台准备只读原稿的分页。关闭自动分页后，仍可按 **Ctrl+P** 单独生成原稿预览。点击确认后才会生成排版稿。直接启动时的内置研究样稿用于熟悉对照操作。
 
+### 同样以 1.1 开头，怎么区分章节和测量值？
+
+在「全部内容」按 **Ctrl+F** 搜索 `GHz`。右侧显示原样式、原稿上下文和本次判定依据。把下列三种情况放在一起看，更容易发现需要手动确认的地方。
+
+| 普通样式的原文 | 本例处理 | 依据 |
+|---|---|---|
+| 1.1 记录窗口 | 二级标题 | 前面有「一 采样时差与收敛检查」，后面有 1.1.1 小节 |
+| 1.1 GHz 参考频率 | 正文 | 数字后紧接频率单位，按测量值处理 |
+| 单独一行「1.1」 | 上下文不足时待判定 | 可能是小节、列表或单独的数值 |
+
+识别在本机运行。优先检查 Word 样式、大纲、编号及段落用途，再对短段判断序号、标点、单位和前后层级。全角数字和字母会先规范化，原文保持不变。普通段首的百分号、乘号、日期或中文量词也会参与排除。单位表区分大小写，`ghz` 可能漏判。数字与单位隔得很远时也可能误判，例如「1.1 误差小于 5%」在普通样式下会被当成二级标题。若章节名恰好以 `GHz` 开头，可在右侧选择「二级标题」并确认，已有明确 Word 标题样式的段落会优先采用结构信息。识别结果只决定用途，正文缩进和字号由之后选用的模板决定。
+
+<details>
+<summary>查看数值判定界面和实现位置</summary>
+
+![「1.1 GHz 参考频率」在正文与列表中，右栏显示单位判定依据](docs/number-unit.png)
+
+[识别规则](studio/analysis.py)中的 `UNIT_PREFIX` 列出常见工程单位，`_heading_text` 检查编号候选，`_classify` 处理不同段落用途，`_sequence_context` 核对相邻编号。[自动测试](tests/test_efficiency.py)覆盖同号标题、全角写法、带单位的正文和 Word 显式标题。
+
+</details>
+
 ## 七步创建自己的模板
 
 在识别页、方案库或工作台点「新建模板」，或按 **Ctrl+N**。从当前设置、内置或已保存的方案起步。设置页面与保护范围、正文和文题、分级标题、图表与公式、摘要与文献，最后预览并取名。可跳步、回退或将标题格式复制到下一级，取消不会覆盖原有模板。按 **Ctrl+P** 放大合成示例。真实排版以工作台的分页为准。
 
 模板保存在本机的「方案库 → 我的」。可用方案标题旁的菜单导入、导出 JSON。模板包含格式参数，不含段落内容、图像或逐段决定。已有规范样稿时，可从工作台「提取样式」另建一套。
 
-可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.0/ZhangXu-Studio-7.0.0-Engineering-Tables.json)，或[查看完整参数](docs/engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
+可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.1/ZhangXu-Studio-7.0.1-Engineering-Tables.json)，或[查看完整参数](docs/engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
 
 ![设置六级标题，右侧查看对应的合成示例](docs/wizard.png)
 
@@ -50,7 +71,7 @@
 
 ## 试排一份含横向长表的工程报告
 
-[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.0/ZhangXu-Studio-7.0.0-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
+[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.0.1/ZhangXu-Studio-7.0.1-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
 
 想自己试排时，拖入 **01 原稿.docx**，核对识别结果，选择「工程报告」并确认。本机 Word 2021 将原稿的 23 页排成 28 页。按 F7 选中检查到的 5 段、将字距各收紧 0.2 磅后得到 27 页。字距微调由使用者决定，字体、Word 版本及本机设置都会影响分页。旧版记忆的方案保留原有设置，重新应用内置方案即可使用新选项。
 
@@ -138,14 +159,18 @@
 
 ## 性能与存储
 
-在同一台 Windows 电脑上使用 Word 2021，每个版本各测三轮，取中位数。23 页工程稿在同一会话重开从 34.72 秒降到 0.75 秒，201 页压力稿从 75.41 秒降到 1.25 秒。首次生成两侧分页，工程稿从 35.02 秒降至 31.72 秒，压力稿从 71.95 秒降至 69.95 秒。工程稿更改实际使用的二级标题字号从 15.42 秒降至 8.91 秒。可复用相同分页的操作超过十倍，首次打开和实际改版未达到十倍。详见[原始记录与逐页验证](验证记录.md)。
+测试的 201 页压力稿中，Studio 的峰值工作集从 205.52 MiB 降至 154.70 MiB，下降 24.7%。含五次重开的整套操作，Studio 累计 CPU 时间从 23.44 秒降至 9.25 秒，下降 60.5%。首次 Word 分页、连续翻页和重开分别计时。7.0.1 的实测记录见[Studio 和 Word 各占多少内存](docs/resources.md)。其中分开记录首次分页、静置阅读、双栏翻页和原稿不变时重开，附同机复测命令。
+
+7.0.0 与 6.0.0 的历史对比在同一台 Windows 电脑上使用 Word 2021，每个版本各测三轮，取中位数。23 页工程稿在同一会话重开从 34.72 秒降到 0.75 秒，201 页压力稿从 75.41 秒降到 1.25 秒。首次生成两侧分页，工程稿从 35.02 秒降至 31.72 秒，压力稿从 71.95 秒降至 69.95 秒。工程稿更改实际使用的二级标题字号从 15.42 秒降至 8.91 秒。可复用相同分页的操作超过十倍，首次打开和实际改版未达到十倍。详见[原始记录与逐页验证](验证记录.md)。
 
 - 首次等待主要花在本机 Office 启动、打开文档和两份 PDF 的生成。先用「逐段」检查最新参数。页数先于完整预览出现时，仍需等到真实 PDF 就绪。
+- 每栏最多缓存 5 张页面渲染图，总计至多 16 MiB。停止翻页约 420 毫秒后，分批尝试无损压缩不可见的旧页，保留可见页和最近两张的原图。压缩数据只在内存里使用。单段高亮动画仅刷新对应区域。
+- 同一会话重新打开当前文稿时仍需先确认内容。原稿、模板、手动判定和局部设置全部匹配，且排版副本摘要通过校验，才会复用已有结果。PDF 内容、对象对应关系和完整性也满足条件时，可复用长稿已有的定位坐标。
 - 本次会话按完整 DOCX 的 SHA-256 复用已核验的分页，检查 PDF 与引用页码记录。缓存最多 16 份、合计 96 MiB。时间等动态域跳过跨任务复用。正常退出时清理工作目录，也可以从打开菜单清除历史分页。若系统字体、Word 设置或打印机发生变化，按 **Ctrl+F5**。
 - Windows 64 位独立桌面程序，界面使用 PyQt6 和 Qt PDF。无需账号，不需要大模型或联网接口。内置样稿默认预览来自同一 DOCX 的 Word 输出，只有原稿及实际排版 XML 校验一致时才复用。
 - 自有文稿优先调用本机 Microsoft Word 生成分页，Windows 下创建独立不可见实例，关闭宏执行，不回写原稿。没有 Word 时尝试 LibreOffice，可能与 Word 的版面有差异。没有可用分页引擎仍能排版 DOCX 并使用逐段预览。
 - 连续调整短暂复用同一份文稿的独立分页进程。空闲约 8 秒后请求退出，Office 加载项可能额外占用几秒。大文件建议在“打开文档”右侧菜单关闭“自动生成本机分页预览”，调完后按 F5 集中刷新。只渲染当前可见页。文字坐标按页批量读取，偏移或页面不匹配时回到 Qt 逐段定位。
-- 设置默认保存在 `%LOCALAPPDATA%\ZhangXuStudio\preferences.json`。最近路径和最多 10 份文稿的调节记录可在打开菜单中关闭或清空。记录包括原文件 SHA-256、方案参数和段落序号，不存原稿正文。文件内容变动会阻止套用旧定位。每份文稿从只读快照重新计算，正常退出时清理临时文件。
+- 设置默认保存在 `%LOCALAPPDATA%\ZhangXuStudio\preferences.json`。最近路径和最多 10 份文稿的调节记录可在打开菜单中关闭或清空。记录包括原文件 SHA-256、方案参数和段落序号，不存原稿正文。文件内容变动会阻止套用旧定位。每份文稿基于只读快照处理，正常退出时清理临时文件。
 - 现场复测可设置当前进程的 `ZHANGXU_HOME` 指向独立的设置目录，无需修改真实偏好。
 
 ## 源码与验证
@@ -160,6 +185,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe main.py --self-check .\build\qa
 .\.venv\Scripts\python.exe main.py --office-check .\build\qa
 .\.venv\Scripts\python.exe scripts\benchmark.py --office --engineering --chapters 25
+.\.venv\Scripts\python.exe scripts\measure_pagination.py --resources
 .\.venv\Scripts\python.exe scripts\make_mixed_report.py ".\build\混排练习.docx"
 ```
 
@@ -167,6 +193,7 @@ python -m venv .venv
 - `--office-check` 只用内置稿的新副本，绕开示例分页缓存，调用本机 Office 实测改行距、重新分页、导出、撤销及关闭清理。不要把个人文件作为检查目录传入。
 - `scripts/measure_pagination.py` 通过 Qt 模拟打开、F5 和重开。追加 `--example ".\工程报告示例\01 原稿.docx"` 还会测量两种字号调整。需要本机 Microsoft Word。跨版本操作与三轮原始数据见[验证记录](验证记录.md)。
 - `scripts/benchmark.py --chapters 25` 生成 3,025 段压力稿，报告识别、首次分页、F5、未使用样式修改、重新打开和内存用量，并检查三份文件是否完全相同。省略 `--office` 只测本地引擎，可用 `--chapters 5` 快速测试。
+- `measure_pagination.py --resources` 仅用合成压力稿或校验过的示例，在隔离设置中运行真实的双栏界面和本机 Word，分别采集各进程的工作集、CPU 时间和复用结果。测量工具不随便携版常驻运行。
 - 引擎、打印版式与交互回归位于 `tests/`。合成文稿在测试时临时生成，不依赖本机旧项目。维护者已有旧版三份回归稿时，可额外指定 `--legacy-dir .\test`。
 
 ### 复现长报告
@@ -196,7 +223,7 @@ $app = ".\build\release-v7\章序 Studio"
 $qa = ".\build\qa"
 Start-Process -FilePath "$app\章序 Studio.exe" -ArgumentList "--self-check",$qa -WindowStyle Hidden -Wait
 $check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.0.0-Windows-x64.zip
+& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.0.1-Windows-x64.zip
 ```
 
 打包脚本要求 ZIP 路径尚不存在，会核验应用资源和自检输出，并附上离线指南、示例和随包第三方许可。Windows 便携版未进行代码签名，下载后可与发布页的 SHA-256 比对。
@@ -213,7 +240,7 @@ $check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Obje
 | `studio/wizard.py`、`inspector.py` | 分步设置模板与工作台样式控件 |
 | `studio/proof.py`、`proofstore.py`、`session.py` | Word 子进程、分页队列、历史记录和用户偏好 |
 | `studio/flow.py`、`wordattrs.py`、`references.py` | 分节版心、图表尺寸、目录和页码同步 |
-| `studio/paper.py`、`anchors.py`、`coordinates.py`、`linking.py`、`stage.py` | 混排翻页、文字定位、双侧联动和逐段对照 |
+| `studio/paper.py`、`sheet.py`、`pagecache.py`、`anchors.py`、`coordinates.py`、`linking.py`、`stage.py` | 混排翻页、文字定位、双侧联动和逐段对照 |
 | `studio/thumbnails.py`、`fragments.py`、`polish.py`、`specimens.py` | 缩略图、公式与图表节选、孤字试排和格式预览 |
 | `studio/app.py`、`navigation.py`、`inspector.py`、`sampling.py`、`review.py`、`visual.py` | 桌面工作台、样式面板、样稿选择、核对和视觉组件 |
 | `studio/coach.py`、`library.py`、`changes.py` | 操作引导、方案预览和相邻两次排版的改动定位 |

@@ -1338,3 +1338,216 @@ def test_starting_with_bundled_practice_path_opens_review(app, tmp_path):
     finally:
         w.close()
         until(lambda: not w.tasks and not w.proof_pool.hosts)
+
+
+def _test_paper_files(tmp_path):
+    from PyQt6.QtGui import QPdfWriter, QPainter
+
+    paths = []
+    for n in range(2):
+        path = tmp_path / f"pages-{n}.pdf"
+        writer = QPdfWriter(str(path))
+        writer.setResolution(72)
+        painter = QPainter(writer)
+        for i in range(10):
+            if i:
+                assert writer.newPage()
+            painter.drawText(24, 48, "Reference sample " + str(i + n))
+        painter.end()
+        del writer
+        paths.append(path)
+    return paths
+
+
+def test_full_index_handoff_checks_page_bytes_and_blocks(app, tmp_path):
+    from studio.analysis import Block
+    from studio.paper import Paper
+
+    path, changed = _test_paper_files(tmp_path)
+    copy = tmp_path / "copy.pdf"
+    copy.write_bytes(path.read_bytes())
+    blocks = [Block(i, "paragraph", "Reference sample " + str(i), "body") for i in range(10)]
+    view = Paper()
+    try:
+        view.pause_index(True)
+        view.load(path, blocks)
+        assert view.completed_index() is None
+        view.pause_index(False)
+        until(lambda: not view.index_timer.isActive())
+        saved = view.completed_index()
+        assert saved and saved[1].locations and not saved[1].prefixes
+        view.clear()
+        view.load(copy, blocks, saved)
+        assert view.anchor is saved[1] and not view.index_timer.isActive()
+        view.clear()
+        view.load(changed, blocks, saved)
+        assert view.anchor is not saved[1]
+        view.clear()
+        view.load(copy, list(blocks), saved)
+        assert view.anchor is not saved[1]
+        until(lambda: not view.index_timer.isActive())
+        view.bind_blocks(blocks)
+        assert view.completed_index() is None
+    finally:
+        view.clear()
+        view.deleteLater()
+
+
+def test_reopen_requires_review_and_only_hands_off_confirmed_index(window, tmp_path):
+    from docx import Document
+
+    w = window
+    p = tmp_path / "ordinary.docx"
+    doc = Document()
+    for i in range(10):
+        doc.add_paragraph("Reference sample " + str(i))
+    doc.add_paragraph("1.1 GHz 参考频率")
+    doc.save(p)
+    w.open_path(p)
+    approve_intake(w)
+    before, after = _test_paper_files(tmp_path)
+    w.proof_store.put(w.source.before_key, before, "Word")
+    w.proof_store.put(w.result.proof_key, after, "Word")
+    assert w._reuse_proof(True)
+    until(lambda: all(not v.index_timer.isActive() for v in w.stage.views))
+    current = w.result
+    anchors = [v.anchor for v in w.stage.views]
+    w.open_path(p)
+    until(lambda: w.intake is not None)
+    assert w.result is current
+    assert not list(w.intake.source.folder.glob("typeset-*.docx"))
+    assert "GHz" in w.intake.book.blocks[-1].reason
+    approve_intake(w)
+    assert w.stage.fresh
+    assert w.result is not current and w.result.path != current.path and w.result.blocks is current.blocks
+    assert all(v.anchor is a for v, a in zip(w.stage.views, anchors))
+    w.open_path(p)
+    until(lambda: w.intake is not None)
+    entry = w.intake.book.entries[2]
+    assert w.intake.book.decide([entry], "h2")
+    approve_intake(w)
+    assert w.result.blocks is not current.blocks and w.result.blocks[2].role == "h2"
+    assert not w.stage.fresh and not w._active_proof
+
+
+def test_cold_images_lossless_repeated_restore_and_full_eviction(app, monkeypatch):
+    from PyQt6.QtGui import QImage, QColor
+    from studio.paper import Paper
+    from studio import pagecache
+
+    pytest.importorskip("lz4.block")
+    paper = Paper()
+    paper.visible_pages = lambda: range(1, 2)
+    store = paper.cache
+    keys = []
+    try:
+        for i in range(5):
+            im = QImage(517, 451, QImage.Format.Format_ARGB32)
+            im.fill(QColor(i, 108, 93, 42))
+            im.setPixelColor(51, 22, QColor(51, 78, 91, 30))
+            k = (i, 517, 451)
+            keys.append(k)
+            store.store(k, im)
+        original = store[keys[0]].copy()
+        size = sum(v.sizeInBytes() for v in store.values())
+        until(lambda: not store.timer.isActive())
+        assert sum(v.sizeInBytes() for v in store.values()) < size * 0.75
+        assert isinstance(store[keys[1]], QImage) and all(isinstance(store[k], QImage) for k in keys[-2:])
+        decoded = store.image(keys[0])
+        assert decoded == original
+        # 移除解码器时回到渲染路径，不能返回其他页或半张图。
+        monkeypatch.setattr(pagecache, "_codec", lambda: None)
+        assert store.image(keys[2]) is None and keys[2] not in store
+        for i in range(12):
+            store.store((i, 517, 451), original.copy())
+            assert len(store) <= 5
+        assert store.timer.isActive()
+        paper.clear()
+        assert not store and not store.timer.isActive()
+    finally:
+        paper.clear()
+        paper.deleteLater()
+
+
+@pytest.mark.parametrize("ratio", [1.0, 1.25, 1.5, 1.75, 2.0, 2.5])
+def test_paper_edges_match_full_antialiasing(app, ratio):
+    from PyQt6.QtCore import QRectF
+    from PyQt6.QtGui import QImage, QPainter, QColor
+    from studio.sheet import paint_fitted_sheet, paint_sheet, _edges
+    from studio.visual import CANVAS
+
+    def render(paint, rect, offset):
+        image = QImage(round(430 * ratio), round(520 * ratio), QImage.Format.Format_ARGB32_Premultiplied)
+        image.setDevicePixelRatio(ratio)
+        image.fill(QColor(CANVAS))
+        pen = QPainter(image)
+        pen.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        pen.translate(*offset)
+        paint(pen, rect)
+        pen.end()
+        return image
+
+    _edges.cache_clear()
+    for rect in (QRectF(75, 13, 281, 493), QRectF(13, 115, 401, 281)):
+        for offset in [(0, 0), (0.5, 0.25), (2, 3)]:
+            assert render(paint_fitted_sheet, rect, offset) == render(paint_sheet, rect, offset)
+    assert _edges.cache_info().currsize <= 2
+    if ratio > 2:
+        assert not _edges.cache_info().currsize
+    else:
+        assert _edges.cache_info().currsize
+
+
+def test_partial_animation_covers_previous_frame_and_margin(window):
+    from PyQt6.QtCore import QEvent, QObject
+    from PyQt6.QtGui import QRegion, QImage
+
+    class Listener(QObject):
+        def __init__(self):
+            super().__init__()
+            self.changed = QRegion()
+
+        def eventFilter(self, obj, event):
+            if event.type() == QEvent.Type.Paint:
+                self.changed |= event.region()
+            return False
+
+    stage = window.stage
+    stage.stop_pulse()
+    view = stage.views[1]
+    page = view.current_page()
+    ids = list(view.anchor.pages[page])
+    assert ids
+    viewport = view.viewport()
+    idx = ids[len(ids) // 2]
+    view.current = -1
+    view.mark = False
+    view.flashes = frozenset((idx,))
+    stage._pulse_frame(1.0)
+    QTest.qWait(65)
+    before = viewport.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    listener = Listener()
+    viewport.installEventFilter(listener)
+    try:
+        stage.stop_pulse()
+        until(lambda: not listener.changed.isEmpty())
+    finally:
+        viewport.removeEventFilter(listener)
+    after = viewport.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32)
+    assert before != after
+    dirty = listener.changed.boundingRect()
+    assert dirty.height() < viewport.height() / 2
+    # 由实际绘制结果判断，不能遗漏高亮外沿、左侧标记或跨像素的抗锯齿颜色。
+    dpr = before.devicePixelRatio()
+    x0, y0 = int(dirty.x() * dpr), int(dirty.y() * dpr)
+    x1, y1 = round((dirty.right() + 1) * dpr), round((dirty.bottom() + 1) * dpr)
+    a = before.constBits().asstring(before.sizeInBytes())
+    b = after.constBits().asstring(after.sizeInBytes())
+    pitch = before.bytesPerLine()
+    for y in range(before.height()):
+        lo, hi = y * pitch, (y + 1) * pitch
+        if y < y0 or y >= y1:
+            assert a[lo:hi] == b[lo:hi]
+        else:
+            assert a[lo : lo + x0 * 4] == b[lo : lo + x0 * 4]
+            assert a[lo + x1 * 4 : hi] == b[lo + x1 * 4 : hi]

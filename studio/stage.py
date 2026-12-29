@@ -816,7 +816,7 @@ class CompareStage(QWidget):
         for view in self.views:
             view.strength = value
             if view.flashes and view.isVisible():
-                view.viewport().update()
+                view.redraw_flash()
 
     def reset(self):
         self.stop_pulse()
@@ -860,7 +860,7 @@ class CompareStage(QWidget):
             self._flash(self.details.recent_ids)
         for v in self.views:
             if v.doc:
-                v.anchor.blocks = blocks
+                v.bind_blocks(blocks)
         self._numbers()
 
     def _version_label(self):
@@ -883,14 +883,14 @@ class CompareStage(QWidget):
         self._version_label()
         self.status("版式已修改，待更新分页", "warning")
 
-    def show_proof(self, before, after, engine="Word", switch=True):
+    def show_proof(self, before, after, engine="Word", switch=True, *, indexes=None):
         self.engine = engine
         if self.views[1].path != after:
             self.trail.clear()
             self.future.clear()
             self.back_link.hide()
-        for view, path in zip(self.views, (before, after)):
-            view.load(path, self.blocks)
+        for i, (view, path) in enumerate(zip(self.views, (before, after))):
+            view.load(path, self.blocks, indexes[i] if indexes else None)
         self.fresh, self.stale = True, False
         self.busy = False
         self.proof_error = ""

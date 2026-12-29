@@ -16,8 +16,11 @@ from .visual import A, ALIGN, CANVAS, MUTE, ui_font
 
 from .anchors import AnchorMap
 from .coordinates import TextCoordinates
+from .docxio import digest
 from .fragments import equation_crop, object_crop
 from .presets import LABELS
+from .pagecache import PageImages
+from .sheet import paint_fitted_sheet, paint_sheet
 
 
 class Paper(QAbstractScrollArea):
@@ -41,7 +44,7 @@ class Paper(QAbstractScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustIgnored)
         self.setMinimumWidth(120)
-        self.viewport().setAutoFillBackground(True)
+        self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         pal = self.viewport().palette()
         pal.setColor(QPalette.ColorRole.Window, QColor(CANVAS))
         self.viewport().setPalette(pal)
@@ -59,7 +62,7 @@ class Paper(QAbstractScrollArea):
         self.widths, self.heights, self.page_tops = [], [], []
         self.num_pages = 0
         self.canvas_width = 0
-        self.cache = OrderedDict()
+        self.cache = PageImages(self)
         self.link_model = QPdfLinkModel(self)
         self.links = OrderedDict()
         self.fragments = OrderedDict()
@@ -71,6 +74,7 @@ class Paper(QAbstractScrollArea):
         self._scroll = QPoint()
         self.anchor = AnchorMap([])
         self._index_page = 0
+        self._index_stamp = None
         self.index_paused = False
         self._coordinates = None
         self.index_timer = QTimer(self)
@@ -94,6 +98,7 @@ class Paper(QAbstractScrollArea):
         self.fragments.clear()
         self._clear_hover()
         self.anchor = AnchorMap([])
+        self._index_stamp = None
         self.num_pages = 0
         self.path = None
         self.widths, self.heights, self.page_tops = [], [], []
@@ -106,9 +111,19 @@ class Paper(QAbstractScrollArea):
             self.doc = None
         self.relayout((0, 0.0, 0.5))
 
-    def load(self, path, blocks):
-        if path == self.path and self.doc:
+    def bind_blocks(self, blocks):
+        if self.anchor.blocks is not blocks:
+            self._index_stamp = None
             self.anchor.blocks = blocks
+
+    def completed_index(self):
+        # 只交接已经完整建立、未换过识别结果的索引，不在后台另存历史文稿。
+        if self._index_stamp and self.doc and self._index_page == self.num_pages:
+            return self._index_stamp, self.anchor
+
+    def load(self, path, blocks, completed=None):
+        if path == self.path and self.doc:
+            self.bind_blocks(blocks)
             self.viewport().update()
             return
         old = self.position()
@@ -124,6 +139,24 @@ class Paper(QAbstractScrollArea):
         sizes = [self.doc.pagePointSize(i) for i in range(self.num_pages)]
         self.widths = [max(1, v.width()) for v in sizes]
         self.heights = [max(1, v.height()) for v in sizes]
+        # 相同路径和相同页数都不足以复用坐标。只在本次确认产生了同一组块、
+        # PDF 字节逐一相符、旧索引完整时交接坐标，仍正常加载本次的 PDF 和链接。
+        try:
+            self._index_stamp = digest(path) if self.num_pages >= 8 else None
+        except OSError:
+            self._index_stamp = None
+        if (
+            completed
+            and self._index_stamp
+            and completed[0] == self._index_stamp
+            and completed[1].blocks is blocks
+            and len(completed[1].pages) == self.num_pages
+        ):
+            self.anchor = completed[1]
+            self._index_page = self.num_pages
+            self.relayout(old)
+            self.indexed.emit()
+            return
         self.anchor = AnchorMap(blocks, self.doc)
         self._index_page = 0
         self.relayout(old)
@@ -160,6 +193,7 @@ class Paper(QAbstractScrollArea):
                 break
         if self._index_page >= self.num_pages:
             self._stop_index()
+            self.anchor.finish()
             self.indexed.emit()
         elif jump:
             self.indexed.emit()
@@ -272,16 +306,35 @@ class Paper(QAbstractScrollArea):
         ratio = min(ratio, (3_500_000 / max(1, size.width() * size.height())) ** 0.5)
         output = QSize(max(1, round(size.width() * ratio)), max(1, round(size.height() * ratio)))
         key = (page, output.width(), output.height())
-        if key in self.cache:
-            self.cache.move_to_end(key)
-            return self.cache[key]
-        img = self.doc.render(page, output)
-        self.cache[key] = img
-        while len(self.cache) > 1 and (
-            len(self.cache) > 5 or sum(x.sizeInBytes() for x in self.cache.values()) > 16 * 1024**2
-        ):
-            self.cache.popitem(last=False)
+        img = self.cache.image(key)
+        if img is None:
+            img = self.doc.render(page, output)
+            self.cache.store(key, img)
         return img
+
+    @staticmethod
+    def _target(r, bbox, scale):
+        return QRectF(
+            bbox.x() * scale + r.x(),
+            bbox.y() * scale + r.y(),
+            bbox.width() * scale,
+            bbox.height() * scale,
+        )
+
+    def redraw_flash(self):
+        """只重绘可见的高亮段和页边标记，包含动画最大扩展与抗锯齿边缘。"""
+        for page in self.visible_pages():
+            positions = self.anchor.pages.get(page)
+            if not positions:
+                continue
+            r = self._rect(page)
+            dirty = QRectF()
+            for idx in self.flashes.intersection(positions):
+                target = self._target(r, positions[idx], self.page_scales[page])
+                dirty = dirty.united(target.adjusted(-7, -6, 7, 8))
+            if not dirty.isEmpty():
+                dirty.setLeft(min(dirty.left(), r.left() + 3))
+                self.viewport().update(dirty.toAlignedRect())
 
     def paintEvent(self, event):
         p = QPainter(self.viewport())
@@ -297,10 +350,12 @@ class Paper(QAbstractScrollArea):
             if not r.intersects(QRectF(self.viewport().rect())):
                 continue
             p.setPen(Qt.PenStyle.NoPen)
-            for d, alpha in ((9, 2), (7, 2), (5, 3), (4, 4), (3, 6), (2, 8), (1, 16)):
-                p.setBrush(QColor(38, 44, 54, alpha))
-                p.drawRoundedRect(r.adjusted(-d, -d + 2, d, d + 3), d + 1, d + 1)
-            p.fillRect(r, QColor("white"))
+            if r.adjusted(2, 2, -2, -2).contains(QRectF(event.rect())):
+                p.fillRect(r, QColor("white"))
+            elif self.mode == "fit" and QRectF(self.viewport().rect()).contains(r):
+                paint_fitted_sheet(p, r)
+            else:
+                paint_sheet(p, r)
             img = self._image(page, r.size())
             if not img.isNull():
                 p.drawImage(r, img)
@@ -322,12 +377,7 @@ class Paper(QAbstractScrollArea):
                 flash = self.strength if idx in self.flashes else 0.0
                 if not is_sel and not flash and not (self.mark and self.anchor.blocks[idx].modified):
                     continue
-                target = QRectF(
-                    bbox.x() * scale + r.x(),
-                    bbox.y() * scale + r.y(),
-                    bbox.width() * scale,
-                    bbox.height() * scale,
-                )
+                target = self._target(r, bbox, scale)
                 if self.mark and idx == self.hover_idx and not is_sel and not flash:
                     p.setBrush(QColor(16, 131, 101, 30))
                     p.drawRoundedRect(target.adjusted(-3, -2, 3, 2), 3.0, 3.0)

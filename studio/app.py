@@ -814,6 +814,8 @@ class Studio(QMainWindow):
         self._format_opening(source, state)
 
     def _scan(self, source, state):
+        if self.source and self.source.before_key == source.before_key and self.source.reusable:
+            source.plan = self.source.plan
         self._task(
             lambda progress: inspect_source(source, state, progress),
             lambda book: self._intake_ready(source, book),
@@ -1014,6 +1016,9 @@ class Studio(QMainWindow):
 
     def _format_opening(self, source, state):
         dest = source.next_path()
+        previous = None
+        if self.source and self.result and self.source.reusable and not self.source.demo:
+            previous = (self.source.before_key, self.result_key, self.result)
 
         def fail(error):
             if self.intake and not self._closing:
@@ -1025,7 +1030,7 @@ class Studio(QMainWindow):
                 self._open_failed(error)
 
         self._task(
-            lambda progress: calculate(source, dest, state, progress),
+            lambda progress: calculate(source, dest, state, progress, previous=previous),
             lambda pair: self._opened(source, state, pair),
             fail,
         )
@@ -1077,6 +1082,9 @@ class Studio(QMainWindow):
             self._active_proof.cancel()
         self._opening = self._processing = self._pending = False
         self._requested = self._force_once = self._block_auto = False
+        indexes = None
+        if self.result and self.stage.fresh and pair[0].blocks is self.result.blocks:
+            indexes = tuple(view.completed_index() for view in self.stage.views)
         self.stage.reset()
         self._pause_index(False)
         self.source = source
@@ -1095,7 +1103,7 @@ class Studio(QMainWindow):
         self.stage.intro.setVisible(
             bool(self.cfg.show_intro and source.demo and not source.exercise and self.width() >= 880)
         )
-        self._apply_result(pair, first=True)
+        self._apply_result(pair, first=True, indexes=indexes)
         if not source.demo:
             self.cfg.add_recent(source.original)
             self._save_settings()
@@ -1193,7 +1201,7 @@ class Studio(QMainWindow):
             except OSError:
                 pass
 
-    def _apply_result(self, pair, first=False):
+    def _apply_result(self, pair, first=False, indexes=None):
         self._pause_index(self._opening)
         old = self.result
         self.result, baked = pair
@@ -1229,7 +1237,7 @@ class Studio(QMainWindow):
             self.stage.status("仅逐段对照", "warning", self.result.proof_block)
             if first:
                 self.message(self.result.proof_block)
-        elif not self._force_once and self._reuse_proof(first or self._requested):
+        elif not self._force_once and self._reuse_proof(first or self._requested, indexes=indexes):
             pass
         elif self._requested:
             self._start_proof(True)
@@ -1241,7 +1249,7 @@ class Studio(QMainWindow):
             self.stage.status("逐段预览已更新" if not self.stage.stale else "上次分页，点击刷新", "info")
         self._requested = False
 
-    def _reuse_proof(self, switch):
+    def _reuse_proof(self, switch, *, indexes=None):
         source = self.source
         if self.result.proof_block or not self.result.proof_key or not source.reusable:
             return False
@@ -1260,7 +1268,7 @@ class Studio(QMainWindow):
         if not pair:
             return False
         after, engine = pair
-        self._show_proof(source.before_pdf, after, engine, switch or not self.stage.views[0].doc)
+        self._show_proof(source.before_pdf, after, engine, switch or not self.stage.views[0].doc, indexes=indexes)
         if not self.stage.fresh:
             self.proof_store.forget(self.result.proof_key)
             return False
@@ -1461,9 +1469,9 @@ class Studio(QMainWindow):
                 except OSError:
                     pass
 
-    def _show_proof(self, before, after, engine, switch):
+    def _show_proof(self, before, after, engine, switch, *, indexes=None):
         try:
-            self.stage.show_proof(before, after, engine, switch)
+            self.stage.show_proof(before, after, engine, switch, indexes=indexes)
             self._release_cached_links()
             if self._pdf_request:
                 QTimer.singleShot(0, self._resume_pdf)
