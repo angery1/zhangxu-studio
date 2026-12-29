@@ -20,6 +20,7 @@ from .presets import (
     BUILTINS,
     DEFAULT,
     ENGINEERING,
+    ENGINEERING_MATH,
     MANUAL,
     LIGHT,
     ALIGNS,
@@ -112,7 +113,9 @@ class RuleRow(QWidget):
             draw_text(p, QRect(left, 0, w - left - 18, 59), "保留原稿", 13, "#828BA0")
             return
         face = ui_font(
-            int(max(14, min(23, round(rule.size * 1.31)))), 700 if rule.bold == "on" else 400, rule.cn or "宋体"
+            int(max(14, min(23, round(rule.size * 1.31)))),
+            700 if rule.bold == "on" else 400,
+            rule.cn or "宋体",
         )
         face.setItalic(rule.italic == "on")
         draw_text(p, QRect(left, 0, w - left - right - 8, 59), SAMPLES[self.key], 15, color.name(), font=face)
@@ -145,6 +148,7 @@ class SchemeChoice(QStyledItemDelegate):
         symbol, color, bg, note = {
             DEFAULT: ("book", "#146CDB", "#E4EEFF", "学术论文与参考文献"),
             ENGINEERING: ("tune", "#087962", "#DEF4ED", "图表、目录与混合分节"),
+            ENGINEERING_MATH: ("formula", "#1963A1", "#DDECFF", "图题、表题与公式编号"),
             LIGHT: ("tree", "#7756B6", "#EFE9FF", "只处理多级标题"),
             MANUAL: ("edit", "#966026", "#FBEDDC", "从原格式开始"),
         }.get(name, ("stack", SUB, "#E9ECF0", "导入的方案" if name.startswith("旧版 · ") else "自定义样式"))
@@ -155,7 +159,12 @@ class SchemeChoice(QStyledItemDelegate):
         x += 44
         width = r.right() - x - 5
         draw_text(
-            p, QRect(x, y - 22, width, 24), name.removeprefix("旧版 · "), 14, "#055DBF" if selected else INK, 600
+            p,
+            QRect(x, y - 22, width, 24),
+            name.removeprefix("旧版 · "),
+            14,
+            "#055DBF" if selected else INK,
+            600,
         )
         draw_text(p, QRect(x, y + 2, width, 20), note, 11, "#395B80" if selected else SUB)
         p.restore()
@@ -254,16 +263,22 @@ class StyleFact(QWidget):
             return
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
-        typeset_text(p, QRectF(0, 5, self.width(), 19), LABELS[self.key], ui_font(12, 500), SUB, ALIGN.AlignLeft)
+        typeset_text(
+            p, QRectF(0, 5, self.width(), 19), LABELS[self.key], ui_font(12, 500), SUB, ALIGN.AlignLeft
+        )
         if r.enabled:
             tone = "#" + r.color if r.color not in ("auto", "keep") else INK
-            font = typeface(r.cn, r.en, int(max(16, min(25, r.size * 1.38))), r.bold == "on", r.italic == "on")
+            font = typeface(
+                r.cn, r.en, int(max(16, min(25, r.size * 1.38))), r.bold == "on", r.italic == "on"
+            )
             typeset_text(p, QRectF(0, 22, self.width(), 34), SAMPLES[self.key], font, tone, ALIGN.AlignLeft)
             parts = rule_info(r)
             desc = f"{r.cn or '原字体'}  ·  {pretty_size(r.size)}  ·  {parts[1].split('  ·  ')[1]}"
             typeset_text(p, QRectF(0, 55, self.width(), 21), desc, ui_font(12), SUB, ALIGN.AlignLeft)
         else:
-            typeset_text(p, QRectF(0, 32, self.width(), 30), "沿用原稿", ui_font(16, 500), INK, ALIGN.AlignLeft)
+            typeset_text(
+                p, QRectF(0, 32, self.width(), 30), "沿用原稿", ui_font(16, 500), INK, ALIGN.AlignLeft
+            )
         p.setPen(QColor("#EBEDF1"))
         p.drawLine(0, 88, self.width(), 88)
 
@@ -435,7 +450,9 @@ class ProfileLibrary(QDialog):
             self.hint.setText("样式保存在本机。")
             self.tabs.hide()
             self.title.setText("还没有保存的方案")
-            self.description.setText("调整好样式后，按 Ctrl + Shift + S 保存。也可以从一份排版合格的文稿中提取。")
+            self.description.setText(
+                "调整好样式后，按 Ctrl + Shift + S 保存。也可以从一份排版合格的文稿中提取。"
+            )
             self.tag.hide()
             self.page.clear()
             return
@@ -480,6 +497,7 @@ class ProfileLibrary(QDialog):
         actions = [
             txt
             for key, txt in (
+                ("equation_number_right", "公式居中，编号靠右"),
                 ("fit_objects", "宽图表适应版心"),
                 ("keep_small", "短表尽量同页"),
                 ("rotate_margins", "横页交换边距"),
@@ -504,7 +522,9 @@ class ProfileLibrary(QDialog):
         self.page.setText(limits)
         self.page.setToolTip(limits)
         self.behaviour.parentWidget().layout().activate()
-        self.apply.setText("恢复方案默认值" if name == self.current.name and self.current != p else "应用方案")
+        self.apply.setText(
+            "恢复方案默认值" if name == self.current.name and self.current != p else "应用方案"
+        )
 
     def _apply(self):
         if self.names.currentItem():

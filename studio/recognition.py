@@ -30,7 +30,13 @@ class Entry:
     def editable(self):
         if self.asset:
             return not self.asset.fixed
-        return not self.block.locked and self.block.kind in ("paragraph", "table") and self.block.role != "picture"
+        if self.block.math_kind in ("display", "numbered", "text") and self.block.table < 0:
+            return True
+        return (
+            not self.block.locked
+            and self.block.kind in ("paragraph", "table")
+            and self.block.role != "picture"
+        )
 
     @property
     def question(self):
@@ -62,7 +68,9 @@ class Entry:
                 prefix = self.block.text
                 if obj.mixed and not obj.floating:
                     loc = obj.offset
-                    prefix = ("…" if loc > 34 else "") + prefix[max(0, loc - 34) : loc] + "【此处】" + prefix[loc:]
+                    prefix = (
+                        ("…" if loc > 34 else "") + prefix[max(0, loc - 34) : loc] + "【此处】" + prefix[loc:]
+                    )
                 return text + "    " + prefix
             return text + "   ·   " + obj.size
         return self.block.display
@@ -72,6 +80,8 @@ class Entry:
             return ()
         if self.asset:
             return CHOICES
+        if self.block.locked:
+            return ("equation", "keep")
         if self.block.kind == "table":
             return ("table", "equation", "keep")
         if self.block.table >= 0:
@@ -83,6 +93,7 @@ class Entry:
             "list",
             "figcap",
             "tabcap",
+            *(("equation",) if not self.block.assets else ()),
             "abstract_head",
             "abstract",
             "keywords",
@@ -175,7 +186,7 @@ class ReviewBook:
                 and b.hint in (*HEADINGS, "title")
             ):
                 yield "heads"
-            if b.formula or v == "equation":
+            if b.formula or v == "equation" or b.hint == "equation" and e.code in self.pending:
                 yield "math"
             if v in ("figcap", "tabcap"):
                 yield "captions"
@@ -203,7 +214,16 @@ class ReviewBook:
             return []
 
         def key(obj):
-            return (obj.member, obj.fallback, obj.wrap, obj.width, obj.height, obj.mixed, obj.kind, obj.reason)
+            return (
+                obj.member,
+                obj.fallback,
+                obj.wrap,
+                obj.width,
+                obj.height,
+                obj.mixed,
+                obj.kind,
+                obj.reason,
+            )
 
         target = key(a)
         return [e for e in self.entries if e.code in self.pending and e.asset and key(e.asset) == target]
@@ -293,7 +313,9 @@ def inspect_source(source, state, progress=None):
     if progress:
         progress(90, "整理待判定内容")
     book = ReviewBook(a.blocks, a.stats, a.notices, a.proof_block, state)
-    source.questions = {e.code: (e.block.id, e.block.table, e.inline_keys) for e in book.entries if e.question}
+    source.questions = {
+        e.code: (e.block.id, e.block.table, e.inline_keys) for e in book.entries if e.question
+    }
     if progress:
         progress(100, "全文识别完成")
     return book

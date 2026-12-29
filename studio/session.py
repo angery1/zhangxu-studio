@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from copy import deepcopy
 from hashlib import sha256
 import json
@@ -23,6 +23,21 @@ from .proof import arguments, make_job
 from .visual import ASSETS, ROOT
 
 
+def style_data(name, role, rule):
+    """单项风格沿用现有段落属性校验，不包含样本文字、来源或路径。"""
+    return {"style_schema": 1, "name": name, "role": role, "rule": asdict(rule)}
+
+
+def read_style(data):
+    if not isinstance(data, dict) or data.get("style_schema") != 1:
+        raise ValueError("请使用章序导出的单项风格文件。")
+    key = data.get("role")
+    if not isinstance(key, str) or key not in preset().rules or not isinstance(data.get("rule"), dict):
+        raise ValueError("风格类别或格式不完整。")
+    p = from_data({"schema": 5, "name": data.get("name"), "rules": {key: data["rule"]}})
+    return p.name, key, p.rules[key]
+
+
 class Settings:
     """只记录路径、窗口选择和用户保存的方案，原稿内容不写入偏好。"""
 
@@ -36,6 +51,9 @@ class Settings:
         self.warnings = []
         self.builtins = {name: preset(name) for name in BUILTINS}
         self.custom = {}
+        self.styles = {}
+        self.update_mode = "manual"
+        self.update_checked = 0
         self.recent = []
         self.drafts = {}
         self.remember = True
@@ -60,6 +78,17 @@ class Settings:
                 self.sizes = d.get("sizes", [])
                 self.show_intro = bool(d.get("show_intro", True))
                 self.reduce_motion = bool(d.get("reduce_motion", False))
+                if d.get("update_mode") in ("notify", "install"):
+                    self.update_mode = d["update_mode"]
+                if isinstance(d.get("update_checked"), int) and 0 < d["update_checked"] <= time.time():
+                    self.update_checked = d["update_checked"]
+                for data in d.get("styles", []):
+                    try:
+                        name, role, rule = read_style(data)
+                        self.styles[name] = role, rule
+                    except (ValueError, TypeError, KeyError, AttributeError):
+                        self.warnings.append("一项自定义风格未能读取，请检查备份。")
+                        self.damaged = True
                 for data in d.get("custom", []):
                     p = from_data(data)
                     if p.name not in self.builtins:
@@ -150,8 +179,13 @@ class Settings:
             "reduce_motion": self.reduce_motion,
             "sizes": self.sizes,
             "custom": [v.data() for v in self.custom.values()],
+            "styles": [style_data(name, *definition) for name, definition in self.styles.items()],
+            "update_mode": self.update_mode,
+            "update_checked": self.update_checked,
         }
-        atomic_output(json.dumps(data, ensure_ascii=False, indent=2).encode("utf8"), self.path, overwrite=True)
+        atomic_output(
+            json.dumps(data, ensure_ascii=False, indent=2).encode("utf8"), self.path, overwrite=True
+        )
 
 
 @dataclass
@@ -408,7 +442,7 @@ def calculate(source, target, state, progress, *, previous=None):
                 if target.read_bytes() == source.snapshot.read_bytes():
                     cached = (original, original, "Word")
                 else:
-                    for stem in ("typeset", "engineering", "headings"):
+                    for stem in ("typeset", "engineering", "headings", "engineering-math"):
                         pdf = ASSETS / (stem + ".pdf")
                         if meta["views"].get(stem) == actual and pdf.is_file():
                             cached = (original, pdf, "Word")

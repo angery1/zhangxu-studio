@@ -56,7 +56,9 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
     s = result.stats
     locations = locations or {}
     confirmed = set(confirmed)
-    pages = f"{proof[0]} 分页，原稿 {proof[1]} 页，排版后 {proof[2]} 页。" if proof else "尚无可用的完整分页。"
+    pages = (
+        f"{proof[0]} 分页，原稿 {proof[1]} 页，排版后 {proof[2]} 页。" if proof else "尚无可用的完整分页。"
+    )
     memo = " ".join(result.notices) if result.notices else "正文、公式、图形、域代码与书签已通过保护校验。"
     cols = ("文档位置", "段落类别", "原稿摘录", "识别依据", "原稿格式", "排版后格式", "改动与核对事项")
     rows = []
@@ -74,7 +76,9 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
             continue
         label = LABELS[b.role]
         counts[label] = counts.get(label, 0) + 1
-        todo = "  ".join(filter(None, ("单独调整" if b.local else "", b.outcome, b.review, "、".join(b.modified))))
+        todo = "  ".join(
+            filter(None, ("单独调整" if b.local else "", b.outcome, b.review, "、".join(b.modified)))
+        )
         if not todo and b.locked:
             todo = "受保护，保留原样"
         loc = f"#{b.id + 1}" + (f" · 表内第 {b.row + 1} 行" if b.table >= 0 else "")
@@ -153,7 +157,9 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
         f"<small>原稿 SHA-256　<code>{escape(source.fingerprint)}</code><br>已核对正文之外的 {s['parts']} 个文件部件。"
         "位置编号含空段和单元格。页码按原稿 → 排版稿列出，表示预览中的物理页，仅供定位。原稿摘录可能包含旧页码。</small></section>"
         '<nav hidden id="bar"><input id="q" type="search" autocomplete="off" placeholder="搜索摘录、位置或修改项" aria-label="搜索清单">'
-        '<select id="cat" aria-label="按类别筛选"><option value="">全部类别</option>' + categories + "</select>"
+        '<select id="cat" aria-label="按类别筛选"><option value="">全部类别</option>'
+        + categories
+        + "</select>"
         '<select id="flag" aria-label="按状态筛选"><option value="">全部状态</option><option value="change">已调整</option><option value="local">单独调整</option>'
         '<option value="warn">待核对</option><option value="keep">已保留</option><option value="lock">受保护</option><option value="confirmed">所在页已确认</option></select>'
         + page_opts
@@ -204,7 +210,9 @@ class AuditDialog(QDialog):
         head.addWidget(label("文档结构校验通过", "title"))
         head.addStretch()
         head.addWidget(
-            label(f"排版 {result.elapsed:.2f} 秒", "dimPill", "仅统计识别、排版和文档校验，不含等待分页的时间。")
+            label(
+                f"排版 {result.elapsed:.2f} 秒", "dimPill", "仅统计识别、排版和文档校验，不含等待分页的时间。"
+            )
         )
         root.addLayout(head)
         self.scroll = QScrollArea()
@@ -487,6 +495,14 @@ class GuideDialog(QDialog):
             "library",
             (
                 (
+                    "保存和复用单个段落的风格",
+                    "在排版页选中一个段落，按 Ctrl + J。可读取原段格式，或直接改字体、行距和缩进。命名后保存到本机。按 Ctrl 或 Shift 多选后，可只应用给所选段落，也可把它作为同类段落的统一格式。Ctrl + Z 撤销应用。风格可单独导入、导出。",
+                ),
+                (
+                    "检查更新和自动安装",
+                    "按 Ctrl + U 查看当前版本和更新说明。默认手动检查。选自动提醒或自动下载后，启动时每天最多自动检查一次。安装在正常退出后进行。完整解压并保留文件夹名「章序 Studio」，请将个人文稿存放在程序目录之外。更新不会上传文档。",
+                ),
+                (
                     "七步创建模板",
                     "按 Ctrl + N。选择起点，设置页面保护、正文、标题、图表与公式、摘要与文献，最后预览并命名。选中标题级别后，可把格式复制到下一级。按 Ctrl + P 放大合成示例。保存后可在方案库的「我的」里找到。",
                 ),
@@ -585,8 +601,12 @@ class GuideDialog(QDialog):
                     "从「浮动与环绕」核对锚点和环绕方式。SVG 可使用文档中的备用图。独立 PDF 图片仅看第一页，嵌入的 PDF 对象仅看原有预览。看不清的对象可以按 Ctrl + K 保留原样。",
                 ),
                 (
+                    "图1、图1-1、表2-1 和续表",
+                    "在「图表」或新建模板里分别设置图题和表题。例子「表2-1 各站测距误差」使用标签后无空格、题名前半角一格。已存在的编号保留数字，带书签或域时保留连接符。「表2-1中的数据」是正文。Ctrl + 5 对照结果。",
+                ),
+                (
                     "公式与编号",
-                    "独立公式、MathType / OLE 和公式布局表默认保留。含行内公式的固定行距默认改为最小值。核对上下标、分式和右端编号。",
+                    "试用「工程图表与公式」方案。独立的 Word 公式可设字号、对齐、段距、最小行距。简单右侧编号可随版心靠右。行内公式跟随正文，旧式 EQ 域、MathType、公式布局表和复杂编号会受保护。疑似纯文本算式请在识别页确认。按 Ctrl + 4 查看分式、矩阵和上下标，若有裁切请增大最小行距并核对整页。",
                 ),
                 (
                     "表格跨页",
@@ -634,7 +654,7 @@ class GuideDialog(QDialog):
             (
                 (
                     "文稿",
-                    "Ctrl + O  打开　　 Ctrl + S  导出 Word 副本\nCtrl + T  方案库　　 Ctrl + Shift + S  保存为新方案\nCtrl + N  新建模板　　 Ctrl + R  返回全文识别",
+                    "Ctrl + O  打开　　 Ctrl + S  导出 Word 副本\nCtrl + T  方案库　　 Ctrl + Shift + S  保存为新方案\nCtrl + N  新建模板　　 Ctrl + R  返回全文识别\nCtrl + J  自定义风格　　 Ctrl + U  检查更新",
                 ),
                 (
                     "编辑",
@@ -648,7 +668,10 @@ class GuideDialog(QDialog):
                     "页面",
                     "Ctrl + G  跳页　　 Ctrl + 3  页面缩略图\nCtrl + 4  公式对照　　 Ctrl + 5  图表对照\nCtrl + Enter  确认并继续　　 F7  段尾孤字\nAlt + ← / →  引用跳转历史",
                 ),
-                ("界面", "Ctrl + 1 / 2  切换两侧面板　　 F11  专注预览\nShift + F1  操作教程　　 F1  使用手册"),
+                (
+                    "界面",
+                    "Ctrl + 1 / 2  切换两侧面板　　 F11  专注预览\nShift + F1  操作教程　　 F1  使用手册",
+                ),
             ),
         ),
     )
@@ -698,7 +721,7 @@ class GuideDialog(QDialog):
         main.addLayout(body, 1)
         main.addWidget(line())
         row = box(margin=(18, 10, 18, 10), gap=7)
-        row.addWidget(label("只在本机运行", "caption"))
+        row.addWidget(label("文稿在本机处理", "caption"))
         row.addStretch()
         tour = button(" 重看操作教程", "read", kind="flat")
         tour.clicked.connect(self.accept)
@@ -725,7 +748,9 @@ class GuideDialog(QDialog):
             rows = []
             for key, body in items:
                 if not term or term in (title + key + body).casefold():
-                    rows.append("<h3>" + escape(key) + "</h3><p>" + escape(body).replace("\n", "<br/>") + "</p>")
+                    rows.append(
+                        "<h3>" + escape(key) + "</h3><p>" + escape(body).replace("\n", "<br/>") + "</p>"
+                    )
             if rows:
                 results.append("<h2>" + title + "</h2>" + "".join(rows))
         doc = "<style>h2{font-size:20px;color:#1D1D20;margin:3px 0 16px;} h3{font-size:15px;color:#252729;margin:15px 0 5px;}p{font-size:14px;color:#4B5058;line-height:150%;margin:0 0 10px;}</style>"

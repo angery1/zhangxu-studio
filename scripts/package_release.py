@@ -26,8 +26,9 @@ from scripts.exercise_guide import exercise_guide
 def offline_guide(check):
     html = (ROOT / "scripts" / "guide.html").read_text(encoding="utf8")
     html = html.replace("{{logo}}", (ASSETS / "logo.svg").read_text(encoding="utf8"))
-    field_shots = ("long-pages", "math", "gallery")
+    field_shots = ("long-pages", "math", "gallery", "caption-settings", "formula-settings")
     for stem in (
+        "styles",
         "workspace",
         "recognition",
         "wizard",
@@ -124,7 +125,13 @@ def prepare(app, check):
         shutil.copyfile(report.path, examples / "07 工程报告版.docx")
     (app / "使用指南.html").write_text(guide, encoding="utf8")
     (app / "混排识别对照.html").write_text(exercise, encoding="utf8")
+    from scripts.make_layout_report import create
+
+    create(examples / "09 题注与公式练习.docx")
     licenses(app / "第三方许可")
+    from studio.installer import make_manifest
+
+    make_manifest(app)
 
 
 def archive(app, dest):

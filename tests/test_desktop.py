@@ -387,7 +387,10 @@ def test_content_mapping_uses_paragraphs_over_page_number():
     para = SimpleNamespace(table=-1, heading=True, text="标题")
     rect = QRectF(80, 170, 200, 22)
     left = SimpleNamespace(
-        num_pages=21, mode="fit", heights=[800] * 21, anchor=SimpleNamespace(blocks=[para], pages={10: {0: rect}})
+        num_pages=21,
+        mode="fit",
+        heights=[800] * 21,
+        anchor=SimpleNamespace(blocks=[para], pages={10: {0: rect}}),
     )
     right = SimpleNamespace(
         num_pages=18, mode="fit", heights=[800] * 18, anchor=SimpleNamespace(locations={0: (6, rect)})
@@ -637,6 +640,9 @@ def test_manual_search_and_return_to_navigation(window):
     assert d.list.count() == 7 and "开始排版" in d.content.toPlainText()
     d.query.setText("公式")
     assert "分式" in d.content.toPlainText()
+    for term in ("表2-1", "自动安装", "单个段落的风格"):
+        d.query.setText(term)
+        assert term in d.content.toPlainText()
     d.query.setText("NoResults555")
     assert "没有找到" in d.content.toPlainText()
     d.list.setCurrentRow(6)
@@ -900,7 +906,9 @@ def test_wrapped_table_header_keeps_coordinate_offsets():
 
     cells = ["站号", "漂移 / (μs/s)", "绝对偏差"]
     table = Block(0, "table", "测试表", "table")
-    doc = AnchorMap([table] + [Block(i + 1, "paragraph", s, "cell", table=0, row=0) for i, s in enumerate(cells)])
+    doc = AnchorMap(
+        [table] + [Block(i + 1, "paragraph", s, "cell", table=0, row=0) for i, s in enumerate(cells)]
+    )
     rows = ["站号 漂移 /\r\n", "(μs/s)\r\n", "绝对偏差\r\n", "下一段"]
     assert doc._joined_row(rows, 0) == 2
     assert doc._joined_row(rows[:-2], 0) == 0
@@ -1095,7 +1103,9 @@ def test_wizard_steps_cancel_profiles_and_accept_before_output(window, tmp_path,
     p = w.intake
     choices = deepcopy(w.cfg.profiles)
     monkeypatch.setattr(
-        maker.TemplateWizard, "exec", lambda d: (d.goto(2), d.edit("body", "size", 22), d.reject(), d.result())[-1]
+        maker.TemplateWizard,
+        "exec",
+        lambda d: (d.goto(2), d.edit("body", "size", 22), d.reject(), d.result())[-1],
     )
     p.new.click()
     assert w.cfg.profiles == choices and not w.intake.book.state.profile.rules["body"].size == 22
@@ -1118,6 +1128,7 @@ def test_wizard_steps_cancel_profiles_and_accept_before_output(window, tmp_path,
         d.pick("math")
         d.editor.opts["space_equations"].click()
         assert d.draft.settings.space_equations
+        assert not d.draft.settings.space_image_equations
         d.next.click()
         d.pick("ref")
         d.back.click()
@@ -1551,3 +1562,160 @@ def test_partial_animation_covers_previous_frame_and_margin(window):
         else:
             assert a[lo : lo + x0 * 4] == b[lo : lo + x0 * 4]
             assert a[lo + x1 * 4 : hi] == b[lo + x1 * 4 : hi]
+
+
+def test_style_studio_save_selection_and_apply(window, monkeypatch, tmp_path):
+    from studio.styles import StyleStudio
+
+    w = window
+    b = next(b for b in w.result.blocks if b.role == "body" and not b.skipped)
+    w._choose(b.id)
+    original = w.state.key()
+    file = tmp_path / "style.json"
+
+    def change(dialog):
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        assert dialog.scope.currentData() == "one"
+        assert not dialog.sample.isHidden()
+        dialog.sample.click()
+        dialog.name_edit.setText("定时样本")
+        dialog.editor._style_set("size", 15.5)
+        dialog.write()
+        dialog.use.click()
+        return dialog.result()
+
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(file), ""))
+    monkeypatch.setattr(StyleStudio, "exec", change)
+    w.inspector.styles_button.click()
+    wait_result(w)
+    assert file.exists() and b.text not in file.read_text("utf8")
+    assert Settings(w.cfg.folder).styles["定时样本"][1].size == 15.5
+    assert w.result.blocks[b.id].local and w.result.blocks[b.id].target["size"] == 15.5
+    assert w.state.profile.rules["body"].size != 15.5
+    w._step(True)
+    wait_result(w)
+    assert w.state.key() == original
+
+    def apply(dialog):
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.show()
+        dialog.list.setCurrentRow(1)
+        assert dialog.rule.size == 15.5
+        choose(dialog.scope, "tabcap")
+        dialog.use.click()
+        return dialog.result()
+
+    monkeypatch.setattr(StyleStudio, "exec", apply)
+    w._styles()
+    wait_result(w)
+    assert w.state.profile.rules["tabcap"].size == 15.5
+    assert w.state.profile.rules["body"].size != 15.5
+    w._step(True)
+    wait_result(w)
+    assert w.state.key() == original
+
+
+def test_style_multiple_selection_and_single_undo(window):
+    from dataclasses import replace
+
+    w = window
+    blocks = [b for b in w.result.blocks if b.role == "body" and not b.skipped][:2]
+    previous = w.state.key()
+    w._apply_style(
+        [x.id for x in blocks], "one", replace(w.state.profile.rules["body"], cn="黑体", bold="on")
+    )
+    wait_result(w)
+    assert len(w.state.local) == 2
+    assert all(w.result.blocks[b.id].target["cn"] == "黑体" for b in blocks)
+    w._step(True)
+    wait_result(w)
+    assert previous == w.state.key()
+
+
+def test_math_spacing_toggle_is_one_undo_and_excludes_images(window):
+    w = window
+    before = w.state.key()
+    assert not w.state.profile.settings.space_equations
+    w.inspector.opts["space_equations"].click()
+    wait_result(w)
+    assert w.state.profile.settings.space_equations
+    assert not w.state.profile.settings.space_image_equations
+    w._step(True)
+    wait_result(w)
+    assert w.state.key() == before
+
+
+def test_engineering_equation_profile_and_caption_pane(window):
+    from studio.presets import ENGINEERING_MATH
+
+    w = window
+    w._scheme(ENGINEERING_MATH)
+    wait_result(w)
+    assert w.result.stats["math_formatted"]
+    i = w.inspector
+    i.select("tabcap", user=True)
+    assert i.caption_fields["tabcap"].isVisible() and i.caption_fields["figcap"].isHidden()
+    assert i.caption_examples["tabcap"].text().startswith("表2-1 ")
+    choose(i.opts["tabcap_join"], ".")
+    choose(i.opts["tabcap_title_gap"], "wide")
+    wait_result(w)
+    assert i.caption_examples["tabcap"].text().startswith("表2.1　")
+    assert w.state.profile.settings.figcap_title_gap == "one"
+    w._step(True)
+    wait_result(w)
+    assert w.state.profile.settings.tabcap_title_gap == "one"
+
+
+def test_update_dialog_manual_cancel_and_automatic(window, monkeypatch):
+    from studio import installer, releases
+    from studio.updates import UpdatePanel
+
+    w = window
+    calls = []
+    assert w.cfg.update_mode == "manual" and w.updates is None
+    controller = w._updater()
+    assert not controller.timer.isActive()
+    controller.automatic()
+    assert not controller.task
+    controller.app = w.cfg.folder
+    bundle = releases.Asset("test", 32000000, "x" * 64, "https://example.invalid/")
+    monkeypatch.setattr(
+        releases, "latest", lambda: releases.Release("7.2.0", "", "现有编号靠右", bundle, bundle)
+    )
+    monkeypatch.setattr(
+        installer, "prepare", lambda root, release, progress: calls.append("download") or "ticket"
+    )
+    monkeypatch.setattr(installer, "discard", lambda app, ticket: calls.append("discard"))
+    panel = UpdatePanel(w, controller)
+    panel.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    panel.show()
+    panel.action.click()
+    until(lambda: controller.phase == "available")
+    assert not calls and panel.action.text() == "下载更新"
+    choose(panel.mode, "notify")
+    assert Settings(w.cfg.folder).update_mode == "notify"
+    controller.automatic()
+    assert not controller.task and controller.timer.isActive()
+    choose(panel.mode, "install")
+    until(lambda: controller.phase == "ready")
+    assert calls == ["download"] and not w._closing
+    panel.cancel.click()
+    until(lambda: controller.phase == "available")
+    assert not controller.ticket and calls == ["download", "discard"]
+    choose(panel.mode, "manual")
+    assert not controller.timer.isActive()
+
+    def unavailable():
+        raise releases.UpdateError("暂时无法连接 GitHub")
+
+    monkeypatch.setattr(releases, "latest", unavailable)
+    controller.check()
+    until(lambda: controller.phase == "failed")
+    assert "无法连接" in panel.details.text() and w.result.stats["formulas"]
+    monkeypatch.setattr(releases, "latest", lambda: releases.Release("7.1.0", "", ""))
+    panel.action.click()
+    until(lambda: controller.phase == "latest")
+    assert panel.status.text() == "已是最新版本"
+    panel.close()
+    panel.deleteLater()

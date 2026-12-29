@@ -12,12 +12,15 @@ import time
 
 from lxml import etree as ET
 
-from .analysis import Block, analyze, Styles, LEVEL_NAME
+from .analysis import Block, analyze, Styles, LEVEL_NAME, _ordinal
 from .docxio import W, M, DocumentError, read_package, write_package, val, flag, digest
 from .presets import Profile, Rule, Options, HEADINGS
 
 from .wordattrs import ensure, attr, put
-from .flow import adapt_sections, section_sizes
+from .flow import adapt_sections, section_sizes, _limits
+from .captions import SPACE
+from .layout_edits import LayoutEdits, caption_layout
+from .mathlayout import format_math
 from .references import eligible_references
 
 
@@ -179,7 +182,12 @@ def _paragraph_properties(pp, b, rule, opts, changes):
         changes.add("孤行控制")
     if opts.heading_outline and b.role in HEADINGS and put(pp, "outlineLvl", int(b.role[1]) - 1):
         changes.add("大纲级别")
-    if opts.heading_outline and b.auto_role in HEADINGS and b.role not in HEADINGS and put(pp, "outlineLvl", "9"):
+    if (
+        opts.heading_outline
+        and b.auto_role in HEADINGS
+        and b.role not in HEADINGS
+        and put(pp, "outlineLvl", "9")
+    ):
         changes.add("改为正文级别")
     spacing = ensure(pp, "spacing")
     for key, label in (("before", "段前"), ("after", "段后")):
@@ -198,7 +206,9 @@ def _paragraph_properties(pp, b, rule, opts, changes):
             else "行内公式的固定行距已改为最小值，防止裁切。"
         )
     if mode != "keep":
-        if attr(spacing, "line", round(line * (240 if mode == "auto" else 20))) | attr(spacing, "lineRule", mode):
+        if attr(spacing, "line", round(line * (240 if mode == "auto" else 20))) | attr(
+            spacing, "lineRule", mode
+        ):
             changes.add("行距")
         if put(pp, "snapToGrid", "0"):
             changes.add("取消网格对齐")
@@ -341,7 +351,9 @@ def apply_margins(root, opts):
         return count
     portrait = {k: round(getattr(opts, k) * 1440 / 2.54) for k in ("top", "bottom", "left", "right")}
     for section in root.iter(W + "sectPr"):
-        if any(parent.tag in (W + "sectPrChange", W + "sdt", W + "del") for parent in section.iterancestors()):
+        if any(
+            parent.tag in (W + "sectPrChange", W + "sdt", W + "del") for parent in section.iterancestors()
+        ):
             continue
         page = section.find(W + "pgSz")
         existing = section.find(W + "pgMar")
@@ -357,7 +369,10 @@ def apply_margins(root, opts):
                 top=portrait["left"], bottom=portrait["right"], left=portrait["top"], right=portrait["bottom"]
             )
         gutter = int(existing.get(W + "gutter", 0)) if existing is not None else 0
-        if margins["top"] + margins["bottom"] >= h - 567 or margins["left"] + margins["right"] + gutter >= w - 567:
+        if (
+            margins["top"] + margins["bottom"] >= h - 567
+            or margins["left"] + margins["right"] + gutter >= w - 567
+        ):
             raise DocumentError("页边距过大，部分分节的正文区域不足 1 厘米。请减小页边距。")
         pg = ensure(section, "pgMar")
         if existing is None:
@@ -439,7 +454,13 @@ def _new_caption(label, number, chapter, rule, opts):
             child.set("{http://www.w3.org/XML/1998/namespace}space", "preserve")
         return child
 
-    run("t", label + " " + (chapter + "-" if chapter else ""))
+    role = "figcap" if label == "图" else "tabcap"
+    join = getattr(opts, role + "_join")
+    join = "-" if join == "keep" else join
+    if getattr(opts, role + "_label_gap") != "keep":
+        put(ensure(p, "pPr"), "autoSpaceDN", 0)
+    gap = SPACE.get(getattr(opts, role + "_label_gap"), " ")
+    run("t", label + gap + (chapter + join if chapter else ""))
     run("fldChar").set(W + "fldCharType", "begin")
     ident = label + ("章" + chapter if chapter else "")
     run("instrText", f" SEQ {ident} \\* ARABIC ")
@@ -455,6 +476,8 @@ def _equation_spacing(node, b, opts):
     """只改无域、非浮动的独立公式外段距，制表位、公式和编号不参与。"""
     if (
         not opts.space_equations
+        or not opts.space_image_equations
+        or not b.assets
         or b.kind != "paragraph"
         or b.role != "equation"
         or b.table >= 0
@@ -486,7 +509,11 @@ def _equation_spacing(node, b, opts):
         b.modified = tuple(changed)
         b.outcome = "仅调整公式段前后间距。保留对齐、制表位、编号及公式对象。"
         b.target = dict(
-            b.original, before=opts.equation_before, after=opts.equation_after, before_unit="pt", after_unit="pt"
+            b.original,
+            before=opts.equation_before,
+            after=opts.equation_after,
+            before_unit="pt",
+            after_unit="pt",
         )
 
 
@@ -503,7 +530,8 @@ def _objects(analysis, profile):
         if b.role == "h1":
             chapter_index += 1
             m = re.match(r"^(?:第\s*)?(\d{1,3})\b|^第\s*(\d+)\s*章", b.text)
-            chapter = (m[1] or m[2]) if m else str(chapter_index)
+            cn = re.match(r"^\s*第?\s*([一二三四五六七八九十零〇两百]{1,5})(?:[ .、．章篇]|$)", b.display)
+            chapter = (m[1] or m[2]) if m else str((cn and _ordinal(cn[1])) or chapter_index)
         if b.role not in ("picture", "table") or b.locked or b.skipped:
             continue
         picture = b.role == "picture"
@@ -552,7 +580,8 @@ def _objects(analysis, profile):
             node.addprevious(p)
         added.add(p)
         b.modified += ("新增题注",)
-        b.outcome = f"已添加 {label} {section + '-' if section else ''}{index}，请在 Word 中补写题名。"
+        generated = "".join(t.text or "" for t in p.iter(W + "t"))
+        b.outcome = f"已添加 {generated}，请在 Word 中补写题名。"
     return added
 
 
@@ -606,6 +635,8 @@ def format_document(
     opts = profile.settings
     paper_sizes = section_sizes(root)
     margins = apply_margins(root, opts)
+    layout_edits = LayoutEdits()
+    widths = {p: area[0] for p, area in _limits(root)} if opts.equation_number_right else {}
     skip_tables = set()
     styles = Styles(pkg.styles, pkg.numbering)
     style_roles = styles.paragraph_styles()
@@ -632,13 +663,20 @@ def format_document(
         ):
             b.role, b.reason, b.review = manual, "手动指定类别", ""
             b.level = int(manual[1]) if manual in HEADINGS else 0
+        if manual == "equation" and b.kind == "paragraph" and not b.locked and b.table < 0 and not b.assets:
+            b.role, b.locked, b.reason, b.review = "equation", True, "手动指定为独立公式", ""
+            b.math_kind = "display" if b.formula else "text"
         if manual == "equation" and b.kind == "table" and not b.locked:
             b.role, b.locked, b.reason = "equation", True, "手动判定为公式布局表，保留整体布局与编号"
             skip_tables.add(b.id)
         keep = (
             b.id in skip
             or b.table in skip_tables
-            or (first_count <= opts.skip_first and opts.skip_first > 0 and (b.table < 0 or b.kind != "paragraph"))
+            or (
+                first_count <= opts.skip_first
+                and opts.skip_first > 0
+                and (b.table < 0 or b.kind != "paragraph")
+            )
             or (opts.protect_front and b.front and not manual)
         )
         if keep:
@@ -648,7 +686,11 @@ def format_document(
             if b.kind == "table":
                 skip_tables.add(b.id)
         if b.skipped or b.locked:
-            _equation_spacing(node, b, opts)
+            if b.role == "equation":
+                if b.assets:
+                    _equation_spacing(node, b, opts)
+                else:
+                    format_math(node, b, opts, widths.get(node), layout_edits)
             continue
         if b.role == "table":
             b.modified = tuple(sorted(apply_table(node, b, opts)))
@@ -687,6 +729,8 @@ def format_document(
                 b.outcome = "下段有浮动图形，沿用原稿的段中分页设置。"
             standard = rule is profile.rules[b.role]
             changes = apply_paragraph(node, b, rule, opts, protected_styles, templates if standard else None)
+            if b.role in ("figcap", "tabcap"):
+                caption_layout(node, b, opts, layout_edits, changes)
             if updated_style:
                 changes.add("段落样式")
                 if b.role not in HEADINGS:
@@ -696,7 +740,12 @@ def format_document(
             b.target = rule_data[b.role] if standard else asdict(rule)
             if (b.inline_objects or b.formula and opts.protect_formula) and rule.line_mode == "exact":
                 b.target = dict(b.target, line_mode="atLeast")
-            if rule.line_mode == "exact" and rule.line <= rule.size and not b.formula and not b.inline_objects:
+            if (
+                rule.line_mode == "exact"
+                and rule.line <= rule.size
+                and not b.formula
+                and not b.inline_objects
+            ):
                 b.review = b.review or "固定行距不大于字号，文字可能被裁切。"
     if opts.widow:
         _pair_last_references(analysis)
@@ -720,7 +769,8 @@ def format_document(
     page_state = tuple(
         tuple(sec.get(W + k) for k in ("top", "bottom", "left", "right")) for sec in root.iter(W + "pgMar")
     )
-    after = sizes.check(fingerprint, root, added | inherited_numbering)
+    with layout_edits.restored():
+        after = sizes.check(fingerprint, root, added | inherited_numbering)
     if before != after:
         raise DocumentError("内容保护校验失败，已取消本次输出。原文件未改动。")
     stats = analysis.stats
@@ -730,6 +780,15 @@ def format_document(
         reference_ids = eligible_references(root, analysis)
         stats["page_refs"] = len(reference_ids)
     stats.update(
+        caption_gaps=sum(bool(b.caption_text) for b in analysis.blocks),
+        display_math=sum(
+            b.kind == "paragraph" and b.math_kind in ("numbered", "display", "text") for b in analysis.blocks
+        ),
+        numbered_math=sum(b.math_kind == "numbered" for b in analysis.blocks),
+        inline_math=sum(b.formula for b in analysis.blocks if b.math_kind in ("inline", "field_inline")),
+        math_formatted=sum(
+            bool(b.modified) and not b.assets and b.role == "equation" for b in analysis.blocks
+        ),
         changed=sum(bool(b.modified) for b in analysis.blocks),
         margins=margins,
         section_sizes=paper_sizes,

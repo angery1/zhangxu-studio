@@ -15,7 +15,7 @@ STEPS = (
     (
         "查看方案再应用",
         "library",
-        "在「方案库」翻看排版样张，再看样式明细。「工程报告」使用黑字，自动收窄过宽图表。也可在「提取样式」里选用自己的格式。",
+        "在「方案库」选择「工程图表与公式」，即可规范表2-1 这类题注和独立公式。用「自定义风格」可保存单段格式，换文稿继续用。",
         "Ctrl + T",
     ),
     (
@@ -27,7 +27,7 @@ STEPS = (
     (
         "改一段，还是改一类",
         "tune",
-        "单击页面上的文字，再到「样式」选「仅此段」或「同类段落」。试着改行距，查看下方提示的影响范围。需要时可以撤销。",
+        "单击文字，到「样式」选「仅此段」或「同类段落」。点「图表公式」分别设置图题、表题空格和公式编号。按 Ctrl+Z 撤销。",
         "Ctrl + Z",
     ),
     (
@@ -199,9 +199,7 @@ class Tour(QWidget):
         self.step = index
         title, icon, text, tip = STEPS[index]
         if index == 0 and (not self.host.source or not self.host.source.demo):
-            text = (
-                "使用「打开文档」或拖入 DOCX。工作台会创建临时副本。此引导只介绍界面，不改变你当前的文稿或排版。"
-            )
+            text = "使用「打开文档」或拖入 DOCX。工作台会创建临时副本。此引导只介绍界面，不改变你当前的文稿或排版。"
         from .visual import pixmap
 
         self.symbol.setPixmap(pixmap(icon, A, 21))
@@ -220,7 +218,7 @@ class Tour(QWidget):
         i = w.inspector
         groups = (
             (w.open, w.open_arrow),
-            (i.library, i.schemes, i.import_button),
+            (i.library, i.schemes, i.styles_button),
             (w.nav.segment, w.nav.search),
             (i.tabs,),
             (w.stage.segment,),
@@ -262,6 +260,13 @@ class Tour(QWidget):
         else:
             y = max(14, round(target.top() - h - 15))
             offset = -8
+        if QRectF(x, y, w, h).intersects(target):
+            # 矮窗口时把教程放在控件侧面，优先给当前操作留出完整空间。
+            if target.left() >= w + 30:
+                x = round(target.left()) - w - 14
+            elif target.right() + w + 30 <= self.width():
+                x = round(target.right()) + 14
+            y = round(max(14, min(self.height() - h - 14, target.center().y() - h / 2)))
         point = QPoint(x, y)
         if motion_allowed() and animate and not self.focus_rect.isEmpty():
             self._motion.setStartValue(self.focus_rect)

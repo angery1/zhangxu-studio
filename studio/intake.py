@@ -208,6 +208,8 @@ class Intake(QWidget):
         self.original.clicked.connect(self.open_original)
         self.help = button(" 如何核对", "help", "查看识别与判定指南    F1", "link", 16, A)
         self.help.clicked.connect(self.guide)
+        self.update_btn = button("", "download", "检查更新与自动更新设置    Ctrl+U", "ghost", 16, width=26)
+        header.addWidget(self.update_btn)
         header.addWidget(self.help)
         header.addWidget(self.original)
         self.step1 = label("1    全文识别", "pill")
@@ -348,7 +350,9 @@ class Intake(QWidget):
         self.profile.currentTextChanged.connect(self.profile.setToolTip)
         self.profile.setAccessibleName("确认后使用的排版方案")
         self.new = button(" 新建模板", "new", "逐步设置自己的排版模板", "flat", 16)
-        self.continue_btn = button(" 确认并进入排版", "arrow", "确认全文并进入排版  Ctrl+Enter", "primary", 17)
+        self.continue_btn = button(
+            " 确认并进入排版", "arrow", "确认全文并进入排版  Ctrl+Enter", "primary", 17
+        )
         self.continue_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.continue_btn.setStyleSheet("min-height:36px; padding:0px 15px")
         footer.addWidget(self.profile)
@@ -589,7 +593,9 @@ class Intake(QWidget):
         line1.addWidget(self.action_label, 1)
         line1.addWidget(self.reset)
         actions.addLayout(line1)
-        self.siblings = button("", "stack", "仅选择当前列表中内容、尺寸和环绕方式相同的待判定图片", "link", 15, A)
+        self.siblings = button(
+            "", "stack", "仅选择当前列表中内容、尺寸和环绕方式相同的待判定图片", "link", 15, A
+        )
         self.siblings.setMinimumWidth(0)
         self.siblings.setMaximumWidth(16777215)
         self.siblings.clicked.connect(self.select_similar)
@@ -631,6 +637,7 @@ class Intake(QWidget):
         self.continue_btn.clicked.connect(self.submit)
         for name, callback in (
             ("F1", self.guide),
+            ("Ctrl+U", self.update_btn.click),
             ("Ctrl+P", self.open_original),
             ("Ctrl+N", self.new.click),
             ("Ctrl+F", self.search.setFocus),
@@ -711,7 +718,9 @@ class Intake(QWidget):
             b.setAccessibleName(f"{FILTERS[k][0]}  {ct.text()}")
             c = A if checked else ORANGE if k == "pending" and left else SUB
             ic.setPixmap(icon(FILTERS[k][1], c, 16).pixmap(16, 16))
-            nm.setStyleSheet(f"color:{A if checked else INK};font-weight:{600 if checked else 400};font-size:13px")
+            nm.setStyleSheet(
+                f"color:{A if checked else INK};font-weight:{600 if checked else 400};font-size:13px"
+            )
             ct.setStyleSheet(f"color:{c};font-size:12px;")
         self.undo.setEnabled(bool(book.undo))
         self.redo.setEnabled(bool(book.redo))
@@ -734,9 +743,13 @@ class Intake(QWidget):
         self.note.setText(
             f"{s['paragraphs']:,} 段  ·  {book.counts['levels']} 个分级标题  ·  {book.counts['media']} 个图形   ·   确认后才套用方案"
         )
-        self.state_icon.setPixmap(icon("alert" if left else "check", ORANGE if left else GREEN, 18).pixmap(18, 18))
+        self.state_icon.setPixmap(
+            icon("alert" if left else "check", ORANGE if left else GREEN, 18).pixmap(18, 18)
+        )
         if rows:
-            target = next((i for i, e in enumerate(rows) if e.code == focus), min(max(0, nearest), len(rows) - 1))
+            target = next(
+                (i for i, e in enumerate(rows) if e.code == focus), min(max(0, nearest), len(rows) - 1)
+            )
             idx = self.model.index(target)
             self.view.setCurrentIndex(idx)
             self.view.scrollTo(idx, QAbstractItemView.ScrollHint.EnsureVisible)
@@ -774,6 +787,10 @@ class Intake(QWidget):
                 "保留整个表格的布局、编号和文字格式。"
                 if v in ("keep", "equation")
                 else "按照模板调整普通数据表，保留文字和表格数据。"
+            )
+        elif not e.asset and v == "equation":
+            self.explanation.setText(
+                "保留数学内容和编号，按「图表与公式」设置调整独立段落。也可选「保留原样」跳过此段。"
             )
         elif not e.asset and v == "keep":
             self.explanation.setText("当前段落沿用原稿中的格式。")
@@ -850,7 +867,9 @@ class Intake(QWidget):
                 self._scale_preview()
                 self.preview.show()
             else:
-                self.explanation.setText(self.explanation.text() + "\n未提供可安全显示的缩略图，可选保留原样。")
+                self.explanation.setText(
+                    self.explanation.text() + "\n未提供可安全显示的缩略图，可选保留原样。"
+                )
         else:
             self.format.setText("原样式    " + (b.style or "未指定")[:72])
             self.explanation.setText(
@@ -916,7 +935,12 @@ class Intake(QWidget):
         if len(items) > 1:
             self.role.addItem("分别采用各自建议", "accept")
         for code in allowed:
-            self.role.addItem("公式布局表" if code == "equation" else (NAMES if allmedia else LABELS)[code], code)
+            self.role.addItem(
+                "公式布局表"
+                if code == "equation" and b.kind == "table"
+                else (NAMES if allmedia else LABELS)[code],
+                code,
+            )
         preferred = book.value(e) if book.decided(e) else e.proposed
         self.role.choose("accept" if len(items) > 1 else preferred if preferred in allowed else "keep")
         self.preview_choice()

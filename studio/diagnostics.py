@@ -96,7 +96,9 @@ def run(folder):
                     return
                 if not window.grab().save(str(out / "workspace.png")):
                     raise ValueError("界面截图未能写入")
-                if any(not v.cache or any(img.isNull() for img in v.cache.values()) for v in window.stage.views):
+                if any(
+                    not v.cache or any(img.isNull() for img in v.cache.values()) for v in window.stage.views
+                ):
                     raise ValueError("分页渲染为空")
                 window.help.click()
                 window.tour.go(1)
@@ -155,7 +157,10 @@ def run(folder):
                 window.undo.click()
                 step = 23
             elif (
-                step == 23 and window.stage.fresh and window.result_key == window.state.key() and not window.tasks
+                step == 23
+                and window.stage.fresh
+                and window.result_key == window.state.key()
+                and not window.tasks
             ):
                 if any(v.index_timer.isActive() for v in window.stage.views):
                     return
@@ -176,7 +181,12 @@ def run(folder):
                     raise ValueError("表格设置未生效")
                 window.undo.click()
                 step = 3
-            elif step == 3 and window.stage.fresh and window.result_key == window.state.key() and not window.tasks:
+            elif (
+                step == 3
+                and window.stage.fresh
+                and window.result_key == window.state.key()
+                and not window.tasks
+            ):
                 window.stage.recent_bar.hide()
                 window.stage.show_changes("changes")
                 step = 11
@@ -213,6 +223,32 @@ def run(folder):
                     "样稿取样",
                     "导出副本",
                 ]
+                from .styles import StyleStudio
+                from .updates import UpdatePanel
+
+                profile = window.state.profile
+                dialog = StyleStudio(
+                    window, config, profile, "body", profile.rules["body"], 1, {"cn": "宋体", "size": 12}
+                )
+                dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dialog.show()
+                dialog.name_edit.setText("正文 · 试验说明")
+                if not dialog.save_only() or "正文 · 试验说明" not in Settings(out / "config").styles:
+                    raise ValueError("无法保存和还原段落风格")
+                dialog.grab().save(str(out / "styles.png"))
+                dialog.close()
+                dialog.deleteLater()
+                log["tested"].append("本机风格保存与重载")
+                updates = window._updater()
+                panel = UpdatePanel(window, updates)
+                panel.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                panel.show()
+                if panel.mode.currentData() != "manual" or updates.task:
+                    raise ValueError("更新面板默认应为手动检查")
+                panel.grab().save(str(out / "updates.png"))
+                panel.close()
+                panel.deleteLater()
+                log["tested"].append("更新面板与默认离线设置")
                 from .coordinates import TextCoordinates
 
                 original = window.stage.views[0]
@@ -288,13 +324,24 @@ def run(folder):
                 page.continue_btn.click()
                 step = 32
             elif step == 32 and not window._opening and not window.tasks:
-                if not window.source.exercise or not window.stage.fresh or window._proof_info() != ("Word", 2, 2):
+                if (
+                    not window.source.exercise
+                    or not window.stage.fresh
+                    or window._proof_info() != ("Word", 2, 2)
+                ):
                     raise ValueError("练习稿未能匹配随包的 Word 对照")
                 s = window.result.stats
                 log["exercise"] = {
                     k: s[k] for k in ("headings", "max_level", "image_math", "symbols", "floating", "review")
                 }
-                if (s["headings"], s["max_level"], s["image_math"], s["symbols"], s["floating"], s["review"]) != (
+                if (
+                    s["headings"],
+                    s["max_level"],
+                    s["image_math"],
+                    s["symbols"],
+                    s["floating"],
+                    s["review"],
+                ) != (
                     9,
                     6,
                     3,
@@ -375,7 +422,9 @@ def office_check(folder):
                     log["temporary_files_cleared"] and log["original_unchanged"] and not log.get("error")
                 )
                 log["elapsed_s"] = round(now - begin, 2)
-                (out / "result.json").write_text(json.dumps(log, ensure_ascii=False, indent=2), encoding="utf8")
+                (out / "result.json").write_text(
+                    json.dumps(log, ensure_ascii=False, indent=2), encoding="utf8"
+                )
                 timer.stop()
                 app.exit(0 if log["ok"] else 1)
                 return

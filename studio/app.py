@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
@@ -81,6 +82,7 @@ class Studio(QMainWindow):
     def __init__(self, initial=None, settings=None):
         super().__init__()
         self.cfg = settings or Settings()
+        self.updates = None
         QApplication.instance().setProperty("reduceMotion", self.cfg.reduce_motion)
         self.setWindowTitle(NAME + "  ·  Word 智能排版")
         self.setAcceptDrops(True)
@@ -150,6 +152,48 @@ class Studio(QMainWindow):
         self.stage.reset()
         self.initial = Path(initial).absolute() if initial else ASSETS / "demo.docx"
         QTimer.singleShot(0, self._first_open)
+        if getattr(sys, "frozen", False) or self.cfg.update_mode != "manual":
+            QTimer.singleShot(1800, self._updates_start)
+
+    def _update_indicator(self, phase):
+        fresh = phase in ("available", "ready", "loading")
+        self.update_btn.setIcon(icon("download", A if fresh else "#626771", 17))
+        self.update_btn.setStyleSheet("background:#E5F0FF;color:#0769DB;padding:0 3px;" if fresh else "")
+        self.update_btn.setToolTip(
+            "新版已就绪，退出后安装"
+            if phase == "ready"
+            else "有可用更新"
+            if fresh
+            else "检查更新与自动更新设置    Ctrl+U"
+        )
+        self._size_header()
+
+    def _updater(self):
+        if self.updates is None:
+            from .updates import Updates
+
+            self.updates = Updates(self)
+        return self.updates
+
+    def _updates_start(self):
+        if self._closing:
+            return
+        if getattr(sys, "frozen", False):
+            folder = Path(sys.executable).parent
+            if folder.name == NAME and next(folder.parent.glob(".zhangxu-update-*"), None):
+                from .installer import collect
+
+                def report(messages):
+                    if messages and not self._closing:
+                        self.message(messages[0])
+
+                self._task(lambda _: collect(folder), report, lambda _: None, False)
+        if self.cfg.update_mode != "manual" and (not self.updates or not self.updates.task):
+            self._updater().automatic()
+
+    def _check_update(self):
+        if not self._closing:
+            self._updater().open()
 
     def _first_open(self):
         wide = self.width() >= 1090
@@ -185,7 +229,9 @@ class Studio(QMainWindow):
         self.wordmark = label("章序 Studio", "brand")
         dock.addWidget(self.wordmark)
         dock.addSpacing(8)
-        self.open = button(" 打开文档", "folder", "打开文件，或拖放一份 Word 文稿  Ctrl+O", "open", 17, "#323940")
+        self.open = button(
+            " 打开文档", "folder", "打开文件，或拖放一份 Word 文稿  Ctrl+O", "open", 17, "#323940"
+        )
         self.open_arrow = button("", "down", "最近使用、打开示例与偏好设置", "openMore", 15, width=27)
         open_group = box()
         open_group.addWidget(self.open)
@@ -228,10 +274,15 @@ class Studio(QMainWindow):
         self.analyze_button.clicked.connect(self.revisit)
         commands.addWidget(self.analyze_button)
         commands.addWidget(self.help)
+        self.update_btn = button(" 检查更新", "download", "检查更新与自动更新设置    Ctrl+U", "ghost", 17)
+        self.update_btn.clicked.connect(self._check_update)
+        commands.addWidget(self.update_btn)
         export_group = box()
         self.export = button(" 导出副本", "export", "另存为新 Word 文稿  Ctrl+S", "primary", 17)
         self.export.setProperty("split", True)
-        self.export_arrow = button("", "down", "导出 PDF、排版清单或原稿副本", "primaryArrow", 16, "#FFFFFF", 30)
+        self.export_arrow = button(
+            "", "down", "导出 PDF、排版清单或原稿副本", "primaryArrow", 16, "#FFFFFF", 30
+        )
         export_group.addWidget(self.export)
         export_group.addWidget(self.export_arrow)
         commands.addLayout(export_group)
@@ -349,6 +400,7 @@ class Studio(QMainWindow):
         self.nav.inspect.connect(self._inspect)
         self.nav.keep_requested.connect(self._keep)
         self.nav.classify_requested.connect(self._classify)
+        self.nav.style_requested.connect(self._styles)
         self.nav.hide_requested.connect(lambda: self._toggle_panel(0))
         self.stage.chosen.connect(
             lambda idx: self._choose(idx, "details" if self.stage.stack.currentIndex() else "page")
@@ -405,6 +457,8 @@ class Studio(QMainWindow):
             ("F1", lambda: help_dialog(self)),
             ("Shift+F1", self.tour.start),
             ("Ctrl+T", lambda: self._profile_action("library")),
+            ("Ctrl+J", self._styles),
+            ("Ctrl+U", self._check_update),
             ("Escape", self._escape),
         ]
         for key, fn in binds:
@@ -435,8 +489,21 @@ class Studio(QMainWindow):
         self.wordmark.setVisible(wide)
         self.analyze_button.setText(" 全文识别" if wide else "")
         self.analyze_button.setFixedWidth(85 if wide else 29)
-        self.help.setText(" 操作教程" if self.width() >= 950 else " 教程")
-        side = 365 if wide else 283 if self.width() >= 950 else 267
+        self.help.setText(" 操作教程" if self.width() >= 950 else "")
+        self.help.setFixedWidth(92 if self.width() >= 950 else 30)
+        full = self.width() >= 1260
+        self.update_btn.setText(
+            (
+                " 软件更新"
+                if self.updates and self.updates.phase in ("loading", "ready", "available")
+                else " 检查更新"
+            )
+            if full
+            else ""
+        )
+        self.update_btn.setFixedWidth(84 if full else 27)
+        self.trailing.layout().setSpacing(10 if wide else 7)
+        side = 438 if full else 385 if wide else 335 if self.width() >= 950 else 271
         self.leading.setFixedWidth(side)
         self.trailing.setFixedWidth(side)
 
@@ -534,7 +601,9 @@ class Studio(QMainWindow):
             ids = dialog.picked()
             value = -dialog.amount.currentData()
             todo = [
-                i for i in ids if i in self._endings() and self.result.blocks[i].target.get("tracking") != value
+                i
+                for i in ids
+                if i in self._endings() and self.result.blocks[i].target.get("tracking") != value
             ]
             if not todo:
                 self.message("这些段落已使用相同字距。可改用其他字距，或保留本次版式。")
@@ -603,7 +672,9 @@ class Studio(QMainWindow):
         maxwidth = max(220, min(720, self.width() - 54))
         metrics = self.toast_text.fontMetrics()
         length = (
-            metrics.horizontalAdvance(self.toast_text.text()) + 80 + (148 if self.toast_action.isVisible() else 0)
+            metrics.horizontalAdvance(self.toast_text.text())
+            + 80
+            + (148 if self.toast_action.isVisible() else 0)
         )
         width = min(maxwidth, max(240, length))
         text_w = max(100, width - 80 - (148 if self.toast_action.isVisible() else 0))
@@ -695,7 +766,10 @@ class Studio(QMainWindow):
             return
         start = str(self.source.original.parent) if self.source and not self.source.demo else ""
         path, _ = QFileDialog.getOpenFileName(
-            self, "打开 Word 文稿", start, "Word 文稿 (*.docx *.doc);;Word 文档 (*.docx);;旧版 Word 文档 (*.doc)"
+            self,
+            "打开 Word 文稿",
+            start,
+            "Word 文稿 (*.docx *.doc);;Word 文档 (*.docx);;旧版 Word 文档 (*.doc)",
         )
         if path:
             self.open_path(Path(path))
@@ -848,6 +922,7 @@ class Studio(QMainWindow):
         page.accepted.connect(self._authorize)
         page.cancelled.connect(self._dismiss_intake)
         page.wizard.connect(self._wizard)
+        page.update_btn.clicked.connect(self._check_update)
         page.request_preview.connect(lambda: self._prepare_original(page, True))
         self.screen_stack.addWidget(page)
         self.screen_stack.setCurrentWidget(page)
@@ -872,7 +947,11 @@ class Studio(QMainWindow):
             if manual:
                 page.open_original()
             return
-        if (not manual and (not self.cfg.auto or source is self.source)) or self._active_proof or self._convert:
+        if (
+            (not manual and (not self.cfg.auto or source is self.source))
+            or self._active_proof
+            or self._convert
+        ):
             page.preview_status("只生成当前原稿的只读分页    Ctrl+P", available=True)
             if manual:
                 page.keys.setText("另一份文稿正在分页，请稍后再试。")
@@ -922,7 +1001,9 @@ class Studio(QMainWindow):
                             QTimer.singleShot(
                                 0,
                                 lambda: (
-                                    page.open_original() if self.intake is page and not self._closing else None
+                                    page.open_original()
+                                    if self.intake is page and not self._closing
+                                    else None
                                 ),
                             )
             self._drain_proofs()
@@ -1268,11 +1349,15 @@ class Studio(QMainWindow):
         if not pair:
             return False
         after, engine = pair
-        self._show_proof(source.before_pdf, after, engine, switch or not self.stage.views[0].doc, indexes=indexes)
+        self._show_proof(
+            source.before_pdf, after, engine, switch or not self.stage.views[0].doc, indexes=indexes
+        )
         if not self.stage.fresh:
             self.proof_store.forget(self.result.proof_key)
             return False
-        self.stage.status(engine + " 分页 · 已复用", "ok", "文档内容与已完成的分页一致。按 Ctrl+F5 强制重新分页。")
+        self.stage.status(
+            engine + " 分页 · 已复用", "ok", "文档内容与已完成的分页一致。按 Ctrl+F5 强制重新分页。"
+        )
         return True
 
     def _auto_proof(self):
@@ -1421,7 +1506,9 @@ class Studio(QMainWindow):
                         self.stage.change_mode("details")
                     if error != "已取消":
                         self.stage.status("分页未完成", "warning", error)
-                        self.message("未能完成分页。仍可逐段查看和导出 Word 副本。" if not manual else error[:150])
+                        self.message(
+                            "未能完成分页。仍可逐段查看和导出 Word 副本。" if not manual else error[:150]
+                        )
                     else:
                         self.stage.status("已取消分页", "info")
                 if self.result.path != output.path:
@@ -1537,6 +1624,9 @@ class Studio(QMainWindow):
         if getattr(owner, key) == value:
             return
         self.history.checkpoint(self.state, (scope, group))
+        if scope == "options" and key == "space_equations" and value:
+            # 旧模板可沿用已启用的图片段距。新开关默认只作用于原生公式，单次撤销。
+            owner.space_image_equations = False
         setattr(owner, key, value)
         self._update()
 
@@ -1567,10 +1657,84 @@ class Studio(QMainWindow):
         if save:
             self._save_settings()
 
+    def _styles(self, ids=None):
+        if self._opening or self._closing or self.intake:
+            return
+        from .styles import StyleStudio
+
+        profile = self.state.profile
+        blocks = self.result.blocks if self.result else []
+        if ids is None:
+            ids = [i.data(Qt.ItemDataRole.UserRole).id for i in self.nav.view.selectedIndexes()]
+            if self._selection >= 0 and self._selection not in ids:
+                ids = [self._selection]
+        ids = [
+            i
+            for i in ids
+            if 0 <= i < len(blocks)
+            and not (blocks[i].locked or blocks[i].skipped)
+            and blocks[i].kind == "paragraph"
+            and blocks[i].role in profile.rules
+        ]
+        idx = self._selection if self._selection in ids else ids[0] if ids else -1
+        role = blocks[idx].role if idx >= 0 else self.inspector.current
+        rule = replace(profile.rules[role], **self.state.local.get(idx, {}))
+        original = blocks[idx].original if idx >= 0 else None
+        dialog = StyleStudio(self, self.cfg, profile, role, rule, len(ids), original)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted and dialog.output:
+                self._apply_style(ids, *dialog.output)
+        finally:
+            dialog.deleteLater()
+
+    def _apply_style(self, ids, target, rule):
+        if self._opening or self._closing:
+            return
+        if target == "one":
+            if not self.result:
+                return
+            blocks = self.result.blocks
+            ids = [
+                i
+                for i in ids
+                if 0 <= i < len(blocks)
+                and blocks[i].role in self.state.profile.rules
+                and not blocks[i].locked
+                and not blocks[i].skipped
+            ]
+            if not ids:
+                self.message("选中可编辑的段落后再试。")
+                return
+            data = asdict(rule)
+            if all(self.state.local.get(i) == data for i in ids):
+                self.message("选中段落已使用这个风格。")
+                return
+            self.history.checkpoint(self.state)
+            for i in ids:
+                self.state.local[i] = data.copy()
+            self.inspector.scope.set("one")
+            text = f"已为选中 {len(ids)} 段应用风格，保留原类别。"
+        elif target in self.state.profile.rules:
+            if self.state.profile.rules[target] == rule:
+                self.message("当前类别已使用这个风格。")
+                return
+            self.history.checkpoint(self.state)
+            self.state.profile.rules[target] = replace(rule)
+            self.inspector.select(target, user=True)
+            self.inspector.scope.set("all")
+            text = f"已应用到「{LABELS[target]}」，保留单段调整。"
+        else:
+            return
+        self._update(True)
+        self.message(text)
+
     def _profile_action(self, key):
         if self._opening:
             return
         profile = self.state.profile
+        if key == "styles":
+            self._styles()
+            return
         if key == "wizard":
             self._wizard()
             return
@@ -1714,8 +1878,10 @@ class Studio(QMainWindow):
             b = self.result.blocks[i]
             if b.role in self.state.profile.rules:
                 self.inspector.select(b.role, reveal=True)
-            elif b.role in ("picture", "table"):
+            elif b.role in ("picture", "table", "equation"):
                 self.inspector.show_tab("object")
+                if b.role == "equation":
+                    self.inspector.stack.widget(1).ensureWidgetVisible(self.inspector.equation_section, 0, 6)
         self._update_selection()
 
     def _selected_role(self, role):
@@ -1744,9 +1910,11 @@ class Studio(QMainWindow):
             ("单独调整    ·    " if b.local else "")
             + f"{LABELS[b.role]}   ·   "
             + (b.review or b.outcome or b.reason),
-            "\n".join(x for x in [b.display[:180], b.reason, b.review, b.outcome, "、".join(b.modified)] if x),
+            "\n".join(
+                x for x in [b.display[:180], b.reason, b.review, b.outcome, "、".join(b.modified)] if x
+            ),
         )
-        self.keep.setVisible(not b.locked)
+        self.keep.setVisible(not b.locked or b.math_kind in ("display", "numbered", "text") and b.table < 0)
         self.keep.setText("恢复自动" if idx in self.state.kept or manual else "保留原样")
         self.classify.setVisible(not b.locked and b.kind == "paragraph" and b.role != "picture")
         self.classify.clear()
@@ -1761,6 +1929,7 @@ class Studio(QMainWindow):
             "keywords",
             "figcap",
             "tabcap",
+            *(("equation",) if not b.assets and b.table < 0 else ()),
             "cell",
             "ref_head",
             "ref",
@@ -1783,7 +1952,12 @@ class Studio(QMainWindow):
             return
         edited = deepcopy(self.state)
         for idx in ids:
-            if not 0 <= idx < len(self.result.blocks) or self.result.blocks[idx].locked:
+            if not 0 <= idx < len(self.result.blocks):
+                continue
+            b = self.result.blocks[idx]
+            if b.locked and not (
+                role in ("", "keep") and b.math_kind in ("display", "numbered", "text") and b.table < 0
+            ):
                 continue
             if role == "keep":
                 edited.kept.add(idx)
@@ -1867,7 +2041,9 @@ class Studio(QMainWindow):
             return found[0] + 1 if found else ""
 
         return {
-            b.id: tuple(page(v, b.id) for v in self.stage.views) for b in self.result.blocks if b.visible_content
+            b.id: tuple(page(v, b.id) for v in self.stage.views)
+            for b in self.result.blocks
+            if b.visible_content
         }
 
     def _audit(self):
@@ -1875,7 +2051,9 @@ class Studio(QMainWindow):
             return
         proof = self._proof_info()
         has_index = proof and proof[0] == "Word" and page_index(self.stage.views[1].path).is_file()
-        dialog = AuditDialog(self, self.result, proof, self._reviewed_pages(), has_index, len(self._endings()))
+        dialog = AuditDialog(
+            self, self.result, proof, self._reviewed_pages(), has_index, len(self._endings())
+        )
         dialog.exec()
         action = dialog.action
         dialog.deleteLater()
@@ -1951,7 +2129,9 @@ class Studio(QMainWindow):
             m.addAction("最近打开").setEnabled(False)
             for item in self.cfg.recent:
                 path = Path(item)
-                a = m.addAction(path.name.replace("&", "&&") + "    ·    " + path.parent.name.replace("&", "&&"))
+                a = m.addAction(
+                    path.name.replace("&", "&&") + "    ·    " + path.parent.name.replace("&", "&&")
+                )
                 a.setToolTip(item)
                 a.triggered.connect(lambda _, p=path: self.open_path(p))
             m.addAction("清空最近记录").triggered.connect(self._clear_recent)
@@ -1979,6 +2159,8 @@ class Studio(QMainWindow):
         reduce.setCheckable(True)
         reduce.setChecked(self.cfg.reduce_motion)
         reduce.triggered.connect(self._motion_changed)
+        m.addAction("检查更新与自动更新…    Ctrl+U").triggered.connect(self._check_update)
+        m.addAction("自定义风格…     Ctrl+J").triggered.connect(lambda: self._styles())
         m.addAction("操作教程     Shift+F1").triggered.connect(self.tour.start)
         m.addAction("使用手册与快捷键    F1").triggered.connect(lambda: help_dialog(self))
         m.setToolTipsVisible(True)
@@ -2121,7 +2303,9 @@ class Studio(QMainWindow):
                 except FileNotFoundError:
                     raise DocumentError("找不到原稿，无法确认当前版本。请恢复文件路径后再导出。") from None
             nonlocal checked, updated
-            payload = report_html(source, state, result, proof, locations, confirmed) if kind == "report" else data
+            payload = (
+                report_html(source, state, result, proof, locations, confirmed) if kind == "report" else data
+            )
             if page_proof:
                 with tempfile.TemporaryDirectory(dir=source.folder) as workdir:
                     payload, updated, checked = synced_copy(
@@ -2218,4 +2402,7 @@ def run(argv=None):
         window.showMaximized()
     else:
         window.show()
-    return app.exec()
+    code = app.exec()
+    if window.updates:
+        window.updates.after_exit()
+    return code

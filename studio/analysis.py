@@ -11,6 +11,8 @@ import unicodedata
 
 from .docxio import W, M, WP, C, VAL, Package, val, read_package, DocumentError
 from .numbering import LabelCounter
+from .captions import caption as caption, parse_caption
+from .equations import EQ_FIELD, EQ_STYLE, display_kind, expression, field_outside, math_table
 from .media import Asset, inspect_assets, resolve_assets
 from .presets import HEADINGS, LABELS, Profile, MARGINS, preset
 
@@ -19,16 +21,6 @@ CN_LEVEL = re.compile(r"^([一二三四五六七八九])级标题$")
 CHAPTER = re.compile(r"^第\s*([一二三四五六七八九十百千万〇零两\d]+)\s*([篇章节编部卷])")
 NUM_TITLE = re.compile(r"^(\d{1,3}(?:[.．]\d{1,3}){0,8})(?:[.、．])?[\t \u3000]+(.+)$")
 NUM_COMPACT = re.compile(r"^(\d{1,3}(?:\.\d{1,3}){1,8})[、.]?([\u4e00-\u9fff].+)$")
-CAP = re.compile(
-    r"^(续?表|图表|图|附图|附表|fig(?:ure)?\.?|tab(?:le)?\.?)\s*"
-    r"((?:[A-Z][.-]?)?\d+(?:[.·—–-]\d+)*|[一二三四五六七八九十]+|[IVX]+)(.*)$",
-    re.I,
-)
-CAP_SENTENCE = re.compile(
-    r"^(?:中|为|是|可见|给出|展示|显示|所示|列出|说明了|描述了|反映|表明|表示|"
-    r"和图|和表|对比了|的|分别|所列|记录了|shows?\b|presents?\b|illustrates?\b|is\b|lists?\b)",
-    re.I,
-)
 UNIT_PREFIX = re.compile(
     r"^(?:[fpnumμµkMGT]?(?:Hz|bps|bit/s|B/s|B|W|V|A|s|m|g|Pa|F|H|Ω|J|rad|Sps|Sa/s)|"
     r"dB(?:m|i|W|Hz)?|℃|°C|km/h|m/s|ppm|rpm|fps)(?![a-zA-Z])"
@@ -36,7 +28,6 @@ UNIT_PREFIX = re.compile(
 APPENDIX_NUMBER = re.compile(r"^([A-Z](?:\.\d{1,3}){1,8})[.、]?\s+(.+)$")
 END_SENT = re.compile(r"[。；，,;！!？?]|\.\s*$")
 REFERENCE = re.compile(r"^\[\s*\d{1,4}\s*\]")
-EQ_NO = re.compile(r"^[（(]\s*(?:[A-Za-z\d]+[.－\-–])*\d+[a-z]?\s*[）)]$")
 TOC_STYLE = re.compile(
     r"^(?:toc\s*\d*|目录\s*\d*|table of contents.*|toc heading|目录标题|图表目录|table of figures)$", re.I
 )
@@ -79,6 +70,8 @@ class Block:
     front: bool = False
     numbered: bool = False
     formula: int = 0
+    math_kind: str = ""
+    caption_text: str = ""
     figures: int = 0
     floats: int = 0
     fields: int = 0
@@ -162,7 +155,9 @@ class AnalysisCache:
 
     @staticmethod
     def _nodes(pkg):
-        return pkg.document.iter(*(W + tag for tag in ("p", "tbl", "sdt", "customXml", "ins", "del", "altChunk")))
+        return pkg.document.iter(
+            *(W + tag for tag in ("p", "tbl", "sdt", "customXml", "ins", "del", "altChunk"))
+        )
 
     @staticmethod
     def _clone(blocks, compact=False):
@@ -391,7 +386,17 @@ def properties(plist, rlist, theme=None):
         (
             "p",
             plist,
-            ("jc", "spacing", "ind", "numPr", "outlineLvl", "keepNext", "keepLines", "pageBreakBefore", "tabs"),
+            (
+                "jc",
+                "spacing",
+                "ind",
+                "numPr",
+                "outlineLvl",
+                "keepNext",
+                "keepLines",
+                "pageBreakBefore",
+                "tabs",
+            ),
         ),
         ("r", rlist, ("sz", "rFonts", "b", "i", "color", "spacing")),
     ):
@@ -473,7 +478,7 @@ def _text(p):
     fragments = []
     for n in p.iter(*TEXT_TAGS):
         if any(
-            a.tag in (W + "drawing", W + "pict", W + "del", W + "object", W + "txbxContent")
+            a.tag in (W + "drawing", W + "pict", W + "del", W + "object", W + "txbxContent", W + "pPr")
             for a in n.iterancestors()
             if a is not p
         ):
@@ -528,7 +533,9 @@ def _heading_text(text, strong=False):
         ):
             return "", "", ""
         if (
-            re.match(r"^(?:点|至|到|以上|以下|版本|范围|左右|不同|小时|数量级)", tail) and lvl == 2 and not strong
+            re.match(r"^(?:点|至|到|以上|以下|版本|范围|左右|不同|小时|数量级)", tail)
+            and lvl == 2
+            and not strong
         ) or re.match(r"^[~–—\-±…]", tail):
             return "", "", ""
         if num.startswith("0.") or (
@@ -545,42 +552,13 @@ def _heading_text(text, strong=False):
     return "", "", ""
 
 
-def caption(text, style="", seq="", nearby=False):
-    match = CAP.match(_norm(text))
-    is_style = bool(re.search("题注|图注|表注|图题|表题|caption", style, re.I))
-    if match:
-        tail = match[3].strip(" \t:：.、")
-        if (
-            not is_style
-            and not seq
-            and (
-                CAP_SENTENCE.match(tail)
-                or (not nearby and (len(tail) > 88 or re.search(r"[。；！?]|[.]\s*$", tail)))
-            )
-        ):
-            return ""
-        return "tabcap" if re.match(r"续?表|附表|tab", match[1], re.I) else "figcap"
-    if re.search(r"\bSEQ\s+\"?(?:表|table)\b", seq, re.I) or style in ("表注", "表题"):
-        return "tabcap"
-    if re.search(r"\bSEQ\s+\"?(?:图|figure)\b", seq, re.I) or style in ("图注", "图题"):
-        return "figcap"
-    if is_style and (text or seq):
-        return "tabcap" if re.match(r"^表|tab", text, re.I) else "figcap"
-    return ""
-
-
 def _table_meta(tbl):
     rows = tbl.findall(W + "tr")
     cells = [r.findall(W + "tc") for r in rows]
     ncol = max((len(r) for r in cells), default=0)
     desc = f"表格  ·  {len(rows)} 行 × {ncol} 列"
-    math = len(list(tbl.iter(M + "oMath")))
-    ole = len(list(tbl.iter(W + "object")))
     pics = len(list(tbl.iter(*FIG_TAGS)))
-    numbers = any(EQ_NO.match(_text(p)) for p in tbl.iter(W + "p"))
-    if (math or ole or numbers) and (
-        len(rows) == 1 or numbers or (ncol <= 3 and all(any(True for _ in r.iter(*EQ_TAGS)) for r in rows))
-    ):
+    if math_table(rows, cells, pics):
         return desc, "公式布局表，保护对齐及编号", True
     if any(True for _ in tbl.iter(*LOCK_TAGS)) or tbl.find(".//" + W + "tbl") is not None:
         return desc, "含修订、控件或嵌套表格，保留整体布局", False
@@ -594,7 +572,7 @@ def _scan_para(p, idx, styles, table, row, field_stack, media=None):
     text = _text(p)
     tags = Counter(k.tag for k in p.iter())
     seq = (
-        " ".join(t.text or "" for t in p.iter(W + "instrText"))
+        "".join(t.text or "" for t in p.iter(W + "instrText"))
         + " "
         + " ".join(t.get(W + "instr", "") for t in p.iter(W + "fldSimple"))
     )
@@ -661,14 +639,22 @@ def _scan_para(p, idx, styles, table, row, field_stack, media=None):
         b.role, b.locked = ("equation" if is_eq else "locked"), True
         b.reason = "MathType / 旧公式对象，保留原样" if is_eq else "OLE 嵌入对象，保留原样"
         if is_eq:
+            b.math_kind = "ole"
             b.formula += tags[W + "object"]
-    elif b.formula and (
-        tags[M + "oMathPara"]
-        or not text
-        or EQ_NO.match(text)
-        or re.fullmatch(r"[\s,.;，。；:：()（）\-\d]*", text)
-    ):
-        b.role, b.locked, b.reason = "equation", True, "独立数学公式，保留编号、制表位和行距"
+    elif not b.figures and EQ_FIELD.match(seq) and not b.formula:
+        b.formula = 1
+        if display_kind(field_outside(p), seq, False) == "inline":
+            b.math_kind, b.role = "field_inline", "cell" if table >= 0 else "body"
+            b.reason = "含行内 EQ 公式域的文字，保护域指令与结果"
+        else:
+            b.math_kind, b.locked = "field", True
+            b.role, b.reason = "equation", "Word EQ 公式域，保护域指令与结果"
+    elif b.formula and not b.figures and display_kind(text, seq, tags[M + "oMathPara"]) != "inline":
+        b.math_kind = display_kind(text, seq, tags[M + "oMathPara"])
+        b.role, b.locked = "equation", True
+        b.reason = "Word 独立公式" + ("，含公式编号" if b.math_kind == "numbered" else "")
+        if b.fields:
+            b.reason += "，保护自动编号域"
         b.text = (_equation_text(p) + "   " + text).strip()
         b.excerpt = ("Word 公式  " + text).strip()
     elif b.figures:
@@ -713,10 +699,12 @@ def _scan_para(p, idx, styles, table, row, field_stack, media=None):
         b.role, b.reason = "cell", "表格单元格"
     elif re.match(r"^(?:code|preformatted|源代码|代码|程序清单|html preformatted)", style, re.I):
         b.role, b.locked, b.reason = "code", True, "代码样式，保留空格与等宽字体"
-    elif re.match(r"^(?:equation|公式|数学公式)\s*\d*$", style, re.I):
-        b.role, b.locked, b.reason = "equation", True, "公式专用样式"
+    elif EQ_STYLE.match(style) and not b.formula:
+        b.role, b.locked, b.reason, b.math_kind = "equation", True, "公式专用样式", "text"
     elif tags[W + "tab"] and re.search(r"(?:\t|\.{3,})\s*(?:[IVX]+|\d{1,4})$", text) and not b.seq:
         b.role, b.locked, b.reason = "toc", True, "疑似手工目录，保留制表位"
+    if b.formula and not b.math_kind:
+        b.math_kind = "inline"
     return b
 
 
@@ -738,7 +726,8 @@ def _classify(blocks):
             1
             for b in stream[:second_page]
             if re.search(
-                "大学|学院|院系|作者|学号|课题组|日期|导师|专业|编制|审核|版本号|报告人|项目名称|学生姓名", b.text
+                "大学|学院|院系|作者|学号|课题组|日期|导师|专业|编制|审核|版本号|报告人|项目名称|学生姓名",
+                b.text,
             )
         )
         >= 2
@@ -759,8 +748,16 @@ def _classify(blocks):
         strong = bool(b.original.get("bold") or b.original.get("size", 0) >= 14 or b.original.get("next"))
         prev = stream[i - 1] if i else None
         nex = stream[i + 1] if i + 1 < len(stream) else None
-        close = (prev and prev.role == "picture") or (nex and nex.kind == "table")
-        cap = caption(t, b.style, b.seq, close)
+        close = ""
+        if prev and prev.role == "picture":
+            close = "figcap"
+        elif nex and nex.role == "table":
+            close = "tabcap"
+        elif prev and prev.role == "table":
+            close = "tabcap"
+        elif nex and nex.role == "picture":
+            close = "figcap"
+        cap = parse_caption(b.text, b.style, b.seq, close, reference=b.cross_reference)
         if b.style.lower() in ("title", "文稿标题", "文档标题", "论文题目", "标题", "主标题"):
             b.role, b.reason = "title", f"样式「{b.style}」"
         elif compact in ("摘要", "中文摘要", "英文摘要", "abstract", "内容摘要"):
@@ -771,12 +768,14 @@ def _classify(blocks):
             b.role, b.reason, phase = "keywords", "中英文关键词", "body"
         elif compact in ("参考文献", "参考资料", "references", "bibliography", "文献目录"):
             b.role, b.reason, phase = "ref_head", "参考文献小节", "ref"
-        elif re.match(r"^(?:附录(?:\s*[A-Z一二三四五\d])?(?:\s|$|[:：])|appendix\b)", t, re.I) and len(t) < 64:
+        elif (
+            re.match(r"^(?:附录(?:\s*[A-Z一二三四五\d])?(?:\s|$|[:：])|appendix\b)", t, re.I) and len(t) < 64
+        ):
             b.role, b.reason, phase = "appendix", "附录小节", "body"
             appendix = True
             last_level = 1
         elif cap and not (b.level and not b.seq and not re.search("caption|题注", b.style, re.I)):
-            b.role, b.reason = cap, ("Word SEQ 题注域" if b.seq else "题注样式或图表编号")
+            b.role, b.reason, b.review = cap.role, cap.reason, cap.question
         elif b.level and b.level <= 9:
             b.role, phase = f"h{b.level}", "body"
         elif appendix and (match := APPENDIX_NUMBER.match(t)) and not END_SENT.search(t) and len(t) <= 86:
@@ -785,6 +784,9 @@ def _classify(blocks):
             b.role, b.reason = "ref", "位于参考文献小节"
         elif REFERENCE.match(t) or re.search(r"^(?:bibliography|参考文献正文|文献条目)$", b.style, re.I):
             b.role, b.reason = "ref", "参考文献序号或样式"
+        elif not (b.formula or b.fields or b.assets or b.numbered or b.front) and expression(t):
+            b.role, b.hint, b.reason = "other", "equation", "纯文本含等式和数学运算符"
+            b.review = "这段可能是独立算式，请核对。选择公式将保留原文字和上下标。"
         elif (
             b.numbered
             or re.match(r"^(?:list|列表|项目符号)", b.style, re.I)
@@ -893,7 +895,9 @@ def _sequence_context(blocks):
     candidates = []
     compact = set()
     linked = {
-        b.original.get("num_id") for b in blocks if b.numbered and b.role in HEADINGS and b.original.get("num_id")
+        b.original.get("num_id")
+        for b in blocks
+        if b.numbered and b.role in HEADINGS and b.original.get("num_id")
     }
     for b in blocks:
         if (
@@ -1011,7 +1015,9 @@ def _sequence_context(blocks):
             branch[level] = seq
 
 
-def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None, *, review=False) -> Analysis:
+def analyze(
+    pkg: Package, media_choices=None, cache: AnalysisCache | None = None, *, review=False
+) -> Analysis:
     if cache is not None and (not review or cache.reviewed):
         cached = cache.match(pkg, media_choices)
         if cached is not None:
@@ -1087,7 +1093,9 @@ def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None
         "tables": sum(1 for _ in body.iter(W + "tbl")),
         "formulas": sum(1 for _ in body.iter(M + "oMath"))
         + sum(
-            1 for n in body.iter() if (prog := n.get("ProgID")) and re.search("Equation|MathType|DSMT", prog, re.I)
+            1
+            for n in body.iter()
+            if (prog := n.get("ProgID")) and re.search("Equation|MathType|DSMT", prog, re.I)
         ),
         "figures": sum(a.kind in ("picture", "chart") for b in blocks for a in b.assets),
         "image_math": sum(a.kind == "math" for b in blocks for a in b.assets),
@@ -1103,6 +1111,8 @@ def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None
     notices = [pkg.notice] if pkg.notice else []
     if stack:
         notices.append("存在未闭合的域，相关段落已保护。")
+    stats["eq_fields"] = sum(b.math_kind in ("field", "field_inline") for b in blocks)
+    stats["formulas"] += stats["eq_fields"]
     stats["native_math"] = stats["formulas"]
     stats["formulas"] += stats["image_math"]
     result = Analysis(blocks, nodes, stats, notices, pkg.proof_block)

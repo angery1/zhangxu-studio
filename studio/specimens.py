@@ -65,6 +65,7 @@ class TypeSample(QFrame):
         self.setFixedHeight(78)
         self.rule = Rule()
         self.role = "body"
+        self.captions = {}
         self.excerpt = ""
         self.setAccessibleName("样式字形预览")
 
@@ -77,7 +78,11 @@ class TypeSample(QFrame):
     def set_excerpt(self, block):
         text = ""
         if block is not None and self.role == block.role:
-            text = " ".join(block.display[:100].split())
+            text = (
+                (block.caption_text or block.display)[:100]
+                if block.role in ("figcap", "tabcap")
+                else " ".join(block.display[:100].split())
+            )
             if block.heading:
                 text = re.sub(r"^\d+(?:\.\d+){0,8}[\s.、]+(?=\S)", "", text)
         self.excerpt = text
@@ -110,17 +115,21 @@ class TypeSample(QFrame):
         f = typeface(r.cn, r.en, size, r.bold == "on", r.italic == "on")
         if r.tracking is not None:
             f.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, r.tracking * size / r.size)
-        sample = self.excerpt or {
-            "figcap": "图 1  测试结果",
-            "tabcap": "表 1  采样参数",
-            "cell": "采样间隔  10 ms",
-            "ref": "[1]  参考文献",
-            "title": "科研报告",
-            "abstract_head": "摘　要",
-            "ref_head": "参考文献",
-            "keywords": "关键词  Signal",
-            "appendix": "附录 A  参数表",
-        }.get(self.role, "研究方法  Aa" if self.role in HEADINGS else "正文示例  Aa 123")
+        sample = (
+            self.excerpt
+            or self.captions.get(self.role)
+            or {
+                "figcap": "图 1  测试结果",
+                "tabcap": "表 1  采样参数",
+                "cell": "采样间隔  10 ms",
+                "ref": "[1]  参考文献",
+                "title": "科研报告",
+                "abstract_head": "摘　要",
+                "ref_head": "参考文献",
+                "keywords": "关键词  Signal",
+                "appendix": "附录 A  参数表",
+            }.get(self.role, "研究方法  Aa" if self.role in HEADINGS else "正文示例  Aa 123")
+        )
         typeset_text(p, QRectF(16, 3, w - 32, 45), sample, f, color)
         line_text = (
             f"{r.line:g} 倍行距"
@@ -209,5 +218,7 @@ class MarginGuide(QFrame):
                 text = f"{w - l - r:.2f} × {h - t - b:.2f} cm"
             else:
                 text = "页边距过大"
-            typeset_text(p, QRectF(start, 98, width, 20), "横向版心" if w > h else "竖向版心", ui_font(12, 550))
+            typeset_text(
+                p, QRectF(start, 98, width, 20), "横向版心" if w > h else "竖向版心", ui_font(12, 550)
+            )
             typeset_text(p, QRectF(start, 117, width, 18), text, ui_font(11), SUB if good else "#A04F09")

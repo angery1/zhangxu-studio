@@ -71,7 +71,13 @@ def test_black_text_and_heading_measurements(tmp_path):
     assert Document(dest).paragraphs[9].runs[1].bold
     for b in out.blocks[10:12]:
         q = b.original
-        assert (q["cn"], q["size"], q["align"], q["line_mode"], q["line"]) == ("黑体", 12, "center", "exact", 30)
+        assert (q["cn"], q["size"], q["align"], q["line_mode"], q["line"]) == (
+            "黑体",
+            12,
+            "center",
+            "exact",
+            30,
+        )
     again = format_document(dest, tmp_path / "again.docx", preset(ENGINEERING))
     assert again.path.read_bytes() == dest.read_bytes()
 
@@ -153,7 +159,9 @@ def test_reference_pairing_excludes_protected_items(tmp_path):
 def test_cached_demo_matches_actual_styles_and_objects(tmp_path):
     src = create_source(ASSETS / "demo.docx", tmp_path, True)
     protected = []
-    for name, file in zip(BUILTINS, ("typeset", "engineering", "headings", "original"), strict=True):
+    for name, file in zip(
+        BUILTINS, ("typeset", "engineering", "headings", "original", "engineering-math"), strict=True
+    ):
         profile = preset(name)
         assert from_data(profile.data()) == profile
         result, cache = calculate(src, src.next_path(), State(profile), lambda *_: None)

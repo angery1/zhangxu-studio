@@ -52,6 +52,7 @@ from .presets import (
 )
 
 
+from .captions import GAPS, JOINS, example
 from .specimens import TypeSample, MarginGuide, TableOption
 
 
@@ -105,7 +106,7 @@ class Inspector(QWidget):
         self.schemes.setAccessibleName("选择排版方案")
         self.schemes.activated.connect(lambda _: self.scheme.emit(self.schemes.currentData()))
         layout.addWidget(self.schemes, 1)
-        self.new_profile = button(" 新建", "new", "新建排版模板    Ctrl+N", kind="flat", width=62, size=15)
+        self.new_profile = button(" 新模板", "new", "新建排版模板    Ctrl+N", kind="flat", width=72, size=15)
         self.new_profile.setStyleSheet("padding:0px;min-height:35px;")
         self.new_profile.clicked.connect(lambda: self.action.emit("wizard"))
         layout.addWidget(self.new_profile)
@@ -116,7 +117,12 @@ class Inspector(QWidget):
         self.import_button.clicked.connect(lambda: self.action.emit("learn"))
         layout.addWidget(self.import_button)
         top.addLayout(layout)
-        self.tabs = Segment([("style", "样式"), ("object", "图表"), ("layout", "页面")])
+        self.styles_button = button(
+            " 自定义风格", "library", "收藏、编辑与应用单项风格    Ctrl+J", "flat", 15, A
+        )
+        self.styles_button.clicked.connect(lambda: self.action.emit("styles"))
+        top.addWidget(self.styles_button)
+        self.tabs = Segment([("style", "样式"), ("object", "图表公式"), ("layout", "页面")])
         top.addWidget(self.tabs)
         self.tabs.changed.connect(self.show_tab)
         header.addLayout(top)
@@ -136,6 +142,13 @@ class Inspector(QWidget):
         main.addWidget(self.stack, 1)
         self.loading = False
         self.load(self.profile)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not self.heading_panel.isHidden():
+            self.import_button.setVisible(self.width() >= 300)
+            self.new_profile.setText(" 新模板" if self.width() >= 280 else " 新建")
+            self.new_profile.setFixedWidth(72 if self.width() >= 280 else 60)
 
     def _menu(self):
         m = QMenu(self)
@@ -163,7 +176,7 @@ class Inspector(QWidget):
     def _pair(self, layout, text, control, extra=None):
         row = box(gap=7)
         lab = label(text, "caption")
-        lab.setFixedWidth(48)
+        lab.setFixedWidth(56 if len(text) >= 4 else 48)
         lab.setBuddy(control)
         row.addWidget(lab)
         control.setAccessibleName(text)
@@ -209,12 +222,16 @@ class Inspector(QWidget):
         return replace(r, **self.local_values) if self.is_local() else r
 
     def bind_selection(self, b, local, reset=False):
-        usable = b and b.role in self.profile.rules and b.role == self.current and not b.locked and not b.skipped
+        usable = (
+            b and b.role in self.profile.rules and b.role == self.current and not b.locked and not b.skipped
+        )
         idx = b.id if usable else -1
         previous = self.local_id
         self.local_id = idx
         self.local_values = local if usable else {}
         self.sample.set_excerpt(b if usable else None)
+        for demo in self.caption_examples.values():
+            demo.setVisible(usable is not None and bool(usable))
         self.scope.setVisible(idx >= 0)
         if idx != previous or reset:
             self.scope.set("one" if self.local_values else "all")
@@ -278,10 +295,38 @@ class Inspector(QWidget):
         layout.addWidget(self.sample)
         self.body = QWidget()
         form = box(self.body, True, gap=9)
+        self.caption_fields = {}
+        self.caption_examples = {}
+        for role, title in (("figcap", "图题"), ("tabcap", "表题")):
+            pane = self.caption_fields[role] = QWidget()
+            fields = box(pane, True, gap=7)
+            demo = self.caption_examples[role] = label("", "accent")
+            demo.setWordWrap(True)
+            fields.addWidget(demo)
+            for key, name, choices in (
+                ("label_gap", "标签间距", GAPS),
+                ("join", "连接符", JOINS),
+                ("title_gap", "题名间距", GAPS),
+            ):
+                ctrl = self._opt(role + "_" + key, Combo(choices))
+                self._pair(fields, name, ctrl)
+                ctrl.setAccessibleName(title + name)
+                ctrl.setToolTip(
+                    {
+                        "label_gap": "图或表与编号之间的间隔",
+                        "title_gap": "编号与说明文字之间的间隔",
+                        "join": "只改已有编号中的分隔符，不增删章号",
+                    }[key]
+                )
+            self._note(fields, "适用于全篇" + title + "。保留编号数值和题名，域与书签中的编号连接符不变。")
+            fields.addWidget(line())
+            form.addWidget(pane)
         self._pair(
             form, "中文", self._fontbox("cn", ["宋体", "黑体", "楷体", "仿宋", "微软雅黑", "等线", "MiSans"])
         )
-        self._pair(form, "西文", self._fontbox("en", [TNR, "Arial", "Calibri", "Cambria", "Consolas", "Georgia"]))
+        self._pair(
+            form, "西文", self._fontbox("en", [TNR, "Arial", "Calibri", "Cambria", "Consolas", "Georgia"])
+        )
         self.size = Combo(editable=True)
         for v in SIZES.values():
             self.size.addItem(pretty_size(v), v)
@@ -477,19 +522,39 @@ class Inspector(QWidget):
 
     def _option(self, key, value):
         if not self.loading:
+            if key == "space_equations" and value and not self.profile.settings.space_equations:
+                self.opts["space_image_equations"].setChecked(False)
+            if key == "equation_size" and 0 < value < 1:
+                self.opts[key].setValue(1)
+                return
             self.edit.emit("options", key, value)
             self._sync_options()
 
     def _sync_options(self):
+        for role, demo in self.caption_examples.items():
+            demo.setText(example(role, self.profile.settings))
+            demo.setVisible(self.local_id >= 0)
+            self.sample.captions[role] = demo.text()
+            self.sample.update()
+        self.opts["space_image_equations"].setVisible(self.opts["space_equations"].isChecked())
         self.margin_preview.configure(self.opts)
         self.margin_fields.setEnabled(self.opts["margins"].isChecked())
         self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
         self.equation_fields.setEnabled(self.opts["space_equations"].isChecked())
-        self.opts["chapter"].setEnabled(self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked())
+        self.opts["chapter"].setEnabled(
+            self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked()
+        )
 
     def _objects(self, layout):
         aligns = {"keep": "保留原布局", "left": "靠左", "center": "居中", "right": "靠右"}
         self._heading(layout, "图片与题注")
+        if not self.heading_panel.isHidden():
+            buttons = box(gap=6)
+            for role, title in (("figcap", "图题格式"), ("tabcap", "表题格式")):
+                cap = button(title, tip="设置空格、连接符、字体与段落", kind="flat")
+                cap.clicked.connect(lambda _, key=role: self.select(key, user=True))
+                buttons.addWidget(cap, 1)
+            layout.addLayout(buttons)
         self._pair(layout, "插图", self._opt("picture_align", Combo(aligns)))
         layout.addWidget(
             self._opt(
@@ -508,6 +573,21 @@ class Inspector(QWidget):
         self.equation_section = QWidget()
         eq = box(self.equation_section, True, gap=8)
         self._heading(eq, "独立公式")
+        self._pair(eq, "对齐", self._opt("equation_align", Combo(aligns)))
+        for key, title, top in (("equation_size", "字号", 96), ("equation_minimum", "最小行距", 200)):
+            control = self._opt(key, Spin(0, top, 0.5))
+            control.setSpecialValueText("保留原稿")
+            control.setSuffix(" 磅")
+            self._pair(eq, title, control)
+            control.setAccessibleName("独立公式" + title)
+        eq.addWidget(
+            self._opt(
+                "equation_number_right",
+                CheckRow("公式居中，编号靠右"),
+                "仅处理可分离的 Word 公式和现有编号。按每一节版心设置居中和右对齐制表位。",
+            )
+        )
+        eq.addWidget(self._opt("equation_keep", CheckRow("多行公式段内不分页")))
         eq.addWidget(self._opt("space_equations", CheckRow("统一公式段前后间距")))
         self.equation_fields = QWidget()
         edits = box(self.equation_fields, False, gap=6)
@@ -518,7 +598,10 @@ class Inspector(QWidget):
             control.setSuffix(" 磅")
             edits.addWidget(control, 1)
         eq.addWidget(self.equation_fields)
-        self._note(eq, "保留公式、编号和对齐。行内符号、浮动对象、域与公式布局表不参与。")
+        eq.addWidget(self._opt("space_image_equations", CheckRow("段距也用于独立图片公式")))
+        self._note(
+            eq, "字号用于 Word 原生公式。保留行内公式、编号内容、MathType 和布局表。复杂编号保留原位。"
+        )
         layout.addWidget(self.equation_section)
         if not self.heading_panel.isHidden():
             layout.addWidget(line())
@@ -603,7 +686,9 @@ class Inspector(QWidget):
         layout.addWidget(line())
         self._heading(layout, "保护范围")
         layout.addWidget(
-            self._opt("protect_front", CheckRow("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。")
+            self._opt(
+                "protect_front", CheckRow("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。"
+            )
         )
         self._pair(layout, "跳过", self._opt("skip_first", Spin(0, 9999, 1, 0)))
         self.opts["skip_first"].setSuffix("  个文首段落")
@@ -681,6 +766,10 @@ class Inspector(QWidget):
             self.scope.set("all")
             self.reset_rule.setText("还原此类样式")
         self.current = key
+        for role, pane in self.caption_fields.items():
+            pane.setVisible(role == key)
+            pane.setEnabled(not self.is_local())
+            pane.setToolTip("切换到同类段落后调整全篇编号格式" if self.is_local() else "")
         self.loading = True
         self.roles.choose(key)
         r = self.active_rule()

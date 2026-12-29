@@ -24,7 +24,7 @@ from lxml import etree as ET
 BASE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE))
 from studio.formatter import format_document
-from studio.presets import preset, ENGINEERING, LIGHT, DEFAULT
+from studio.presets import preset, ENGINEERING, LIGHT, DEFAULT, ENGINEERING_MATH
 from studio.proof import make_job, run_job
 from studio.docxio import W, R, WP, C, digest
 
@@ -199,7 +199,11 @@ def package(doc, path):
             elif name == "word/_rels/document.xml.rels":
                 rels = ET.fromstring(data)
                 ET.SubElement(
-                    rels, ns + "Relationship", Id="rIdSampleChart", Type=typ + "chart", Target="charts/chart1.xml"
+                    rels,
+                    ns + "Relationship",
+                    Id="rIdSampleChart",
+                    Type=typ + "chart",
+                    Target="charts/chart1.xml",
                 )
                 data = ET.tostring(rels, encoding="utf-8", xml_declaration=True)
             z.writestr(name, data)
@@ -209,7 +213,9 @@ def package(doc, path):
         ET.SubElement(
             rels, ns + "Relationship", Id="rId1", Type=typ + "package", Target="../embeddings/Sample.xlsx"
         )
-        z.writestr("word/charts/_rels/chart1.xml.rels", ET.tostring(rels, encoding="utf-8", xml_declaration=True))
+        z.writestr(
+            "word/charts/_rels/chart1.xml.rels", ET.tostring(rels, encoding="utf-8", xml_declaration=True)
+        )
 
 
 def make(path):
@@ -280,7 +286,8 @@ def make(path):
     p._p.append(math(r"\mathbf{r}_g"))
     font(p.add_run("。卫星与地面站之间的瞬时斜距可写为"), 11)
     displayed(
-        r"d_i(t)=\left\|\mathbf{r}_i(t)-\mathbf{r}_g\right\|_2=\sqrt{\sum_{k=1}^{3}(r_{i,k}(t)-r_{g,k})^2}", "1"
+        r"d_i(t)=\left\|\mathbf{r}_i(t)-\mathbf{r}_g\right\|_2=\sqrt{\sum_{k=1}^{3}(r_{i,k}(t)-r_{g,k})^2}",
+        "1",
     )
     para(
         "在同一时间基准下比较不同卫星的仰角曲线。图 1 给出三颗卫星先后过境的示意，蓝色阴影标出用于联合分析的观测区间。",
@@ -364,7 +371,9 @@ def make(path):
     p = para("以 ")
     field(p, r"REF FigOrbit \h", "图 1")
     font(
-        p.add_run(" 的时间窗为例，分别计算单星与协同条件下的可见时间占比。下图使用合成数据演示站点间的比较方法。")
+        p.add_run(
+            " 的时间窗为例，分别计算单星与协同条件下的可见时间占比。下图使用合成数据演示站点间的比较方法。"
+        )
     )
     add_chart(doc)
     para("图 2   五个地面站的可见时间占比（模拟数据）", 11, "楷体", align=RIGHT)
@@ -374,7 +383,8 @@ def make(path):
         "对有效采样点按时间顺序求均方根误差，并同时报告缺测数量。对于不同时间窗的结果，采用相同的采样间隔和筛选标准。"
     )
     displayed(
-        r"\mathrm{RMSE}=\sqrt{\frac{1}{N}\sum_{k=1}^{N}\left\|\hat{\mathbf{x}}_k-\mathbf{x}_k\right\|_2^2}", "4"
+        r"\mathrm{RMSE}=\sqrt{\frac{1}{N}\sum_{k=1}^{N}\left\|\hat{\mathbf{x}}_k-\mathbf{x}_k\right\|_2^2}",
+        "4",
     )
     para("待核对的观测条件", 14, "黑体", bold=True, color="000000")
     para("（1）核对地面站坐标、观测时间和仰角门限。", color="000000")
@@ -393,7 +403,12 @@ def bake(folder):
     """只烘制本脚本生成的示例。每组 PDF 都关联原稿和实际排版的 XML 摘要。"""
     folder = folder.resolve()
     folder.mkdir(exist_ok=True, parents=True)
-    stems = {"typeset": DEFAULT, "engineering": ENGINEERING, "headings": LIGHT}
+    stems = {
+        "typeset": DEFAULT,
+        "engineering": ENGINEERING,
+        "headings": LIGHT,
+        "engineering-math": ENGINEERING_MATH,
+    }
     src = folder / "original.docx"
     files = {stem: folder / (stem + ".docx") for stem in stems}
     if any(p.exists() for p in [src, *files.values()]):
@@ -408,7 +423,11 @@ def bake(folder):
         meta["views"][stem] = main_hash
         print(name, result.stats, flush=True)
     views = {}
-    for batch in ([src, files["typeset"]], [files["engineering"], files["headings"]]):
+    for batch in (
+        [src, files["typeset"]],
+        [files["engineering"], files["headings"]],
+        [files["engineering-math"]],
+    ):
         job = make_job(folder, batch)
         if run_job(job):
             raise SystemExit((job / "events.jsonl").read_text(encoding="utf8"))

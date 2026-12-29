@@ -282,10 +282,20 @@ class ComparisonDelegate(QStyledItemDelegate):
                 values.get("align"), ALIGN.AlignLeft
             )
             color = values.get("color") or "auto"
-            tone = "#" + color if len(color) == 6 and all(c in "0123456789ABCDEFabcdef" for c in color) else INK
+            tone = (
+                "#" + color if len(color) == 6 and all(c in "0123456789ABCDEFabcdef" for c in color) else INK
+            )
             if QColor(tone).lightness() > 216:
                 tone = SUB
-            draw_text(p, QRect(left, y + 62, cell, 30), sample, 14, tone, align=align, font=f)
+            draw_text(
+                p,
+                QRect(left, y + 62, cell, 30),
+                b.caption_text if i and b.caption_text else sample,
+                14,
+                tone,
+                align=align,
+                font=f,
+            )
             desc = summary(values)
             if b.role in ("picture", "table", "equation"):
                 desc = "完整效果见分页" if b.role != "table" else "表格布局见分页"
@@ -299,7 +309,11 @@ class ComparisonDelegate(QStyledItemDelegate):
         if b.role == "equation" and self.stage and self.stage.fresh:
             desc = "双击查看整页   ·   " + desc
         draw_text(
-            p, QRect(x + 15, y + 114, w - 30, 26), desc, 12, ORANGE if b.review else INK if b.modified else SUB
+            p,
+            QRect(x + 15, y + 114, w - 30, 26),
+            desc,
+            12,
+            ORANGE if b.review else INK if b.modified else SUB,
         )
         p.restore()
 
@@ -639,7 +653,9 @@ class CompareStage(QWidget):
         foot.addWidget(self.doc_state, 1)
         self.show_when_ready = CheckRow("完成后打开对照")
         self.show_when_ready.setChecked(True)
-        self.show_when_ready.setToolTip("取消勾选可留在逐段视图。分页完成后仍可点击上方的原稿、对照或排版后。")
+        self.show_when_ready.setToolTip(
+            "取消勾选可留在逐段视图。分页完成后仍可点击上方的原稿、对照或排版后。"
+        )
         self.show_when_ready.hide()
         foot.addWidget(self.show_when_ready)
         self.proof_time = QElapsedTimer()
@@ -654,7 +670,9 @@ class CompareStage(QWidget):
         self.next = button("", "right", "下一页  PgDn", size=16, width=27)
         self.prev.clicked.connect(lambda: self.step(-1))
         self.next.clicked.connect(lambda: self.step(1))
-        self.back_link = button(" 返回", "left", "回到点击目录或交叉引用之前的位置  Alt+←", kind="link", size=14)
+        self.back_link = button(
+            " 返回", "left", "回到点击目录或交叉引用之前的位置  Alt+←", kind="link", size=14
+        )
         self.back_link.clicked.connect(self.go_back)
         self.back_link.hide()
         pg.addWidget(self.back_link)
@@ -869,7 +887,9 @@ class CompareStage(QWidget):
         title = self.titles[1]
         title.setText("上次分页" if self.stale else "排版后")
         title.setStyleSheet("color:" + ORANGE + ";" if self.stale else "")
-        tip = "当前页仍显示上一次生成的结果。逐段视图可先检查本次修改。" if self.stale else "当前排版副本的分页"
+        tip = (
+            "当前页仍显示上一次生成的结果。逐段视图可先检查本次修改。" if self.stale else "当前排版副本的分页"
+        )
         title.setToolTip(tip)
         self.after_symbol.setToolTip(tip)
         self.after_symbol.setPixmap(
@@ -933,12 +953,20 @@ class CompareStage(QWidget):
             self.proof_tick.stop()
             self.doc_state.setText(text)
         self.doc_state.setToolTip(tooltip or text)
-        glyph_name, color = {"warning": ("alert", ORANGE), "loading": ("refresh", A), "ok": ("check", GREEN)}.get(
-            kind, ("info", SUB)
-        )
+        glyph_name, color = {
+            "warning": ("alert", ORANGE),
+            "loading": ("refresh", A),
+            "ok": ("check", GREEN),
+        }.get(kind, ("info", SUB))
         self.status_icon.setPixmap(pixmap(glyph_name, color, 15))
         self.proof.setText(
-            "取消分页" if self.busy else "查看分页" if self.fresh else "刷新分页" if self.stale else "生成分页"
+            "取消分页"
+            if self.busy
+            else "查看分页"
+            if self.fresh
+            else "刷新分页"
+            if self.stale
+            else "生成分页"
         )
         self.proof.setIcon(icon("close" if self.busy else "refresh", size=14))
         self.proof.setToolTip(
@@ -1014,7 +1042,9 @@ class CompareStage(QWidget):
         self.intro_note.setVisible(self.width() >= 675)
         self.recent_detail.setVisible(self.width() >= 495)
         self.segment.setMinimumWidth(178 if tiny else 212)
-        self.segment.buttons["split"].setIcon(icon("compare", size=16) if not compact else type(icon("compare"))())
+        self.segment.buttons["split"].setIcon(
+            icon("compare", size=16) if not compact else type(icon("compare"))()
+        )
         if tiny:
             self.segment.buttons["after"].setText("新稿")
         else:
@@ -1092,7 +1122,9 @@ class CompareStage(QWidget):
         self.next.setEnabled(current < view.num_pages)
         self.zoom.setText(f"{round(view.current_scale() * 100)}%")
         self.pager.setVisible(self.stack.currentIndex() == 0)
-        self.page.setToolTip(("原稿" if self.active == 0 else "排版后") + "页码 · 输入数字后按回车，Ctrl+G 跳页")
+        self.page.setToolTip(
+            ("原稿" if self.active == 0 else "排版后") + "页码 · 输入数字后按回车，Ctrl+G 跳页"
+        )
         self.position_changed.emit()
 
     def _finish_page(self):
@@ -1149,7 +1181,8 @@ class CompareStage(QWidget):
         if distance > 24:
             idx = -1
         fraction = max(
-            0.0, (spot.y() * view.page_scales[target] - view.viewport().height() * 0.22) / view.advances[target]
+            0.0,
+            (spot.y() * view.page_scales[target] - view.viewport().height() * 0.22) / view.advances[target],
         )
         view.set_position(target, 0.0 if view.mode == "fit" else fraction)
         self._scroll(side, *view.position())

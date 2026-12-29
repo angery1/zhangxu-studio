@@ -8,6 +8,8 @@ from math import isfinite
 from pathlib import Path
 import re
 
+from .captions import GAPS, JOINS
+
 ZH = "一二三四五六七八九"
 HEADINGS = {f"h{i}": f"{c}级标题" for i, c in enumerate(ZH, 1)}
 LABELS = {
@@ -52,10 +54,12 @@ DEFAULT = "科研论文"
 ENGINEERING = "工程报告"
 LIGHT = "仅规范标题"
 MANUAL = "按需排版"
-BUILTINS = (DEFAULT, ENGINEERING, LIGHT, MANUAL)
+ENGINEERING_MATH = "工程图表与公式"
+BUILTINS = (DEFAULT, ENGINEERING, LIGHT, MANUAL, ENGINEERING_MATH)
 DESCRIPTIONS = {
     DEFAULT: "黑白学术版式，区分标题层级、图表题注和参考文献。保留原有分节与页边距。",
     ENGINEERING: "黑字，正文小四宋体，前三层标题四号黑体，题注居中。横向分节自动调换页边距。",
+    ENGINEERING_MATH: "黑字工程稿。图1、表2-1 后留一格，保留原编号。独立 Word 公式小四、居中，可分离的编号靠右。",
     LIGHT: "只规范一至九级标题的字体、间距与大纲级别，不改动正文和图表。",
     MANUAL: "从原稿开始。选中要调整的类别，再打开样式开关，适合已有严格规范的文稿。",
 }
@@ -108,12 +112,24 @@ class Options:
     add_figure: bool = False
     add_table: bool = False
     chapter: bool = False
+    figcap_label_gap: str = "keep"
+    figcap_title_gap: str = "keep"
+    figcap_join: str = "keep"
+    tabcap_label_gap: str = "keep"
+    tabcap_title_gap: str = "keep"
+    tabcap_join: str = "keep"
     heading_outline: bool = True
     protect_front: bool = True
     protect_formula: bool = True
     space_equations: bool = False
     equation_before: float = 6
     equation_after: float = 6
+    equation_align: str = "keep"
+    equation_number_right: bool = False
+    equation_keep: bool = False
+    equation_minimum: float = 0
+    equation_size: float = 0
+    space_image_equations: bool = True
     skip_first: int = 0
     widow: bool = True
 
@@ -182,6 +198,25 @@ def _engineering():
 
 
 def preset(name=DEFAULT):
+    if name == ENGINEERING_MATH:
+        p = _engineering()
+        p.name = name
+        p.settings = replace(
+            p.settings,
+            figcap_label_gap="none",
+            tabcap_label_gap="none",
+            figcap_title_gap="one",
+            tabcap_title_gap="one",
+            chapter=True,
+            equation_align="center",
+            equation_size=12,
+            equation_minimum=16,
+            equation_number_right=True,
+            equation_keep=True,
+            space_equations=True,
+            space_image_equations=False,
+        )
+        return p
     if name == ENGINEERING:
         return _engineering()
     base = Rule(color="000000")
@@ -200,7 +235,15 @@ def preset(name=DEFAULT):
         keep_lines=True,
     )
     cap = Rule(
-        size=10.5, align="center", before=5, after=6, indent=0, line=1.15, bold="off", italic="off", color="000000"
+        size=10.5,
+        align="center",
+        before=5,
+        after=6,
+        indent=0,
+        line=1.15,
+        bold="off",
+        italic="off",
+        color="000000",
     )
     rules = {
         "title": replace(h, size=18, before=6, after=14),
@@ -223,7 +266,9 @@ def preset(name=DEFAULT):
         "tabcap": replace(cap, next=True),
         "cell": replace(base, size=10.5, align="keep", before=2, after=2, line=1.1, indent=0),
         "ref_head": replace(h),
-        "ref": replace(base, size=10.5, align="left", indent=None, line=1.2, before=0, after=3, keep_lines=True),
+        "ref": replace(
+            base, size=10.5, align="left", indent=None, line=1.2, before=0, after=3, keep_lines=True
+        ),
         "appendix": replace(h, align="left"),
     }
     if name in (LIGHT, MANUAL):
@@ -310,7 +355,18 @@ def from_data(d: dict) -> Profile:
             setattr(p.settings, k, _number(v, 0, 25, k))
         elif k in ("equation_before", "equation_after"):
             setattr(p.settings, k, _number(v, 0, 200, k))
-        elif k in ("table_align", "picture_align"):
+        elif k == "equation_minimum":
+            p.settings.equation_minimum = _number(v, 0, 200, k)
+        elif k == "equation_size":
+            size = _number(v, 0, 96, k)
+            if 0 < size < 1:
+                raise ValueError("独立公式字号应为 0（保留）或 1 到 96 磅。")
+            p.settings.equation_size = round(size * 2) / 2
+        elif k in ("figcap_label_gap", "figcap_title_gap", "tabcap_label_gap", "tabcap_title_gap"):
+            setattr(p.settings, k, _enum(v, GAPS, k))
+        elif k in ("figcap_join", "tabcap_join"):
+            setattr(p.settings, k, _enum(v, JOINS, k))
+        elif k in ("table_align", "picture_align", "equation_align"):
             setattr(p.settings, k, _enum(v, ("keep", "left", "center", "right"), k))
         elif k == "skip_first":
             p.settings.skip_first = int(_number(v, 0, 9999, k))
@@ -377,7 +433,9 @@ def read_templates(path: Path):
     entries = d.get("templates", d)
     if not isinstance(entries, dict) or not entries:
         raise ValueError("模板文件里没有可用方案。")
-    return [from_data(o) if "schema" in o else legacy(k, o) for k, o in entries.items() if isinstance(o, dict)]
+    return [
+        from_data(o) if "schema" in o else legacy(k, o) for k, o in entries.items() if isinstance(o, dict)
+    ]
 
 
 def pretty_size(size):

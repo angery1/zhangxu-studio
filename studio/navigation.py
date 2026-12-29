@@ -154,7 +154,9 @@ class NavDelegate(QStyledItemDelegate):
             offset = min(28, max(0, (level - 1)) * 6)
             if level and b.id in self.parents:
                 glyph_name = "right" if b.id in self.closed else "down"
-                p.drawPixmap(x + offset - 4, y + (h - 14) // 2, pixmap(glyph_name, A if selected else SUB, 14))
+                p.drawPixmap(
+                    x + offset - 4, y + (h - 14) // 2, pixmap(glyph_name, A if selected else SUB, 14)
+                )
             if level:
                 offset += 13
             text = b.display
@@ -224,7 +226,9 @@ class NavDelegate(QStyledItemDelegate):
                 )
             draw_text(p, QRect(x, y + 24, w, 23), b.display, 13, color, 500 if selected else 400)
         if b.review:
-            p.drawPixmap(x + w - 16, y + (h - 14) // 2 if self.compact else y + 6, pixmap("alert", ORANGE, 14))
+            p.drawPixmap(
+                x + w - 16, y + (h - 14) // 2 if self.compact else y + 6, pixmap("alert", ORANGE, 14)
+            )
         p.restore()
 
 
@@ -234,6 +238,7 @@ class Navigation(QWidget):
     hide_requested = pyqtSignal()
     keep_requested = pyqtSignal(list, bool)
     classify_requested = pyqtSignal(list, str)
+    style_requested = pyqtSignal(list)
 
     def __init__(self):
         super().__init__()
@@ -368,7 +373,9 @@ class Navigation(QWidget):
             last = -1
             for page in range(view.num_pages):
                 heads = [
-                    i for i in view.anchor.pages.get(page, {}) if i < len(self.blocks) and self.blocks[i].heading
+                    i
+                    for i in view.anchor.pages.get(page, {})
+                    if i < len(self.blocks) and self.blocks[i].heading
                 ]
                 self.reading_pages[page] = min(heads, default=last)
                 last = max(heads, default=last)
@@ -494,6 +501,9 @@ class Navigation(QWidget):
                 i for i in editable if self.blocks[i].kind == "paragraph" and self.blocks[i].role != "picture"
             ]
             if candidates:
+                m.addAction("应用自定义风格…    Ctrl+J").triggered.connect(
+                    lambda: self.style_requested.emit(candidates)
+                )
                 sub = m.addMenu("指定段落类别")
                 for role in (
                     "body",
@@ -652,7 +662,8 @@ class Navigation(QWidget):
                     continue
             if (
                 keyword
-                and keyword not in (b.display + " " + b.text + " " + LABELS[b.role] + " " + b.style).casefold()
+                and keyword
+                not in (b.display + " " + b.text + " " + LABELS[b.role] + " " + b.style).casefold()
             ):
                 continue
             ids.append(b.id)

@@ -43,6 +43,7 @@ SP = QSizePolicy.Policy
 
 # Stroke paths are drawn on a 24-unit grid and rasterised at the device scale.
 PATHS = {
+    "download": "M12 3V15 M7 10L12 15L17 10 M4 15V19Q4 21 6 21H18Q20 21 20 19V15",
     "read": "M12 6Q7 2 2 5V19Q7 16 12 20Q17 16 22 19V5Q17 2 12 6V20 M5.3 9Q7.2 8 9 9 M15 9Q17 8 18.7 9",
     "library": "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
     "spark": "M10 3L12.3 10L19 12L12.3 14L10 21L7.8 14L1.5 12L7.8 10Z M18 2V8 M15 5H21 M19 17V21M17 19H21",
@@ -463,7 +464,8 @@ def init_ui(app: QApplication):
     app.setStyle(QStyleFactory.create("Fusion"))
     fonts = QFontDatabase.families()
     FAMILY = next(
-        (x for x in ("MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC") if x in fonts), "Segoe UI"
+        (x for x in ("MiSans", "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC") if x in fonts),
+        "Segoe UI",
     )
     app.setFont(ui_font(14))
     app.setWindowIcon(icon("logo", size=48))

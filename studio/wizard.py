@@ -41,6 +41,7 @@ from .presets import ENGINEERING, DEFAULT, MANUAL, HEADINGS, LABELS, DESCRIPTION
 from .specimens import typeface
 from .library import RuleRow, rule_info
 from .inspector import Inspector
+from .captions import example
 
 STEPS = (
     ("选择起点", "选择一套基础格式", "可以在不同起点间切换，各自的调整会保留到关闭向导。"),
@@ -54,7 +55,13 @@ STEPS = (
 CHOICES = {
     2: [("body", "正文"), ("title", "文稿标题")],
     3: [(k, k[1:], "", v) for k, v in HEADINGS.items()],
-    4: [("object", "图表布局"), ("math", "公式"), ("figcap", "图题"), ("tabcap", "表题"), ("cell", "表内文字")],
+    4: [
+        ("object", "图表布局"),
+        ("math", "公式"),
+        ("figcap", "图题"),
+        ("tabcap", "表题"),
+        ("cell", "表内文字"),
+    ],
     5: [
         ("abstract_head", "摘要标题"),
         ("abstract", "摘要正文"),
@@ -137,7 +144,11 @@ class Sheet(QFrame):
             nonlocal y
             r = self.profile.rules[key]
             fs = max(11, min(35, r.size * 1.27)) if r.enabled else 14
-            font = typeface(r.cn, r.en, round(fs), r.bold == "on", r.italic == "on") if r.enabled else ui_font(14)
+            font = (
+                typeface(r.cn, r.en, round(fs), r.bold == "on", r.italic == "on")
+                if r.enabled
+                else ui_font(14)
+            )
             p.setFont(font)
             fm = QFontMetricsF(font)
             h = (
@@ -149,7 +160,9 @@ class Sheet(QFrame):
             )
             h = max(fs * 1.18, min(54, h)) if r.enabled else 22
             delta = lambda k: (
-                min(28, getattr(r, k) * (fs if getattr(r, k + "_unit") == "line" else 1.12)) if r.enabled else 0
+                min(28, getattr(r, k) * (fs if getattr(r, k + "_unit") == "line" else 1.12))
+                if r.enabled
+                else 0
             )
             y += delta("before")
             indent = min(width * 0.42, max(0, (r.indent or 0) * fs)) if r.enabled else 0
@@ -187,7 +200,9 @@ class Sheet(QFrame):
             p.drawLine(QPointF(x, y), QPointF(x, y + 69))
             p.drawLine(QPointF(x, y + 69), QPointF(x + w, y + 69))
             for i, v in enumerate((0.26, 0.51, 0.38, 0.68, 0.57, 0.88, 0.71, 0.92)):
-                p.fillRect(QRectF(x + w * (i + 0.32) / 8, y + 69 - 66 * v, w * 0.07, 66 * v), QColor("#3B424A"))
+                p.fillRect(
+                    QRectF(x + w * (i + 0.32) / 8, y + 69 - 66 * v, w * 0.07, 66 * v), QColor("#3B424A")
+                )
             y += 78
 
         def table():
@@ -225,7 +240,18 @@ class Sheet(QFrame):
             table()
         elif self.active in HEADINGS:
             for i, name in enumerate(
-                ("试验条件", "采样设置", "记录窗口", "时间间隔", "计算方法", "边界校验", "分组", "基准", "复核"), 1
+                (
+                    "试验条件",
+                    "采样设置",
+                    "记录窗口",
+                    "时间间隔",
+                    "计算方法",
+                    "边界校验",
+                    "分组",
+                    "基准",
+                    "复核",
+                ),
+                1,
             ):
                 para("h" + str(i), ("一、" if i == 1 else ".".join(["1"] * i) + "   ") + name)
                 if i == 2:
@@ -237,16 +263,24 @@ class Sheet(QFrame):
             if self.active == "math":
                 y += options.equation_before if options.space_equations else 2
                 highlight(y, 36)
-                p.setFont(typeface("宋体", "Cambria Math", 19))
-                p.setPen(QColor("#18202B"))
-                p.drawText(
-                    QRectF(left, y, width, 36), Qt.AlignmentFlag.AlignCenter, "Δt = tₖ − tₖ₋₁             (1)"
+                p.setFont(
+                    typeface("宋体", "Cambria Math", min(30, round((options.equation_size or 12) * 1.55)))
                 )
+                p.setPen(QColor("#18202B"))
+                area = QRectF(left, y, width, 36)
+                align = {"left": Qt.AlignmentFlag.AlignLeft, "right": Qt.AlignmentFlag.AlignRight}.get(
+                    options.equation_align, Qt.AlignmentFlag.AlignHCenter
+                )
+                if options.equation_number_right:
+                    p.drawText(area, Qt.AlignmentFlag.AlignCenter, "Δt = tₖ − tₖ₋₁")
+                    p.drawText(area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "(2-1)")
+                else:
+                    p.drawText(area, align | Qt.AlignmentFlag.AlignVCenter, "Δt = tₖ − tₖ₋₁    (2-1)")
                 y += 36 + (options.equation_after if options.space_equations else 3)
             if self.active not in ("cell", "tabcap"):
                 chart()
-                para("figcap", "图 1  观测窗口内的采样偏差")
-            para("tabcap", "表 1  区间统计结果")
+                para("figcap", example("figcap", options))
+            para("tabcap", example("tabcap", options))
             table()
             para("body", "回放结果与输入样本保持一致。")
         p.setClipping(False)
@@ -467,7 +501,9 @@ class TemplateWizard(QDialog):
         main.addLayout(footer)
         QShortcut(QKeySequence("Ctrl+P"), self, activated=self.show_sheet)
         QShortcut(QKeySequence("Alt+Left"), self, activated=lambda: self.goto(max(0, self.step - 1)))
-        QShortcut(QKeySequence("Alt+Right"), self, activated=lambda: self.goto(min(len(STEPS) - 1, self.step + 1)))
+        QShortcut(
+            QKeySequence("Alt+Right"), self, activated=lambda: self.goto(min(len(STEPS) - 1, self.step + 1))
+        )
 
     def _math_panel(self):
         self.editor.stack.widget(1).widget().layout().removeWidget(self.editor.equation_section)
@@ -629,7 +665,9 @@ class TemplateWizard(QDialog):
         if mode in p.rules:
             rule = p.rules[mode]
             self.key_title.setText(LABELS[mode])
-            self.key_info.setText("\n".join(rule_info(rule)) if rule.enabled else "保留原稿中的字体和段落格式。")
+            self.key_info.setText(
+                "\n".join(rule_info(rule)) if rule.enabled else "保留原稿中的字体和段落格式。"
+            )
         elif mode == "layout":
             self.key_title.setText("页边距")
             self.key_info.setText(
@@ -645,11 +683,14 @@ class TemplateWizard(QDialog):
             )
         elif mode == "math":
             self.key_title.setText("独立公式")
-            self.key_info.setText(
-                f"段前 {o.equation_before:g} 磅，段后 {o.equation_after:g} 磅。"
-                if o.space_equations
-                else "保留原有间距、对齐、编号和公式结构。"
-            )
+            details = []
+            if o.equation_number_right:
+                details.append("公式居中，已有编号靠右")
+            if o.equation_size:
+                details.append(f"原生公式 {o.equation_size:g} 磅")
+            if o.space_equations:
+                details.append(f"段前 {o.equation_before:g} 磅，段后 {o.equation_after:g} 磅")
+            self.key_info.setText(" · ".join(details) or "保留数学内容与原有编号。")
         else:
             self.key_title.setText(p.name if self.step == 0 else "保存到本机方案库")
             self.key_info.setText(
@@ -660,6 +701,8 @@ class TemplateWizard(QDialog):
 
     def edit(self, scope, k, v):
         owner = self.draft.settings if scope == "options" else self.draft.rules[scope]
+        if scope == "options" and k == "space_equations" and v:
+            owner.space_image_equations = False
         setattr(owner, k, v)
         self.refresh()
 
