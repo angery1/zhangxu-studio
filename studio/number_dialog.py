@@ -3,14 +3,25 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from collections import Counter
+from collections import Counter, defaultdict
 from html import escape
 import re
 from PyQt6.QtCore import Qt, QAbstractTableModel, QModelIndex
 from PyQt6.QtGui import QColor, QKeySequence, QShortcut
-from PyQt6.QtWidgets import QDialog, QFrame, QLineEdit, QTableView, QHeaderView, QAbstractItemView
+from PyQt6.QtWidgets import (
+    QScrollArea,
+    QWidget,
+    QLayout,
+    QDialog,
+    QFrame,
+    QLineEdit,
+    QTableView,
+    QHeaderView,
+    QAbstractItemView,
+)
 
 from .themes import skin, tone
+from .target_picker import TargetCombo, chapter, context_parts
 from .visual import (
     A,
     GREEN,
@@ -38,12 +49,6 @@ NAMES = {
     "counter": "独立序号",
 }
 ROLE = {"figcap": "图题", "tabcap": "表题", "equation": "公式"}
-
-
-def chapter(t):
-    return (
-        ("第 " + t.chapter + " 章" if t.chapter.isdigit() else "附录 " + t.chapter) if t.chapter else "未分章"
-    )
 
 
 def title(row):
@@ -82,12 +87,23 @@ class ReviewModel(QAbstractTableModel):
         t = row.token
         col = idx.column()
         if role == Qt.ItemDataRole.DisplayRole:
+            if col == 4:
+                i = idx.row()
+                if t.kind in ("manual", "word") and (
+                    (i and self.rows[i - 1].token.block == t.block)
+                    or (i + 1 < len(self.rows) and self.rows[i + 1].token.block == t.block)
+                ):
+                    # 同一段有多处引用时直接显示命中所在的分句，右侧仍保留完整语境。
+                    left, term, right = context_parts(t)
+                    left = re.split(r"[。！？；，;,!?]", left)[-1]
+                    right = re.split(r"(?<=[。！？；，;,!?])", right, 1)[0]
+                    return (left + term + right).strip()
+                return t.context
             return (
                 chapter(t),
                 title(row),
                 t.label,
                 ("待确认" if row.pending else "保留" if row.kept else row.after),
-                t.context,
             )[col]
         if role == Qt.ItemDataRole.ToolTipRole:
             return f"第 {t.block + 1} 项  ·  {chapter(t)}\n{t.context}\n{row.why}"
@@ -207,7 +223,18 @@ class NumberDialog(QDialog):
         content.addWidget(self.list, 1)
         self.panel = setname(QFrame(), "well")
         self.panel.setFixedWidth(300)
-        info = box(self.panel, True, margin=(16, 14, 16, 14), gap=8)
+        self.panel_layout = box(self.panel, True, margin=(16, 14, 16, 14), gap=8)
+        self.context_area = QScrollArea()
+        self.context_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.context_area.setWidgetResizable(True)
+        self.context_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        context = QWidget()
+        self.context_layout = info = box(context, True, gap=8)
+        info.setSizeConstraint(QLayout.SizeConstraint.SetMinimumSize)
+        self.context_area.setWidget(context)
+        self.context_area.viewport().setAutoFillBackground(False)
+        context.setAutoFillBackground(False)
+        self.panel_layout.addWidget(self.context_area, 1)
         self.which = label("", "caption")
         info.addWidget(self.which)
         self.transition = label("", "title")
@@ -217,14 +244,17 @@ class NumberDialog(QDialog):
         self.detail = label("")
         self.detail.setTextFormat(Qt.TextFormat.RichText)
         self.detail.setWordWrap(True)
-        self.detail.setMinimumHeight(43)
+        self.detail.setMinimumHeight(20)
         self.detail.setSizePolicy(SP.Ignored, SP.Preferred)
         self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         info.addWidget(self.detail)
         self.why = label("", "caption")
         self.why.setWordWrap(True)
         self.why.setSizePolicy(SP.Ignored, SP.Preferred)
+        self.why.setTextFormat(Qt.TextFormat.PlainText)
         info.addWidget(self.why)
+        info.addStretch()
+        info = self.panel_layout
         self.matches = []
         self.shortcuts = []
         for pos in range(2):
@@ -235,16 +265,20 @@ class NumberDialog(QDialog):
             btn.clicked.connect(lambda checked=False, i=pos: self._candidate(i))
             info.addWidget(btn)
             self.shortcuts.append(btn)
-        self.pick = Combo()
+        self.pick = TargetCombo(data.chapters)
+        self.by_number = defaultdict(list)
+        for item in self.catalog.targets:
+            if item.kind == "target" and not item.parent:
+                self.by_number[item.role, item.key].append(item.code)
         self.pick.setSizePolicy(SP.Ignored, SP.Fixed)
         self.pick.setAccessibleName("选择实际引用目标")
         self.pick.activated.connect(self._picked)
         info.addWidget(self.pick)
         self.target = label("", "captionDark")
         self.target.setWordWrap(True)
+        self.target.setTextFormat(Qt.TextFormat.PlainText)
         self.target.setSizePolicy(SP.Ignored, SP.Preferred)
         info.addWidget(self.target)
-        info.addStretch()
         self.resolve = button("采用该目标", kind="primary")
         self.resolve.clicked.connect(self.resolve_row)
         info.addWidget(self.resolve)
@@ -267,6 +301,10 @@ class NumberDialog(QDialog):
         self.clear.setVisible(bool(saved))
         self.clear.clicked.connect(self.remove)
         row.addWidget(self.clear)
+        self.batch = button("按章核对", kind="flat")
+        self.batch.setToolTip("先查看同号引用和本章目标，勾选确认后再采用。")
+        self.batch.clicked.connect(self.review_chapters)
+        row.addWidget(self.batch)
         self.stat = label("", "caption")
         self.stat.setSizePolicy(SP.Ignored, SP.Preferred)
         row.addWidget(self.stat, 1)
@@ -303,6 +341,11 @@ class NumberDialog(QDialog):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        compact = self.height() < 625
+        vpad = 9 if compact else 14
+        self.panel_layout.setContentsMargins(14, vpad, 14, vpad)
+        self.panel_layout.setSpacing(5 if compact else 8)
+        self.context_layout.setSpacing(4 if compact else 8)
         self.panel.setFixedWidth(300 if self.width() >= 985 else 258)
         self._show_choices()
         if self.current() and self.pick.count():
@@ -310,7 +353,7 @@ class NumberDialog(QDialog):
         for j, n in enumerate([76, 88, 100, 100] if self.width() > 955 else [59, 73, 75, 75]):
             self.list.setColumnWidth(j, n)
 
-    def rebuild(self, *_, select=None):
+    def rebuild(self, *_, select=None, advance=None):
         roles = [k for k, v in self.scope.items() if v.isChecked()]
         if not roles:
             trigger = self.sender()
@@ -344,11 +387,14 @@ class NumberDialog(QDialog):
         ):
             self.filter.buttons[key].setText(f"{txt} {remaining if key == 'pending' else count[key]}")
         s = self.plan.stats()
-        self.submit.setEnabled(
-            not remaining
-            and (bool(self.plan.changed) or bool(self.saved and self.saved != self.plan.options))
+        self.can_submit = not remaining and (
+            bool(self.plan.changed) or bool(self.saved and self.saved != self.plan.options)
         )
+        self.submit.setEnabled(self.can_submit)
         self.back.setEnabled(bool(self.steps))
+        proposed = sum(bool(r.suggestion) for r in self.plan.rows)
+        self.batch.setVisible(proposed >= 2)
+        self.batch.setText(f"按章核对 {proposed} 处")
         self.next.setVisible(bool(remaining))
         self.stat.setText(
             f"改 {s['renumbered']} 个编号   ·   同步 {s['manual_refs'] + s['word_refs']} 处引用   ·   保留 {s['numbers_kept']} 处"
@@ -358,7 +404,9 @@ class NumberDialog(QDialog):
         self.stat.setToolTip(self.stat.text() + "。自动目录、脚注、文本框与修订请在 Word 复核。")
         if self.filter.value() == "pending" and not remaining:
             self.filter.set("all")
-        if self.default_focus and remaining:
+        if advance is not None and remaining:
+            select = self._after(advance)
+        elif self.default_focus and remaining:
             select = self.plan.pending[0].token.code
         self.default_focus = False
         self.refresh(select=select)
@@ -391,13 +439,18 @@ class NumberDialog(QDialog):
 
     def show_row(self, *_):
         r = self.current()
-        self.pick.clear()
+        self.submit.setEnabled(self.can_submit)
+        self.batch.setEnabled(True)
+        self.context_area.verticalScrollBar().setValue(0)
+        self.pick.reset()
         self.matches = []
+        self.target.setToolTip("")
         for w in (*self.shortcuts, self.keep, self.restore, self.resolve, self.pick, self.target):
             w.hide()
         if r is None:
             self.which.setText("没有匹配项")
             self.transition.setText("调整查找范围" if self.plan.rows else "还没有可重排的编号")
+            self.detail.setToolTip("")
             self.detail.setText(
                 "切换到「全部」，或更换关键词。"
                 if self.plan.rows
@@ -412,10 +465,10 @@ class NumberDialog(QDialog):
         )
         if t.kind == "counter" and t.issue:
             self.transition.setText("共用序列   ·   请整组保留" if r.pending else "已整组保留")
-        a = t.snippet_at
-        z = a + len(re.sub(r"\s+", " ", t.old))
-        msg = t.context
-        self.detail.setText(escape(msg[:a]) + "<b><u>" + escape(msg[a:z]) + "</u></b>" + escape(msg[z:]))
+        left, term, right = context_parts(t)
+        self.detail.setText(
+            escape(left) + f'<b style="color:{tone(A)}"><u>{escape(term)}</u></b>' + escape(right)
+        )
         self.detail.setToolTip(t.context)
         self.why.setText(r.why)
         self.keep.setVisible(
@@ -447,14 +500,14 @@ class NumberDialog(QDialog):
             self.target.setText("书签目标   ·   " + self.plan.targets[t.pinned].token.context[:42])
             self.target.show()
             return
-        self.pick.addItem("选择实际引用目标…", "")
-        self.matches = [i for i in r.options if self.plan.targets[i].token.key == t.key] if r.pending else []
-        for key in sorted(r.options, key=lambda x: self.plan.targets[x].token.key != t.key):
-            choice = self.plan.targets[key]
-            obj = choice.token
-            self.pick.addItem(f"{choice.after}   ·   {chapter(obj)}   ·   {obj.context[:36]}", key)
-            self.pick.setItemData(self.pick.count() - 1, obj.context, Qt.ItemDataRole.ToolTipRole)
-        self.pick.choose(r.target or "")
+        same = self.by_number.get((t.role, t.key), ())
+        if t.kind == "continuation":
+            same = [key for key in same if self.plan.targets[key].token.block < t.block]
+        if len(same) > 2:
+            # 只调整建议次序，绝不替用户确认跨章重号。
+            same = sorted(same, key=lambda k: self.plan.targets[k].token.section != t.section)
+        self.matches = list(same) if r.pending else []
+        self.pick.bind(self.plan.targets, r.options, same, r.target)
         self.pick.show()
         self.resolve.show()
         self.resolve.setText("采用该目标")
@@ -476,7 +529,13 @@ class NumberDialog(QDialog):
                 btn.setToolTip(obj.context)
                 btn.setChecked(self.pick.currentData() == key)
         if len(self.matches) > 1 and self.pick.count():
-            self.pick.setItemText(0, "更多目标…" if visible else "选择实际引用目标…")
+            self.pick.placeholder(
+                f"查找目标 · {len(self.matches)} 处同号"
+                if len(self.matches) > 2
+                else "更多目标…"
+                if visible
+                else "选择实际引用目标…"
+            )
 
     def _candidate(self, i):
         if i < len(self.matches):
@@ -485,19 +544,29 @@ class NumberDialog(QDialog):
 
     def _picked(self, *_):
         key = self.pick.currentData()
-        self.resolve.setEnabled(bool(key))
-        self.target.setVisible(bool(key) and not (self.height() >= 685 and key in self.matches[:2]))
+        row = self.current()
+        alternate = bool(key and row and key != row.target)
+        self.resolve.setEnabled(alternate)
+        self.batch.setEnabled(not alternate)
+        self.resolve.setText("目标已采用" if key and not alternate else "采用该目标")
+        self.submit.setEnabled(self.can_submit and not alternate)
+        self.target.setVisible(
+            bool(key) and not (self.height() >= 685 and len(self.matches) >= 2 and key in self.matches[:2])
+        )
         for i, btn in enumerate(self.shortcuts):
             btn.setChecked(i < len(self.matches) and key == self.matches[i])
-        row = self.current()
-        if row and row.pending:
+        if row and (row.pending or key):
             self.transition.setText(
                 row.token.label + "   →   " + (self.plan.targets[key].after if key else "待确认")
             )
         if key:
             choice = self.plan.targets[key]
             obj = choice.token
-            self.target.setText(f"{obj.label} → {choice.after}    {obj.context[:38]}")
+            self.target.setText(
+                obj.context[:38]
+                if self.height() < 625
+                else f"{obj.label} → {choice.after}    {obj.context[:38]}"
+            )
             self.target.setToolTip(obj.context)
 
     def resolve_row(self):
@@ -512,40 +581,61 @@ class NumberDialog(QDialog):
         if not r:
             return
         code = r.token.code
-        self.steps.append((code, self.answers.get(code)))
+        self.steps.append({code: self.answers.get(code)})
         if value:
             self.answers[code] = value
         else:
             self.answers.pop(code, None)
-        self.rebuild(select=code)
-        if value and r.pending and self.plan.pending:
-            self.next_issue()
+        # 先记录原稿位置。待确认筛选会在重建后删除已处理行，此时不能再按界面行号前进。
+        if value and r.pending:
+            self.query.blockSignals(True)
+            self.query.clear()
+            self.query.blockSignals(False)
+            if self.filter.value() != "all":
+                self.filter.set("pending")
+            self.rebuild(select=code, advance=(r.token.block, r.token.a))
+        else:
+            self.rebuild(select=code)
+
+    def review_chapters(self):
+        from .reference_review import ReferenceReview
+
+        d = ReferenceReview(self, self.plan)
+        try:
+            if d.exec() != QDialog.DialogCode.Accepted or not d.choices:
+                return
+            self.steps.append({k: self.answers.get(k) for k in d.choices})
+            self.answers.update(d.choices)
+            self.query.clear()
+            self.filter.set("pending")
+            self.rebuild(select=next(iter(d.choices)), advance=(-1, -1))
+        finally:
+            d.deleteLater()
 
     def undo_decision(self):
         if not self.steps:
             return
-        key, value = self.steps.pop()
-        if value:
-            self.answers[key] = value
-        else:
-            self.answers.pop(key, None)
+        before = self.steps.pop()
+        for key, value in before.items():
+            if value:
+                self.answers[key] = value
+            else:
+                self.answers.pop(key, None)
         self.filter.set("all")
         self.query.clear()
-        self.rebuild(select=key)
+        self.rebuild(select=next(iter(before)))
+
+    def _after(self, position):
+        pending = self.plan.pending
+        return next(
+            (r.token.code for r in pending if (r.token.block, r.token.a) > position), pending[0].token.code
+        )
 
     def next_issue(self):
         row = self.current()
-        pending = self.plan.pending
-        if not pending:
+        if not self.plan.pending:
             return
-        key = next(
-            (
-                x.token.code
-                for x in pending
-                if not row or (x.token.block, x.token.a) > (row.token.block, row.token.a)
-            ),
-            pending[0].token.code,
-        )
+        key = self._after((row.token.block, row.token.a) if row else (-1, -1))
         self.query.clear()
         if self.filter.value() != "all":
             self.filter.set("pending")
@@ -557,6 +647,9 @@ class NumberDialog(QDialog):
 
     def commit(self):
         if not self.submit.isEnabled():
+            if self.pick.isVisible() and self.resolve.isEnabled():
+                self.resolve_row()
+                return
             self.next_issue()
             return
         self.output = deepcopy(self.plan.options)

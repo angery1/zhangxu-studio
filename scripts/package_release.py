@@ -34,6 +34,7 @@ def offline_guide(check):
         "formula-settings",
         "symbol",
         "renumber",
+        "chapter-review",
         "focus-links",
         "focus-math",
         "themes",
@@ -144,6 +145,8 @@ def prepare(app, check):
     shutil.copyfile(ASSETS / "renumber.docx", examples / "10 跨章编号与手打引用.docx")
     shutil.copyfile(check / "numbered.docx", examples / "11 选择第二章后的结果.docx")
     shutil.copyfile(ROOT / "docs" / "numbering-comparison.pdf", examples / "12 三页编号对照.pdf")
+    shutil.copyfile(ROOT / "docs" / "chapter-review.docx", examples / "13 按章核对练习.docx")
+    shutil.copyfile(ROOT / "docs" / "chapter-result.docx", examples / "14 按章核对示例结果.docx")
     licenses(app / "第三方许可")
     from studio.installer import make_manifest
 

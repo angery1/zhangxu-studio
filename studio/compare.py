@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QProgressBar,
     QTextBrowser,
 )
+from .media import inline_marker
 from .visual import (
     box,
     label,
@@ -87,7 +88,7 @@ def number_markers(doc, page, b, side, location):
     """只标记能在该段定位附近严格复现的编号。段落重复且无法区分时退回段落节选。"""
     if not b.number_ranges or b.role == "equation" or b.math_kind == "numbered":
         return ()
-    text = b.number_text.replace("〔公式〕", "") if side else b.text
+    text = b.number_text.replace(inline_marker(b), "") if side else b.text
     sample = clean_text(text)
     if len(sample) < 2:
         return ()
@@ -326,15 +327,16 @@ def text_excerpt(content, b, after):
     if not b.number_ranges or len(content) > 64000:
         return plain(content)
     sample = b.number_text if after else (b.number_source or b.text)
-    source = clean_text(sample.replace("〔公式〕", ""))
+    marker = inline_marker(b)
+    source = clean_text(sample.replace(marker, ""))
     norm = []
     indexes = []
     skip_to = 0
     for pos, c in enumerate(content):
         if pos < skip_to:
             continue
-        if c == "〔" and content.startswith("〔公式〕", pos):
-            skip_to = pos + 4
+        if c == "〔" and content.startswith(marker, pos):
+            skip_to = pos + len(marker)
             continue
         for char in unicodedata.normalize("NFKC", c).lower():
             if char.isalnum():

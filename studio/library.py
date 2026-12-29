@@ -501,7 +501,7 @@ class ProfileLibrary(QDialog):
             for key, txt in (
                 ("equation_number_right", "公式居中，编号靠右"),
                 ("fit_objects", "宽图表适应版心"),
-                ("keep_small", "短表尽量同页"),
+                ("keep_small", "短表与说明同页" if s.keep_table_notes else "短表尽量同页"),
                 ("rotate_margins", "横页交换边距"),
                 ("repeat_header", "跨页重复表头"),
                 ("sync_pages", "核对引用页码"),

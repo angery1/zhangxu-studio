@@ -311,6 +311,7 @@ class NumberEdits:
 
     def __init__(self):
         self.history = {}
+        self.caption_refs = {}  # 已改号的 REF，供排版后按书签核对显示间距。
         self.inserted = []
 
     def _set(self, node, key, value):

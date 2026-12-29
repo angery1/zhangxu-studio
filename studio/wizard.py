@@ -684,6 +684,7 @@ class TemplateWizard(QDialog):
             self.key_info.setText(
                 ("宽图和宽表适应版心。" if o.fit_objects else "保留原有尺寸。")
                 + ("采用三线表。" if o.three_line else "保留表格边框。")
+                + ("短表与说明尽量同页。" if o.keep_small and o.keep_table_notes else "")
             )
         elif mode == "math":
             self.key_title.setText("独立公式")

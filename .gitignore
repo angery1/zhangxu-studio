@@ -40,6 +40,8 @@ templates.json
 last_template.txt
 # 仅公开由仓库生成器制作的内置样稿、核验过的分页及编号对照。
 !/docs/numbering-comparison.pdf
+!/docs/chapter-review.docx
+!/docs/chapter-result.docx
 !/studio/resources/renumber.docx
 !/studio/resources/renumber-before.pdf
 !/studio/resources/renumber-layout.pdf

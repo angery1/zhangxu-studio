@@ -700,3 +700,315 @@ def test_range_review_is_distinct_from_compound_number(tmp_path):
     d.add_paragraph("图1-3 概要")
     p = make_plan(scan(save(tmp_path, d)))
     assert p.pending[0].token.old == "1–3" and "区间" in p.pending[0].why
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "参见文献[3]中的例题。",
+        "参见[1]和[2]，文中没有任何公式编号。",
+        "步骤（1）可得到常规参考值。",
+        "样式（2）中的行距保持不变。",
+        "仪器获得（1）测量结果。",
+        "（1）中心频率和带宽。",
+        "第10式样的外壳。",
+        "矩阵 A(1) 中的三个系数分别对应三个初值。",
+        "本图1:100，比例尺保持不变。",
+        "图1.1 GHz 频段的测量值。",
+    ],
+)
+def test_no_equation_guess_from_citations_lists_and_units(text):
+    assert not list(_mentioned(_fold(text)))
+
+
+@pytest.mark.parametrize(
+    ("text", "expected", "uncertain"),
+    [
+        ("见表1，[3]列出了更多资料。", ["1"], []),
+        ("式[3]给出了取值范围。", ["3"], []),
+        ("联立[1]与[2]得[3]。", ["1", "2", "3"], ["1", "2", "3"]),
+        ("第三式和（2）式", ["三", "2"], ["三", "2"]),
+        ("由第（3）式可知", ["3"], ["3"]),
+        ("式（1）代入（2）可得（3）", ["1", "2", "3"], ["2", "3"]),
+        ("式（1）和（2）得（3）", ["1", "2", "3"], ["2", "3"]),
+        ("由（1）和（2）计算得（3）", ["1", "2", "3"], ["1", "2", "3"]),
+        ("如图1(a)–2(b)所示", ["1", "2"], ["2"]),
+        ("见图1:5 处的标注", ["1"], ["1"]),
+    ],
+)
+def test_equation_context_and_range_need_explicit_review(text, expected, uncertain):
+    hits = list(_mentioned(_fold(text)))
+    assert [text[a:z] for _, a, z, _ in hits] == expected
+    assert [text[a:z] for _, a, z, why in hits if why] == uncertain
+
+
+def test_derivation_only_rewrites_confirmed_numbers(tmp_path):
+    d = Document()
+    d.add_heading("第二章 测量", 1)
+    for i in range(1, 4):
+        math(d.add_paragraph(), i)
+    d.add_paragraph("由第（1）式可知，代入（2）得（3）。参见文献[3]中的例题。")
+    d.add_paragraph("步骤（1）可得到常规参考值。")
+    src = save(tmp_path, d)
+    plan = make_plan(scan(src))
+    assert [r.token.old for r in plan.pending] == ["1", "2", "3"]
+    with pytest.raises(DocumentError):
+        apply(src, plan.options)
+    for r in plan.pending:
+        plan.options["answers"][r.token.code] = (
+            "keep"
+            if r.token.old == "2"
+            else next(k for k in r.options if plan.targets[k].token.old == r.token.old)
+        )
+    result = apply(src, plan.options)
+    assert paragraphs(result.path)[-2:] == [
+        "由第（2-1）式可知，代入（2）得（2-3）。参见文献[3]中的例题。",
+        "步骤（1）可得到常规参考值。",
+    ]
+    baseline = format_document(src, tmp_path / "layout.docx", preset(ENGINEERING_MATH))
+    guard(baseline.path, result.path, [M + "oMath"])
+    assert [t.text for t in read_package(result.path).document.iter(M + "t")] == ["x = 1.1 + 2"] * 3
+
+
+def add_symbol(p):
+    from io import BytesIO
+    from docx.shared import Pt
+    from studio.visual import ASSETS
+
+    with ZipFile(ASSETS / "exercise.docx") as data:
+        photo = data.read("word/media/image1.png")
+    p.add_run().add_picture(BytesIO(photo), width=Pt(10), height=Pt(10))
+
+
+def test_inline_caption_requires_approval_and_preserves_image(tmp_path):
+    d = Document()
+    d.add_heading("第二章 校准", 1)
+    p = d.add_paragraph("图1  窗口参数")
+    add_symbol(p)
+    p.add_run("的变化")
+    d.add_paragraph("如图1所示，采样率保持不变。")
+    src = save(tmp_path, d)
+    before = digest(src)
+    data = scan(src)
+    plan = make_plan(data)
+    assert len(plan.pending) == 1
+    t = plan.pending[0].token
+    assert t.role == "figcap" and t.kind == "target" and t.cautious and not t.issue
+    assert "〔图片符号〕" in t.context and "〔公式〕" not in t.context
+    with pytest.raises(DocumentError):
+        apply(src, plan.options)
+    plan.options["answers"][t.code] = "keep"
+    assert not make_plan(data, plan.options).changed
+    plan.options["answers"][t.code] = "apply"
+    result = apply(src, plan.options)
+    assert paragraphs(result.path)[1:] == ["图2-1  窗口参数的变化", "如图2-1所示，采样率保持不变。"]
+    b = result.blocks[1]
+    assert "〔图片符号〕" in b.number_text and "〔图片符号〕" in b.number_source
+    assert b.assets[0].kind == "symbol"
+    guard(src, result.path, [W + "drawing"])
+    assert digest(src) == before
+
+
+def test_inline_graphic_in_body_is_never_caption_evidence(tmp_path):
+    d = Document()
+    d.add_heading("第二章 校准", 1)
+    for prefix, suffix in [
+        ("表1 ", "中的观测值已经归一化"),
+        ("图1 ", "所示参数变化"),
+        ("表1 ", "的数据"),
+        ("图 2 ", "的峰值保持稳定"),
+    ]:
+        p = d.add_paragraph(prefix)
+        add_symbol(p)
+        p.add_run(suffix)
+    src = save(tmp_path, d)
+    for phase in (True, False):
+        a = analyze(read_package(src), review=phase)
+        assert all(b.role == "body" and b.assets[0].kind == "symbol" for b in a.blocks[1:])
+        assert not catalog(a).targets
+    r = format_document(src, tmp_path / "ordinary.docx", preset(ENGINEERING_MATH))
+    assert all(b.role == "body" and not b.number_text for b in r.blocks[1:])
+    assert paragraphs(r.path) == paragraphs(src)
+    guard(src, r.path, [W + "drawing"])
+
+
+def test_split_reference_around_symbol_is_protected(tmp_path):
+    d = Document()
+    d.add_heading("第二章 校准", 1)
+    d.add_paragraph("图1 数据趋势")
+    p = d.add_paragraph("如图1")
+    add_symbol(p)
+    p.add_run("2所示，采样率保持不变。")
+    src = save(tmp_path, d)
+    plan = make_plan(scan(src))
+    assert len(plan.pending) == 1
+    r = plan.pending[0]
+    assert r.token.issue and not r.options and not r.suggestion
+    plan.options["answers"][r.token.code] = "keep"
+    output = apply(src, plan.options).path
+    assert paragraphs(output)[-1] == paragraphs(src)[-1]
+    guard(src, output, [W + "drawing"])
+
+
+def test_local_review_is_only_a_suggestion_and_excludes_other_chapters(tmp_path):
+    d = Document()
+    d.add_heading("第一章 准备", 1)
+    d.add_paragraph("表1 初始条件")
+    d.add_paragraph("本轮输入见表1。")
+    d.add_heading("第二章 试验", 1)
+    d.add_paragraph("表1 试验结果")
+    d.add_paragraph("观测结果见表1。")
+    d.add_paragraph("另见上章的表1。")
+    d.add_paragraph("前一章中记录的原始数据，" + "包括站点、采样率和采样周期。" * 5 + "请参见表1。")
+    d.add_paragraph("第一章的表1给出了初始条件。")
+    d.add_heading("2.1 表1的说明", 2)
+    d.add_heading("第三章 复核", 1)
+    d.add_paragraph("表1 基准")
+    d.add_paragraph("表1 复核记录")
+    d.add_paragraph("复核结果见表1。")
+    src = save(tmp_path, d)
+    before = digest(src)
+    data = scan(src)
+    plan = make_plan(data)
+    recommendations = [r for r in plan.rows if r.suggestion]
+    assert [(r.token.block, r.suggestion) for r in recommendations] == [(2, "t1"), (5, "t4")]
+    assert all(r.pending and not r.target and not r.changed for r in recommendations)
+    assert plan.options["answers"] == {}
+    assert any(r.token.block == 8 and r.target == "t1" for r in plan.rows)
+    assert {6, 7, 9, 13} <= {r.token.block for r in plan.pending if not r.suggestion}
+    with pytest.raises(DocumentError):
+        apply(src, plan.options)
+    r = recommendations[0]
+    plan.options["answers"][r.token.code] = r.suggestion
+    second = make_plan(data, plan.options)
+    assert [(r.token.block, r.suggestion) for r in second.pending if r.suggestion] == [(5, "t4")]
+    assert len(plan.pending) == len(second.pending) + 1
+    assert digest(src) == before
+
+
+@pytest.mark.parametrize("heading", ["第一章 重名", "试验记录", "附录 A 原始数据"])
+def test_no_group_proposal_for_ambiguous_chapters(tmp_path, heading):
+    d = Document()
+    d.add_heading("第一章 准备", 1)
+    d.add_paragraph("表1 初始条件")
+    d.add_heading(heading, 1)
+    d.add_paragraph("表1 新条件")
+    d.add_paragraph("详见表1。")
+    plan = make_plan(scan(save(tmp_path, d)))
+    assert plan.pending and not any(r.suggestion for r in plan.rows)
+
+
+def test_public_chapter_exercise_and_answer_are_reproducible(tmp_path):
+    from scripts.make_chapter_review import ROOT, create
+
+    practice, answer = create(tmp_path)
+    for item in (practice, answer):
+        with ZipFile(item) as built, ZipFile(ROOT / "docs" / item.name) as shipped:
+            assert shipped.namelist() == built.namelist()
+            assert all(built.read(k) == shipped.read(k) for k in shipped.namelist())
+    plan = make_plan(scan(practice))
+    assert [r.suggestion for r in plan.pending] == ["t10", "t10", "t27", "t27", "", "", "t27"]
+    a = analyze(read_package(answer))
+    assert "1.1 GHz" in a.blocks[6].text
+    assert (
+        a.blocks[68].text
+        == "表2-1给出了各站的总体误差。续表按观测窗列出详情。采样间隔仍按上一章的表1-1确定。"
+    )
+    layout = format_document(practice, tmp_path / "layout.docx", preset(ENGINEERING_MATH))
+    guard(practice, answer, [W + "bookmarkStart", W + "bookmarkEnd", W + "pgSz"])
+    guard(layout.path, answer, [W + "sectPr", W + "drawing", M + "oMath"])
+
+
+@pytest.mark.parametrize(
+    ("label", "gap", "mode", "wanted"),
+    [
+        ("表", " ", "none", ""),
+        ("图", "　", "one", " "),
+        ("表", "", "wide", "　"),
+        ("图", " ", "keep", " "),
+    ],
+)
+def test_ref_spacing_matches_only_confirmed_whole_bookmark(tmp_path, label, gap, mode, wanted):
+    d = Document()
+    d.add_heading("第二章 数据", 1)
+    p = d.add_paragraph()
+    ET.SubElement(p._p, W + "bookmarkStart", {W + "id": "1", W + "name": "Label"})
+    p.add_run(label + gap)
+    ET.SubElement(p._p, W + "bookmarkStart", {W + "id": "2", W + "name": "Num"})
+    field(p, "SEQ " + label, "1")
+    ET.SubElement(p._p, W + "bookmarkEnd", {W + "id": "2"})
+    ET.SubElement(p._p, W + "bookmarkEnd", {W + "id": "1"})
+    p.add_run(" 采样条件")
+    old = label + gap + "1"
+    p = d.add_paragraph("核对")
+    field(p, r"REF Label \h", old)
+    p.add_run("、")
+    simple = ET.SubElement(p._p, W + "fldSimple", {W + "instr": r"REF Label \h"})
+    for s in [label, gap, "1"]:
+        ET.SubElement(ET.SubElement(simple, W + "r"), W + "t").text = s
+    p.add_run("和手打" + old + "，另见" + label + " ")
+    field(p, r"REF Num \h", "1")
+    p.add_run("。")
+    src = save(tmp_path, d)
+    before = digest(src)
+    prof = preset(ENGINEERING_MATH)
+    setattr(prof.settings, ("tabcap" if label == "表" else "figcap") + "_label_gap", mode)
+    default = format_document(src, tmp_path / "default.docx", prof)
+
+    def text(path):
+        return [Tape(p).text for p in read_package(path).document.iter(W + "p")]
+
+    assert text(default.path)[2] == text(src)[2]
+    plan = make_plan(scan(src))
+    assert not plan.pending
+    result = format_document(src, tmp_path / "numbered.docx", prof, numbering=plan.options)
+    ref = label + wanted + "2-1"
+    typed = label + gap + "2-1"
+    expected = f"核对{ref}、{ref}和手打{typed}，另见{label} 2-1。"
+    assert text(result.path)[1:] == [ref + " 采样条件", expected]
+    assert result.blocks[2].number_text == expected
+    assert len(result.blocks[2].number_ranges) == 4
+    assert result.stats["word_refs"] == 3 and result.stats["manual_refs"] == 1
+    assert result.stats.get("ref_gaps", 0) == (2 if gap != wanted else 0)
+    assert digest(src) == before
+    guard(
+        src,
+        result.path,
+        [W + "bookmarkStart", W + "bookmarkEnd", W + "fldChar", W + "instrText"],
+    )
+    assert not make_plan(scan(result.path)).changed
+
+
+def test_ref_gap_protects_locked_mismatched_and_extended_labels(tmp_path):
+    d = Document()
+    d.add_heading("第二章 记录", 1)
+    p = d.add_paragraph()
+    for i, name in enumerate(["Full", "Tag"]):
+        ET.SubElement(p._p, W + "bookmarkStart", {W + "id": str(i), W + "name": name})
+    p.add_run("表 1")
+    ET.SubElement(p._p, W + "bookmarkEnd", {W + "id": "1"})
+    p.add_run(" 站点列表")
+    ET.SubElement(p._p, W + "bookmarkEnd", {W + "id": "0"})
+    p = d.add_paragraph("先看")
+    field(p, r"REF Tag \h", "表 1")
+    p.add_run("，还可对照")
+    field(p, r"REF Full \h", "表 1 站点列表")
+    p.add_run("，缓存不同")
+    field(p, r"REF Tag \h", "表　1")
+    p.add_run("，锁定")
+    field(p, r"REF Tag \h", "表 1")
+    list(p._p.iter(W + "fldChar"))[-3].set(W + "fldLock", "true")
+    p.add_run("。")
+    src = save(tmp_path, d)
+    plan = make_plan(scan(src))
+    assert len(plan.pending) == 1
+    assert plan.pending[0].kept
+    with pytest.raises(DocumentError, match="需要确认"):
+        apply(src, plan.options)
+    plan.options["answers"][plan.pending[0].token.code] = "keep"
+    r = apply(src, plan.options)
+    assert r.stats["ref_gaps"] == 1
+    text = "先看表2-1，还可对照表 2-1 站点列表，缓存不同表　2-1，锁定表 1。"
+    assert paragraphs(r.path)[2] == text == r.blocks[2].number_text
+    assert r.blocks[2].number_note.startswith("表 1 → 表2-1  ·  表 1 → 表 2-1")
+    guard(src, r.path, [W + "bookmarkStart", W + "bookmarkEnd", W + "fldChar", W + "instrText"])

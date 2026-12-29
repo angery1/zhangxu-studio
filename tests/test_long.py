@@ -334,3 +334,77 @@ def test_layout_table_is_not_an_extra_math_paragraph(tmp_path):
     assert len([b for b in r.blocks if b.contains_formula]) == 1
     assert r.blocks[1].role == "equation" and r.blocks[1].kind == "table"
     assert all(not b.modified for b in r.blocks[1:])
+
+
+@pytest.mark.parametrize(
+    ("note", "expected"),
+    [
+        ("表 2-1 中的数值来自两次独立试验。", True),
+        ("由表２－１可以看出，观测值一致。", True),
+        ("注：数据保留三位小数。", True),
+        ("表 2-10 中的记录已排除。", False),
+        ("表2-1至表2-3均采用相同条件。", False),
+        ("表2-1和表2-2的误差不同。", False),
+        ("附表2-1中的指标仅作参考。", False),
+        ("以下介绍下一组试验。", False),
+        ("表2-1中的指标" + "需要按规程进行核对。" * 100, False),
+    ],
+)
+def test_only_an_explicit_template_may_bind_ordinary_table_notes(tmp_path, note, expected):
+    d = simple_doc()
+    d.add_paragraph("表2-1 测量结果")
+    data_table(d)
+    d.add_paragraph(note)
+    d.add_paragraph("下一段与该表无关。")
+    profile = preset(ENGINEERING)
+    assert not profile.settings.keep_table_notes
+    assert "keep_table_notes" not in profile.data()["settings"]
+    plain = format_doc(d, tmp_path, profile)
+    assert not plain.stats.get("table_notes_kept")
+    original = read_package(plain.path).document
+    profile.settings.keep_table_notes = True
+    other = from_data(profile.data())
+    assert other.settings.keep_table_notes
+    bound = format_document(tmp_path / "input.docx", tmp_path / "option.docx", other)
+    assert bool(bound.stats.get("table_notes_kept")) == expected
+    updated = read_package(bound.path).document
+    for root, kept in ((original, False), (updated, expected)):
+        last = list(root.iter(W + "tr"))[-1]
+        assert len(list(last.iter(W + "keepNext"))) == (3 if kept else 0)
+    assert list(original.itertext()) == list(updated.itertext())
+    if not expected:
+        assert plain.path.read_bytes() == bound.path.read_bytes()
+    other.settings.keep_table_notes = False
+    assert not from_data(other.data()).settings.keep_table_notes
+    again = format_document(tmp_path / "input.docx", tmp_path / "reset.docx", other)
+    assert plain.path.read_bytes() == again.path.read_bytes()
+
+
+@pytest.mark.parametrize(
+    "case", ["break", "next", "custom", "skip", "long", "disabled", "no_caption", "field"]
+)
+def test_table_note_keeps_original_pagination_controls(tmp_path, case):
+    from docx.enum.text import WD_BREAK
+
+    d = simple_doc()
+    if case != "no_caption":
+        d.add_paragraph("表1 测量结果")
+    data_table(d, 8 if case == "long" else 4)
+    p = d.add_paragraph("表1 记录了前三组数据的均值。")
+    if case == "break":
+        p.add_run().add_break(WD_BREAK.PAGE)
+    elif case == "next":
+        p.paragraph_format.keep_with_next = True
+    elif case == "field":
+        field(p, " PAGE ", "7", locked=True)
+    profile = preset(ENGINEERING)
+    profile.settings.keep_table_notes = True
+    profile.settings.keep_small = case != "disabled"
+    args = {}
+    if case == "skip":
+        args["skip"] = {15}
+    elif case == "custom":
+        args["local"] = {15: {"size": 13.0}}
+    result = format_doc(d, tmp_path, profile, **args)
+    assert not result.stats.get("table_notes_kept")
+    assert not any("短表与说明同页" in b.modified for b in result.blocks)

@@ -290,57 +290,99 @@ def _join_table(b, grid):
     return changed
 
 
-_NOTE = re.compile(
+_SECTION_NOTE = re.compile(
     r"^\s*(?:(?:见|由|如|从|参见)?\s*(?:[附续]?表\s*[\d一二三四五六七八九十]|Table\s+\d)|(?:注|说明|Note)\s*[:：])",
     re.I,
 )
 
 
-def _join_notes(tbl, b, grid, blocks, width, height):
-    """短表的说明恰在分页分节前时，避免末尾几行独自占一整页。
+_NOTE = re.compile(r"^\s*(?:注(?:释)?|说明|Notes?)\s*[:：]", re.I)
+_TABLE_LEAD = re.compile(
+    r"^\s*(?:(?:参见|参考|根据|参照|见|由|如|从|据|按)\s*|(?:as\s+shown\s+in|see|from|in)\s+)?"
+    r"(?P<label>[附续]?表|tab(?:le)?\.?)\s*(?=[\d一二三四五六七八九十零〇两IVXLCDMⅠ-Ⅻ(（\[【])",
+    re.I,
+)
 
-    只看紧邻的至多两段，必须以表引用或表注开头。不跨越手动分页、
-    次级结构、单独设置、保护范围和普通章节内容。
-    """
+
+def _corresponds(tbl, item, blocks):
+    """只关联明确的表注或与紧邻表题同号的说明。按改号后的文字核对，避免串表。"""
+    if any(
+        f.get(W + "fldLock", "0") not in ("0", "false", "off")
+        for f in tbl.getnext().iter(W + "fldChar", W + "fldSimple")
+    ):
+        return False
+    text = (item.number_text or item.text).strip()
+    if _NOTE.match(text):
+        return True
+    lead = _TABLE_LEAD.match(text)
+    if not lead:
+        return False
+    caption = blocks.get(tbl.getprevious())
+    if not caption or caption.role != "tabcap":
+        return False
+    if caption.skipped or caption.locked or caption.local:
+        return False
+    from .captions import parse_caption
+    from .renumber import canonical
+
+    above = parse_caption(caption.number_text or caption.text, "题注")
+    below = parse_caption(text[lead.start("label") :], "题注")
+    if not (above and above.match and below and below.match):
+        return False
+    x, y = above.match, below.match
+    if x["label"].startswith("附") != y["label"].startswith("附"):
+        return False
+    if re.match(r"^(?:[、,/~～至和或与]|[-—–]\s*\d)", y["title"].strip()):
+        return False
+    return canonical(x["id"]) == canonical(y["id"]) and x["sub"] == y["sub"]
+
+
+def _plain_note(para, item):
+    return (
+        item
+        and item.role == "body"
+        and not item.skipped
+        and not item.local
+        and not item.locked
+        and item.target
+        and not item.formula
+        and not item.figures
+        and not item.original.get("break_before")
+        and not item.target.get("break_before")
+        and not item.target.get("next")
+        and not item.original.get("next")
+        and not item.numbered
+        and not any(True for _ in para.iter(W + "br", W + "cr", W + "tab", W + "sectPr"))
+    )
+
+
+def _join_notes(tbl, b, grid, blocks, width, height, extend=False):
+    """不跨分页或分节。普通短表只带首段，紧贴下一节的短表最多带两段。"""
     if len(grid[0]) > 6:
         return False
     cursor = tbl.getnext()
-    tail = []
-    for _ in range(3):
-        if cursor is None or cursor.tag != W + "p":
-            return False
-        item = blocks.get(cursor)
-        if not item or item.skipped:
-            return False
-        sect = cursor.find(f"{W}pPr/{W}sectPr")
-        if sect is not None:
-            if item.role != "blank" or val(sect, W + "type", "nextPage") not in (
-                "nextPage",
-                "oddPage",
-                "evenPage",
-            ):
-                return False
-            break
-        if (
-            item.role != "body"
-            or item.local
-            or item.locked
-            or not item.target
-            or item.formula
-            or item.figures
-            or item.original.get("break_before")
-            or item.target.get("break_before")
-            or item.target.get("next")
-            or item.original.get("next")
-            or item.numbered
-            or any(True for _ in cursor.iter(W + "br", W + "cr", W + "tab"))
-        ):
-            return False
-        tail.append((cursor, item))
-        cursor = cursor.getnext()
-    else:
+    if cursor is None or cursor.tag != W + "p" or not _plain_note(cursor, blocks.get(cursor)):
         return False
-    if not tail or not _NOTE.match(tail[0][1].text):
+    tail = [(cursor, blocks[cursor])]
+    next_p = cursor.getnext()
+    if next_p is not None and next_p.tag == W + "p" and _plain_note(next_p, blocks.get(next_p)):
+        tail.append((next_p, blocks[next_p]))
+        next_p = next_p.getnext()
+    following = blocks.get(next_p)
+    sect = next_p.find(f"{W}pPr/{W}sectPr") if following else None
+    end_section = bool(
+        sect is not None
+        and not following.skipped
+        and following.role == "blank"
+        and val(sect, W + "type", "nextPage") in ("nextPage", "oddPage", "evenPage")
+    )
+    if end_section and _SECTION_NOTE.match(tail[0][1].text):
+        # 兼容既有模板的节末处理，常规短表扩展只在用户开启后运行。
+        reason = "节末表格与说明同页"
+    elif extend and _corresponds(tbl, tail[0][1], blocks):
+        tail = tail[:1]
+        reason = "短表与说明同页"
+    else:
         return False
     total = 0.0
     for _, item in tail:
@@ -359,7 +401,7 @@ def _join_notes(tbl, b, grid, blocks, width, height):
     for p in grid[0][-1].iter(W + "p"):
         changed |= put(ensure(p, "pPr"), "keepNext")
     if changed:
-        _mark(b, "节末表格与说明同页")
+        _mark(b, reason)
     for i, (p, item) in enumerate(tail):
         pp = ensure(p, "pPr")
         edited = put(pp, "keepLines")
@@ -368,7 +410,7 @@ def _join_notes(tbl, b, grid, blocks, width, height):
             edited |= put(pp, "keepNext")
             item.target["next"] = True
         if edited:
-            _mark(item, "节末表格与说明同页")
+            _mark(item, reason)
             changed = True
     return changed
 
@@ -464,6 +506,6 @@ def adapt_sections(analysis, root, profile):
             if opts.keep_small and _short_table(grid, height, profile.rules["cell"]):
                 if _join_table(b, grid):
                     stats["tables_kept"] += 1
-                if _join_notes(node, b, grid, by_node, width, height):
+                if _join_notes(node, b, grid, by_node, width, height, opts.keep_table_notes):
                     stats["table_notes_kept"] += 1
     return edits, stats

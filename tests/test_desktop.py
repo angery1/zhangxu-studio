@@ -2084,3 +2084,182 @@ def test_shared_counter_review_has_explicit_group_and_restart_choices(window, tm
     finally:
         popup.close()
         popup.deleteLater()
+
+
+def _duplicate_number_dialog(parent, tmp_path):
+    from docx import Document
+    from studio.renumber import catalog
+    from studio.docxio import read_package
+    from studio.analysis import analyze
+    from studio.number_dialog import NumberDialog
+
+    d = Document()
+    for i, name in enumerate(("输入", "输出", "复核"), 1):
+        d.add_heading(f"第{i}章 {name}检查", 1)
+        d.add_paragraph(f"表1 {name}参数")
+        d.add_paragraph(f"表2 {name}条件")
+        d.add_paragraph(f"{name}数据见表1，约束见表2。")
+    src = tmp_path / "duplicate.docx"
+    d.save(src)
+    dialog = NumberDialog(parent, catalog(analyze(read_package(src))))
+    dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    dialog.resize(794, 540)
+    dialog.show()
+    dialog.filter.buttons["pending"].click()
+    QTest.qWait(65)
+    return dialog
+
+
+def test_search_target_and_advance_to_second_number_of_same_sentence(window, tmp_path):
+    from studio.target_picker import TargetMenu
+
+    d = _duplicate_number_dialog(window, tmp_path)
+    try:
+        assert d.batch.isVisible() and not d.submit.isEnabled()
+        assert len(d.plan.pending) == 6
+        first, second = d.plan.pending[:2]
+        assert d.current() is first and first.token.block == second.token.block
+        assert d.model.index(0, 4).data() == "输入数据见表1，"
+        assert d.model.index(1, 4).data() == "约束见表2。"
+        assert "<u>表1</u>" in d.detail.text()
+        menu = d.pick.popup = TargetMenu(d.pick)
+        menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        QTest.mouseClick(d.pick, Qt.MouseButton.LeftButton)
+        until(menu.isVisible)
+        assert menu.results.rowCount() == 6
+        menu.search.setText("没有匹配的题名")
+        assert menu.results.rowCount() == 0
+        QTest.keyClick(menu.search, Qt.Key.Key_Return)
+        QTest.keyClick(menu.search, Qt.Key.Key_Escape)
+        assert not menu.isVisible() and not d.answers
+        QTest.mouseClick(d.pick, Qt.MouseButton.LeftButton)
+        until(menu.isVisible)
+        assert not menu.search.text()
+        menu.search.setText("第３章 复核 参数")
+        assert menu.results.rowCount() == 1
+        QTest.keyClick(menu.search, Qt.Key.Key_Return)
+        assert not menu.isVisible() and d.pick.currentData() == "t9"
+        assert d.resolve.isEnabled() and not d.batch.isEnabled() and not d.answers
+        assert not d.submit.isEnabled()
+        d.resolve.click()
+        assert d.answers == {first.token.code: "t9"}
+        assert d.current().token.code == second.token.code
+        assert d.current().token.old == "2" and d.batch.isEnabled()
+        d.back.click()
+        assert d.current().token.code == first.token.code
+        assert not d.answers and len(d.plan.pending) == 6
+    finally:
+        d.close()
+        d.deleteLater()
+
+
+def test_chapter_review_cancel_select_subset_undo_and_submit(window, tmp_path, monkeypatch):
+    from studio.reference_review import ReferenceReview
+
+    d = _duplicate_number_dialog(window, tmp_path)
+
+    def select(dialog):
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        dialog.resize(698, 435)
+        dialog.show()
+        QTest.qWait(65)
+        assert dialog.section.isVisible()
+        assert dialog.section.geometry().right() < dialog.query.geometry().left()
+        assert not dialog.adopt.isEnabled() and not dialog.model.checked
+        assert dialog.model.rowCount() == 6
+        dialog.section.choose(2)
+        assert dialog.model.rowCount() == 2
+        rect = dialog.view.visualRect(dialog.model.index(0))
+        QTest.mouseClick(dialog.view.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+        assert len(dialog.model.checked) == 1
+        QTest.keyClick(dialog.view, Qt.Key.Key_Space)
+        assert not dialog.model.checked and not dialog.adopt.isEnabled()
+        dialog.mark_all.click()
+        assert len(dialog.model.checked) == 2
+        dialog.query.setText("不存在")
+        assert not dialog.mark_all.isEnabled() and "筛选外" in dialog.status.text()
+        dialog.query.clear()
+        dialog.section.choose(0)
+        dialog.query.setText("输入条件")
+        assert dialog.model.rowCount() == 1
+        dialog.mark_all.click()
+        assert len(dialog.model.checked) == 3
+        dialog.clear()
+        assert not dialog.model.checked
+        dialog.mark_all.click()
+        dialog.adopt.click()
+        return dialog.result()
+
+    def cancel(dialog):
+        dialog.mark_all.click()
+        dialog.reject()
+        return dialog.result()
+
+    def confirm(dialog):
+        assert dialog.model.rowCount() == 6
+        dialog.mark_all.click()
+        dialog.adopt.click()
+        return dialog.result()
+
+    try:
+        original = {r.token.code: r.suggestion for r in d.plan.pending}
+        assert all(original.values())
+        monkeypatch.setattr(ReferenceReview, "exec", cancel)
+        d.batch.click()
+        assert not d.answers and not d.steps and len(d.plan.pending) == 6
+        monkeypatch.setattr(ReferenceReview, "exec", select)
+        d.batch.click()
+        assert len(d.plan.pending) == 5
+        assert d.answers == {k: v for k, v in original.items() if v == "t2"}
+        assert not d.submit.isEnabled()
+        d.back.click()
+        assert not d.answers and len(d.plan.pending) == 6
+        monkeypatch.setattr(ReferenceReview, "exec", confirm)
+        d.batch.click()
+        assert d.answers == original and d.submit.isEnabled() and not d.batch.isVisible()
+        d.filter.buttons["manual"].click()
+        assert d.pick.isVisible()
+        d.pick.choose("t9")
+        d._picked()
+        assert not d.submit.isEnabled() and d.answers == original
+        d.commit()
+        assert d.output is None and d.answers != original
+        d.back.click()
+        assert d.answers == original
+        d.back.click()
+        assert not d.answers and len(d.plan.pending) == 6
+        d.batch.click()
+        d.submit.click()
+        assert d.output["answers"] == original
+    finally:
+        d.close()
+        d.deleteLater()
+
+
+def test_table_note_option_is_off_and_undo_restores_preview(window):
+    w = window
+    i = w.inspector
+    choose(i.schemes, ENGINEERING)
+    wait_result(w)
+    i.tabs.buttons["object"].click()
+    small, notes = i.opts["keep_small"], i.opts["keep_table_notes"]
+    assert small.isChecked() and notes.isVisible() and notes.isEnabled() and not notes.isChecked()
+    initial = w.state.key()
+    original = digest(w.result.path)
+    before = w.stage.views[1].path
+    QTest.mouseClick(notes, Qt.MouseButton.LeftButton, pos=notes.rect().center())
+    wait_result(w)
+    assert w.state.profile.settings.keep_table_notes and w.state.key() != initial
+    assert not w.cfg.profiles[ENGINEERING].settings.keep_table_notes
+    small.click()
+    wait_result(w)
+    assert not notes.isEnabled() and not w.state.profile.settings.keep_small
+    assert not w.result.stats.get("table_notes_kept")
+    w._step(True)
+    wait_result(w)
+    assert small.isChecked() and notes.isEnabled() and notes.isChecked()
+    w._step(True)
+    wait_result(w)
+    assert not notes.isChecked() and w.state.key() == initial
+    assert digest(w.result.path) == original
+    assert w.stage.fresh and w.stage.views[1].path == before and not w.state.numbering

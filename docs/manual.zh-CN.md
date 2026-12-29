@@ -4,7 +4,7 @@
 
 在 Windows 上排版带公式、图表和多级标题的 Word 论文与工程报告。先核对文稿内容，再选择或创建模板，对照 Word 的真实分页，最后另存为可编辑的 DOCX。文件在本机处理，无需登录。
 
-[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip)　·　[7.2.0 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.0)　·　[资源实测](resources.md)　·　[验证记录](../验证记录.md)
+[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)　·　[7.2.1 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)　·　[资源实测](resources.md)　·　[验证记录](../验证记录.md)
 
 ![识别页逐项查看图片公式、环绕方式和原稿上下文](recognition.png)
 
@@ -16,6 +16,16 @@
 4. 按 **Ctrl+Shift+T** 选择瓷白、青松、暖砂、鸢尾、深海或石墨，也可关闭过渡动画。它们只影响工作台。文稿字体、色彩和段距仍由排版方案决定。
 
 ![选择同名表的真实目标](choose-table.png)
+
+### 多章都有同号题注时
+
+打开便携版「示例文稿」中的 13，或[下载按章核对练习稿](chapter-review.docx)。进入排版后按 **Ctrl+6**，选择「按章核对 5 处」。阅读每条原句、章节和目标题注。可以按章筛选，也可以输入题名。初始没有勾选任何项。切换筛选会保留已有勾选，底部会显示筛选外的勾选数。
+
+![核对本章的同号引用](chapter-review.png)
+
+点「采用」后，未选的引用仍然待确认。练习中这五条均指向本章。第 69 项提到「上一章」，需逐条指定，先选表2-1，再给采样间隔选表1-1。点开下拉框可以按章节、题名或编号找表，按 Enter 先选中，再点「采用该目标」。Esc 关闭候选。待确认清零后，可以一次应用。核对窗中的 **Ctrl+Z** 会撤销上一项或上一组选择。
+
+[分句核对截图](split-references.png)　·　[参考结果](chapter-result.docx)　·　[完整说明](numbering.md)
 
 ## 用三页练习稿检查表2-1和公式
 
@@ -51,7 +61,7 @@
 
 按 **Ctrl+U** 查看最新正式版。默认手动检查，文稿识别、排版和预览均可离线使用。可选每 24 小时自动检查并提醒，或后台下载、正常退出后安装。可取消下载与待安装任务。更新只向 GitHub 请求版本及发行文件，不上传本地文档、路径或设置。
 
-- 7.0.1 及更早版本需先完整解压一次 7.2.0。保留 **章序 Studio** 文件夹名和原有目录结构，请把个人文档放在程序目录外。建议解压到当前用户可写的位置。
+- 7.0.1 及更早版本需先完整解压一次 7.2.1。保留 **章序 Studio** 文件夹名和原有目录结构，请把个人文档放在程序目录外。建议解压到当前用户可写的位置。
 - 正式包按 [GitHub Releases](https://docs.github.com/en/rest/releases/releases) 和[发行资产元数据](https://docs.github.com/en/rest/releases/assets)核对发布者、安装包大小、SHA-256、校验表和逐文件清单。替换前验证新程序，目录有额外文件或核验失败时保留本机文件，改用手动下载。程序未做 Windows 代码签名。
 - [下载最新正式版](https://github.com/angery1/zhangxu-studio/releases/latest)。没有网络或仅运行源码时，可继续使用本机排版功能。
 
@@ -94,7 +104,7 @@
 
 模板保存在本机的「方案库 → 我的」。可用方案标题旁的菜单导入、导出 JSON。模板包含格式参数，不含段落内容、图像或逐段决定。已有规范样稿时，可从工作台「提取样式」另建一套。
 
-可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Engineering-Tables.json)，或[查看完整参数](engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
+可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Engineering-Tables.json)，或[查看完整参数](engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
 
 ![设置六级标题，右侧查看对应的合成示例](wizard.png)
 
@@ -120,7 +130,7 @@
 
 ## 试排一份含横向长表的工程报告
 
-[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
+[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
 
 想自己试排时，拖入 **01 原稿.docx**，核对识别结果，选择「工程报告」并确认。本机 Word 2021 将原稿的 23 页排成 28 页。按 F7 选中检查到的 5 段、将字距各收紧 0.2 磅后得到 27 页。字距微调由使用者决定，字体、Word 版本及本机设置都会影响分页。旧版记忆的方案保留原有设置，重新应用内置方案即可使用新选项。
 
@@ -145,6 +155,14 @@
 ![区分文档结构校验和人工确认进度](audit.png)
 
 </details>
+
+### 让短表带上紧跟的首段说明
+
+在「数据表格」里先打开「短表尽量同页」，再打开「短表带上首段说明」。后者默认关闭，旧模板无须调整。使用示例包中的 33 号模板即可试用。文件 34 是排版结果，35 是 Word 分页，36 可并排检查所有变化页。
+
+![表3-4 和第一段说明](table-notes.png)
+
+常规短表扩展只考虑不超过六行、估算高度不到半页的简单表格。下一段须以明确表注或同号表格引用开头。遇到长段、自定义段落、手动分页或锁定域时跳过。它通过 Word 的「与下段同页」和「段中不分页」尽量保持相邻内容在一起，可能增加上一页留白。关掉此项后仍保留旧版对节末短表说明的处理。重排编号后会用新表号核对说明。
 
 ## 选择排版范围
 
@@ -209,7 +227,7 @@
 
 ## 性能与存储
 
-本版的资源测量及复测步骤见[资源实测](resources.md)。下面保留较早版本的记录。
+7.2.1 在 201 页压力稿上的五轮中位数为阅读约 129 MiB、首次双栏分页 65.86 秒、同一会话重开 0.33 秒。核对 2,400 处引用时，选中另一条记录的中位耗时从 16.54 毫秒降到 5.37 毫秒。运行环境、波动及复测步骤见[资源实测](resources.md)。下面保留较早版本的记录。
 
 7.2.0 的[同机复测](resources.md)使用 201 页原稿。阅读时工作集约 129 MiB，翻页图像缓存从 11.40 降至 6.59 MiB，Studio 全程工作集峰值从 154.08 降至 150.96 MiB。首次 Word 双栏分页中位数 59.59 秒，已生成的同一文稿在本次会话里重开约 0.33 秒。
 
@@ -277,7 +295,7 @@ $app = ".\build\release-v7\章序 Studio"
 $qa = ".\build\qa"
 Start-Process -FilePath "$app\章序 Studio.exe" -ArgumentList "--self-check",$qa -WindowStyle Hidden -Wait
 $check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.2.0-Windows-x64.zip
+& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.2.1-Windows-x64.zip
 ```
 
 打包脚本要求 ZIP 路径尚不存在，会核验应用资源和自检输出，并附上离线指南、示例和随包第三方许可。Windows 便携版未进行代码签名，下载后可与发布页的 SHA-256 比对。
@@ -300,7 +318,7 @@ $check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Obje
 | `studio/coach.py`、`library.py`、`changes.py` | 操作引导、方案预览和相邻两次排版的改动定位 |
 | `studio/captions.py`、`layout_edits.py`、`equations.py`、`mathlayout.py` | 图题、表题、原生公式识别，格式变更与还原检查 |
 | `studio/styles.py`、`updates.py`、`releases.py`、`installer.py` | 风格库、软件更新、发行包核验和退出后安装 |
-| `studio/renumber.py`、`number_tokens.py`、`number_dialog.py` | 题注、公式、手打引用、书签和序号域的核对与同步 |
+| `studio/renumber.py`、`number_tokens.py`、`number_dialog.py`、`target_picker.py`、`reference_review.py` | 题注、公式、手打引用、书签和序号域的核对与同步 |
 | `studio/compare.py`、`themes.py`、`appearance.py` | 局部与整页校对、文字高亮、工作台配色 |
 | `studio/diagnostics.py`、`scripts/` | 应用自检、真实 Office 验证、压力测试和打包 |
 

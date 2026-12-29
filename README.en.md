@@ -8,14 +8,14 @@
 <p align="center"><a href="./README.md">简体中文</a>　·　English</p>
 
 <p align="center">
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4">Watch the 85-second tour</a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip">Get the sample reports</a>
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4">Watch the 85-second tour</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip">Get the sample reports</a>
 </p>
 
-[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4)
+[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
 
-<p align="center"><sub>Click for a 1080p video with English and Chinese captions　·　7.2.0　·　Windows 10 / 11　·　Runs locally</sub></p>
+<p align="center"><sub>7.2 series video · 1080p with English and Chinese captions　·　Current release 7.2.1　·　Windows 10 / 11　·　Runs locally</sub></p>
 
 The letter `α` in a sentence might be a PNG. A paragraph starting with `1.1 GHz` might be a measurement. And when two chapters both have a Table 1, a reference typed by hand can point to either one.
 
@@ -23,7 +23,7 @@ ZhangXu shows you the original object, the surrounding text and the reason behin
 
 **Try it first**　Extract the complete ZIP and run `章序 Studio.exe`. Choose 识别练习 for the mixed graphics example or 编号练习 for the numbering exercise. Both include pages rendered by Word. The desktop interface is in Simplified Chinese. This page and the video include English instructions.
 
-[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.0)
+[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)
 
 ## A picture can be part of a sentence
 
@@ -60,6 +60,14 @@ The engine maps each occurrence against the original document, even when a numbe
 
 [**Three-page visual comparison**](docs/numbering-comparison.pdf) · [Practice DOCX](studio/resources/renumber.docx) · [Original pages](studio/resources/renumber-before.pdf) · [Layout only](studio/resources/renumber-layout.pdf) · [Renumbered pages](studio/resources/renumber-after.pdf)
 
+### Two references in one paragraph can point to different tables
+
+Open the [practice report](docs/chapter-review.docx), confirm recognition and press **Ctrl+6**. The chapter review pairs each sentence with the only matching caption in that chapter. No boxes are preselected. You can also find an individual target by chapter, title or either number.
+
+[![Five possible local references with only two boxes checked](docs/chapter-review.png)](docs/chapter-review.png)
+
+In item 69, the error statistics refer to **Table 2-1**. The sampling interval comes from **Table 1-1** in the previous chapter. Both stay in the individual review list for you to decide. [See the two sentences](docs/split-references.png) · [Download the reviewed DOCX](docs/chapter-result.docx)
+
 ## Compare the same sentence across two layouts
 
 Press **Ctrl+7** to review changes. Filter by reference, number, heading, figure or equation. Search for an old or new number. Blue marks the original above, green marks the result below.
@@ -90,7 +98,11 @@ Scroll the two documents together by content or page number, or move through the
 </tr>
 </table>
 
-[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip)
+[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)
+
+**Keep the note with its table.** Under 数据表格, enable 短表尽量同页 and the optional 短表带上首段说明. The second setting is off by default. In this sample, Table 3-4 moves to page 13 with its note, leaving more space at the bottom of page 12. File 36 in the practice ZIP shows all five affected pages.
+
+[![Word pages before and after keeping Table 3-4 with its note](docs/table-notes.png)](docs/table-notes.png)
 
 **Six workspace themes.** Press **Ctrl+Shift+T** for a live preview or to reduce motion. Follow the links to see the same document in each theme.
 

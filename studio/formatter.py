@@ -689,7 +689,7 @@ def format_document(
     numbers = None
     caption_opts = opts
     if numbering:
-        from .renumber import execute, StaleNumbering
+        from .renumber import execute, StaleNumbering, sync_caption_refs
 
         report(32, "核对编号与引用目标")
         try:
@@ -772,6 +772,7 @@ def format_document(
             ):
                 b.review = b.review or "固定行距不大于字号，文字可能被裁切。"
     if numbers is not None:
+        sync_caption_refs(analysis, numbers, layout_edits)
         for b in analysis.blocks:
             if b.number_changes:
                 b.modified = (*b.modified, *b.number_changes)

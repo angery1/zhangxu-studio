@@ -8,20 +8,20 @@
 <p align="center">简体中文　·　<a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Windows-x64.zip"><b>下载 Windows x64 便携版</b></a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4">观看 85 秒演示</a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip">下载可编辑示例</a>
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Windows-x64.zip"><b>下载 Windows x64 便携版</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4">观看 85 秒演示</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip">下载可编辑示例</a>
 </p>
 
-[![章序操作演示。识别 PNG 字母和图片公式，选择同名表，核对更新后的手打引用和公式](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4)
+[![章序操作演示。识别 PNG 字母和图片公式，选择同名表，核对更新后的手打引用和公式](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
 
-<p align="center"><sub>点击动图下载 1080p 中英字幕演示　·　7.2.0　·　Windows 10 / 11　·　本地处理　·　无需登录</sub></p>
+<p align="center"><sub>点击动图下载 7.2 系列演示（1080p，中英字幕）　·　当前版本 7.2.1　·　Windows 10 / 11　·　本地处理　·　无需登录</sub></p>
 
 一篇工程报告里，`α` 可能是一张 PNG，`1.1 GHz` 可能是一整段正文，第二章的「表1」又可能和第一章重号。章序把这些判断放在排版之前。你能看到原图、上下文和判定理由，先处理拿不准的地方，再让模板作用到全文。
 
 **先试内置稿**　完整解压，运行 `章序 Studio.exe`，点「识别练习」或「编号练习」。软件附带示例和对应的 Word 分页，可以直接体验。
 
-[图文手册](docs/manual.zh-CN.md)　·　[重编号指南](docs/numbering.md)　·　[性能实测](docs/resources.md)　·　[验证记录](验证记录.md)　·　[版本与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.0)
+[图文手册](docs/manual.zh-CN.md)　·　[重编号指南](docs/numbering.md)　·　[性能实测](docs/resources.md)　·　[验证记录](验证记录.md)　·　[版本与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)
 
 ## 同样是图片，在文稿里有三种用法
 
@@ -58,6 +58,14 @@
 
 [**三页并排校对 PDF**](docs/numbering-comparison.pdf)　·　[练习稿 DOCX](studio/resources/renumber.docx)　·　[原稿 PDF](studio/resources/renumber-before.pdf)　·　[只排版](studio/resources/renumber-layout.pdf)　·　[同步编号后](studio/resources/renumber-after.pdf)
 
+### 同一段里，两处「表1」可以指向不同章节
+
+[打开练习稿](docs/chapter-review.docx)后完成全文识别，按 **Ctrl+6**。在「按章核对」中，先看原句和对应的表题，再勾选确定的引用。初始没有勾选任何项。题名、章节和新旧编号都可以查找。
+
+[![五处手打引用在各自章节只有一个同号目标。仅勾选确认的两处](docs/chapter-review.png)](docs/chapter-review.png)
+
+第 69 项里，前一句说的是本章的误差，后一句提到上一章的采样间隔。这两处会留在逐条核对列表，选择后分别变成 **表2-1** 和 **表1-1**。[查看分句核对界面](docs/split-references.png)　·　[下载参考结果](docs/chapter-result.docx)
+
 ## 把同一句放到一起校对
 
 按 **Ctrl+7** 打开「聚焦校对」。按编号、引用、标题、图表或公式筛选，搜旧号或新号。原稿在上，排版稿在下。蓝框和绿框分别标出改前、改后的位置。
@@ -88,7 +96,11 @@
 </tr>
 </table>
 
-[工程图表与公式模板](docs/engineering-math.json)　·　[下载工程三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Engineering-Tables.json)　·　[六级标题与横向长表实操包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip)
+[工程图表与公式模板](docs/engineering-math.json)　·　[下载工程三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Engineering-Tables.json)　·　[六级标题与横向长表实操包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)
+
+**表在页末，解释却去了下一页？** 在「数据表格」下勾选「短表尽量同页」和「短表带上首段说明」。后者默认关闭。合成报告里的表 3-4 和说明移到了第 13 页，前一页的留白随之增加。示例包的第 36 号文件列出所有变化页。
+
+[![表 3-4 与说明从分处两页变为同页的 Word 实测](docs/table-notes.png)](docs/table-notes.png)
 
 **工作台有六套外观。** 按 **Ctrl+Shift+T** 实时预览，可减少动画。点击下面的名称看同一份稿件在各主题下的效果。
 

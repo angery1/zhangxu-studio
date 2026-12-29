@@ -408,3 +408,13 @@ def resolve_assets(blocks, choices, *, review=False):
                 b.role, b.level, b.reason = "locked", 0, "图文关系复杂，整段保留原样"
         b.auto_role = b.role
     return provisional
+
+
+# 仅用于窗口和改动清单。原稿中的图形始终由自身 XML 表示。
+def inline_marker(block):
+    if not getattr(block, "assets", ()):
+        return "〔公式〕"
+    kinds = {asset.kind for asset in block.assets}
+    if len(kinds) > 1 or getattr(block, "formula", False):
+        return "〔行内对象〕"
+    return {"math": "〔图片公式〕", "symbol": "〔图片符号〕"}.get(next(iter(kinds)), "〔图形〕")

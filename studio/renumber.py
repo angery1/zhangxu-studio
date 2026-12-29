@@ -14,6 +14,7 @@ from .captions import parse_caption, _TRANSLATE
 from .number_tokens import Tape, NumberEdits, sequence_slots
 from .docxio import DocumentError
 from .equations import math_no
+from .media import inline_marker
 
 LABELS = {"figcap": "图", "tabcap": "表", "equation": "式"}
 TYPES = tuple(LABELS)
@@ -32,10 +33,18 @@ _HIT = re.compile(
     rf"(?P<label>{_LABEL})\s*+(?:第\s*+)?(?:[\[(]\s*+)?(?P<num>{_NUM}|{_ROMAN})(?!\d|[.]\d)", re.I
 )
 _NEXT = re.compile(
-    rf"\s*+(?P<sep>[、,，~～至到]|及|和|与|或|and\b|to\b|[-–—−](?=\s*[\[(]))\s*+(?:[\[(]\s*+)?(?P<num>{_NUM})(?!\d|[.]\d)",
+    rf"\s*+(?P<sep>[、,，~～至到]|及|和|与|或|and\b|to\b|[-–—−](?=\s*[\[(])|(?<=[a-zA-Z)])[-–—−])\s*+(?:(?P<open>[\[(])\s*+)?(?P<num>{_NUM})(?!\d|[.]\d)",
     re.I,
 )
-_PAREN = re.compile(rf"[\[(]\s*(?P<num>{_NUM})\s*[])]")
+_PAREN = re.compile(rf"(?P<br>[\[(])\s*(?P<num>{_NUM})(?P<sub>[A-Za-z]?)\s*(?P<end>[])])")
+_POSTFIX = re.compile(rf"第\s*(?P<num>{_NUM})\s*式(?!样|子)")
+_DERIVATION = re.compile(
+    r"\s*(?:[,，]?\s*(?:得|得到|可得|计算得|联立得|可化为|化简为|合并为|可整理为|等价于|可表示为))\s*"
+)
+_SPLIT_NUMBER = re.compile(r"\s*\ufffc(?:\s*\ufffc)*\s*[\d.\-–—]")
+_NOT_MATH = re.compile(
+    r"(?:样式|格式|模式|方式|形式|文献|编号|文中第|条款|条目|列表|步骤|工况|假设|项目|附注|参考资料)\s*$"
+)
 _EQTEXT = re.compile(rf"[\[(]\s*(?P<num>{_NUM})(?P<sub>[a-zA-Z]?)\s*[])]\s*$")
 _NEAR = re.compile(
     r"(?:将|由|把|代入|联立|联解|结合|带入|见|参照|根据|参见|整理|利用|参阅|依照|和|与|至|、)\s*$"
@@ -57,6 +66,11 @@ _BAD_SUFFIX = re.compile(
 _FIELD_START = re.compile(r'^\s*REF\s+"?([\w.]+)', re.I)
 _SPACE = re.compile(r"\s+")
 _CODE = re.compile(r"(?:https?://|www\.|[\w.]+[@\\])[^\s，。；、]*$|[/_#\\]$", re.I)
+_CROSS_CHAPTER = re.compile(
+    r"(?:[前后上下另跨异]一?[篇章节文]|上述|前述|前面|后面|前一|另一|他章|附录|续[图表]|"
+    r"第\s*[\d一二三四五六七八九十百]+\s*[章篇节]|(?<![a-z])(?:chapters?|previous|next|appendix|earlier|above|below)\b)",
+    re.I,
+)
 _EXPLICIT = re.compile(rf"第\s*({_N})\s*章(?:中的?|内的?|的)?\s*$")
 
 
@@ -65,6 +79,8 @@ def _fold(t):
 
 
 def canonical(raw):
+    if raw and raw[0] != "0" and raw.isascii() and raw.isdecimal():
+        return raw
     raw = _SPACE.sub("", _fold(raw)).upper()
 
     def part(s):
@@ -175,6 +191,7 @@ class Catalog:
     sequences: dict = field(default_factory=dict)
     stamp: str = ""
     ignored: int = 0
+    local_blocks: set = field(default_factory=set)
 
     def finalize(self):
         self.stamp = sha256(
@@ -213,10 +230,10 @@ class Catalog:
         ).hexdigest()
 
 
-def _snippet(t, a, z):
+def _snippet(t, a, z, marker):
     start = max(a - 34, 0)
     end = min(len(t), max(z + 48, 70))
-    content = _SPACE.sub(" ", t[start:end].replace("\ufffc", "〔公式〕")).strip()
+    content = _SPACE.sub(" ", t[start:end].replace("\ufffc", marker)).strip()
     return ("…" if start else "") + content + ("…" if end < len(t) else "")
 
 
@@ -231,19 +248,31 @@ def _token(b, tape, role, chapter, section, a, z, kind):
         a,
         z,
         kind,
-        _snippet(tape.text, a, z),
+        _snippet(tape.text, a, z, inline_marker(b)),
     )
     # 上下文中的准确偏移，同句多次出现同号时也能点对当前一处。
     left = tape.text[max(0, a - 34) : a]
     token.snippet_at = (1 if a > 34 else 0) + len(
-        _SPACE.sub(" ", left.replace("\ufffc", "〔公式〕")).lstrip()
+        _SPACE.sub(" ", left.replace("\ufffc", inline_marker(b))).lstrip()
     )
     # 预览保留原文的语言、括号和分项后缀。只写回 a:z 之间的编号。
     if label := _TEXT_PREFIX.search(_fold(left)):
         token.prefix = _SPACE.sub(" ", left[label.start() :])
     tail = tape.text[z : z + 12]
     if role == "equation":
-        if left.rstrip().endswith(("（", "(", "[", "【")):
+        prefix = re.search(r"(?:第\s*)?[\[(]\s*$", _fold(left))
+        postfix = re.match(r"[A-Za-z]?\s*[])]\s*式(?!样)", _fold(tail))
+        if prefix and postfix and not token.prefix:
+            token.prefix = left[prefix.start() :]
+            token.suffix = tail[: postfix.end()]
+        elif (
+            (ordinal := re.search(r"第\s*$", left))
+            and (post := re.match(r"\s*式", tail))
+            and not token.prefix
+        ):
+            token.prefix = left[ordinal.start() :]
+            token.suffix = tail[: post.end()]
+        elif left.rstrip().endswith(("（", "(", "[", "【")):
             if not token.prefix:
                 token.prefix = "式" + left.rstrip()[-1]
             if ending := re.match(r"[A-Za-z]?\s*[\])]", _fold(tail)):
@@ -305,8 +334,22 @@ def _target(b, tape, chapter, section, table_formula):
     a, z = _trim(tape.text, a, z)
     target = _token(b, tape, role, chapter, section, a, z, "continuation" if cont else "target")
     target.sub = sub
-    if b.assets or b.has_ole:
+    safe_caption = (
+        role in ("figcap", "tabcap")
+        and b.assets
+        and not sub
+        and b.inline_safe
+        and not b.locked
+        and tape.plain(a, z)
+        and all(
+            a.kind in ("math", "symbol") and a.mixed and not a.ask and not a.floating and not a.fixed
+            for a in b.assets
+        )
+    )
+    if b.has_ole or (b.assets and not safe_caption):
         target.issue = "图像公式、嵌入对象及其编号保留原样。"
+    elif b.assets and _SPLIT_NUMBER.match(t, z):
+        target.issue = "图形位于编号内部，无法安全分离，请在 Word 中核实。"
     elif b.numbered:
         target.issue = "已有 Word 多级列表编号，避免叠加新编号。"
     elif not tape.plain(a, z):
@@ -324,6 +367,8 @@ def _target(b, tape, chapter, section, table_formula):
             target.style = tape.text[style.a : style.z] if style else ""
     elif len(target.old) > 35:
         target.issue = "原编号过长，请在 Word 中核对。"
+    if b.assets and not target.issue:
+        target.cautious = "题注含行内图片，请确认只改文字编号，保留图形。"
     if role in ("tabcap", "figcap") and sub and m["sub"]:
         target.cautious = "编号后紧跟字母，可能是分项。请确认按组计数并保留字母。"
     if role == "equation" and sub:
@@ -345,6 +390,7 @@ def _unit(t, a, z, role):
 def _mentioned(t):
     """仅返回数字区间。只给带标签的引用强证据，连写与裸括号必须人工复核。"""
     occupied = set()
+    equations = set()
     for m in _HIT.finditer(t):
         a, z = m.span("num")
         role = _family(m["label"])
@@ -410,7 +456,13 @@ def _mentioned(t):
             reason = reason or "编号后紧跟字母，可能属于分项或型号，请确认。"
         if m["num"][0].isascii() and m["num"][0].isalpha() and m["num"][1:2].isdigit():
             reason = reason or "含字母编号，请核对附录或分图。"
+        if re.match(r"\s*:\s*\d", tail):
+            if re.search(r"(?:本|按|制|绘|地图|比例尺?|比例制)\s*$", before):
+                continue
+            reason = "后面是数字比例或题名，请核实编号范围。"
         occupied.add(a)
+        if role == "equation":
+            equations.add(a)
         yield role, a, z, reason
         end = z
         while end < len(t):
@@ -425,6 +477,9 @@ def _mentioned(t):
             pair = _NEXT.match(t, end)
             if not pair:
                 break
+            if pair["open"] == "[" and "[" not in m[0]:
+                # 「见表1，[3]指出…」中的方括号通常是参考文献，不延续表号。
+                break
             a, z = pair.span("num")
             if _unit(t, a, z, role) or _BAD_SUFFIX.match(t[z : z + 60]) or t[z : z + 1] == "=":
                 break
@@ -438,17 +493,50 @@ def _mentioned(t):
             if a not in occupied:
                 yield role, a, z, "省略了标签的连续引用，请确认。"
                 occupied.add(a)
+                if role == "equation":
+                    equations.add(a)
             end = z
+    for m in _POSTFIX.finditer(t):
+        a, z = m.span("num")
+        if a not in occupied and not _CODE.search(t[max(0, m.start() - 100) : m.start()]):
+            occupied.add(a)
+            yield "equation", a, z, "后置的「式」也可能表示次序，请确认引用的公式。"
+    preceding = -1
     for m in _PAREN.finditer(t):
         a, z = m.span("num")
         if a in occupied:
+            preceding = m.end() if a in equations else -1
             continue
-        before = t[max(0, m.start() - 12) : m.start()]
-        if before.strip() and (
+        if (m["br"], m["end"]) not in (("(", ")"), ("[", "]")):
+            continue
+        before = t[max(0, m.start() - 50) : m.start()]
+        after = t[m.end() : m.end() + 28].lstrip()
+        if _CODE.search(before) or _NOT_MATH.search(before):
+            continue
+        if re.match(r"^式(?!样|子)", after):
+            preceding = m.end()
+            yield "equation", a, z, "后置的「式」可能指公式或推导步骤，请核对。"
+            continue
+        if re.search(r"[A-Za-z_]$", before):
+            # A(1) 等紧贴字母的形式常用于数组或函数。带标签的式号和 REF 已单独处理。
+            continue
+        between = t[preceding : m.start()] if 0 <= preceding <= m.start() < preceding + 16 else None
+        derived = between is not None and _DERIVATION.fullmatch(between)
+        if m["br"] == "[":
+            # 「参见[3]」优先视为文献。明确的数学推导上下文仍可由作者指定。
+            if not (
+                derived
+                or re.search(r"(?:代入|联立|联解|带入)\s*$", before)
+                or (between is not None and re.fullmatch(r"\s*(?:和|与|、|至|~|–|—)\s*", between))
+            ):
+                continue
+        if (
             _NEAR.search(before)
             or _PAREN_RANGE.search(before)
-            or _PREDICATE.match(t[m.end() : m.end() + 28].lstrip())
+            or (before.strip() and _PREDICATE.match(after))
+            or derived
         ):
+            preceding = m.end()
             yield "equation", a, z, "括号前未写「式」，可能是公式、列表或注释。"
 
 
@@ -504,6 +592,8 @@ def _refs(b, tape, chapter, section, marks, definition):
             continue
         token = _token(b, tape, role, chapter, section, a, z, "manual")
         token.cautious = why
+        if b.assets and _SPLIT_NUMBER.match(t, z):
+            token.issue = "图形位于编号内部，无法安全分离，请在 Word 中核实。"
         leading = t[max(0, a - 40) : a]
         left = re.sub(rf"{_LABEL}\s*(?:第\s*)?[\[(]?\s*$", "", leading, flags=re.I)
         if hint := _EXPLICIT.search(left):
@@ -664,6 +754,16 @@ def catalog(analysis, *, edit=False):
             for t in _refs(b, tape, current, section, marks, target)
             for part in _range_refs(b, tape, t, keys)
         ]
+        # 章节线索可能在节选之外，核对整段。正文以外的引用只逐条确认。
+        if (
+            refs
+            and current.isdecimal()
+            and b.role == "body"
+            and b.table < 0
+            and not (b.locked or b.skipped or b.numbered or b.assets or b.has_ole)
+            and not _CROSS_CHAPTER.search(b.text)
+        ):
+            data.local_blocks.add(b.id)
         if edit and (target or refs):
             data.tapes[b.id] = tape
         for r in refs:
@@ -735,6 +835,7 @@ class Row:
     kept: bool = False
     reset: bool = False
     options: tuple = ()
+    suggestion: str = ""
 
     @property
     def changed(self):
@@ -923,10 +1024,26 @@ def make_plan(data, options=None):
                     r.pending = True
 
     all_candidates = {k: tuple(v) for k, v in families.items()}
+    family_members = {k: frozenset(v) for k, v in families.items()} if answers else {}
+    # 出现重号时只提供可逐句勾选的本章建议。章内也重号、标题、区间、分项和受保护的内容不参与。
+    local = {}
+    chapter_counts = Counter(n for n, _ in data.chapters.values())
+    for (role, old), codes in by_key.items():
+        if len(codes) < 2:
+            continue
+        for code in codes:
+            subject = targets[code]
+            c = subject.token
+            key = (role, old, c.section)
+            if key in local or subject.pending or subject.kept or c.sub or c.cautious or not c.section:
+                local[key] = ""
+            else:
+                local[key] = code
     for t in data.targets + data.refs:
         if t.role not in roles or t.kind == "target":
             continue
-        ids = by_key.get((t.role, t.key), [])
+        old = t.key
+        ids = by_key.get((t.role, old), [])
         recommended = ids
         if t.kind == "continuation":
             earlier = [
@@ -952,7 +1069,11 @@ def make_plan(data, options=None):
             possible = tuple(i for i in possible if targets[i].token.block < t.block)
             recommended = [i for i in recommended if i in possible]
         selected = next(iter(recommended), None) if len(recommended) == 1 else None
-        explicit = bool(choice and choice in targets and choice in possible)
+        explicit = bool(
+            choice
+            and choice in targets
+            and choice in (family_members[t.role] if t.kind == "manual" else possible)
+        )
         if explicit:
             selected = choice
         note = "" if t.kind == "word" and t.pinned else t.cautious
@@ -963,7 +1084,7 @@ def make_plan(data, options=None):
                 else "找不到相同旧号。请指定目标或保留原文。"
             )
         elif len(recommended) > 1:
-            note = "原文有多个同号目标，请对照上下文选择。"
+            note = "有多个同号目标，请按原句选择。"
         if (
             t.kind == "manual"
             and selected
@@ -1000,6 +1121,23 @@ def make_plan(data, options=None):
                 options=possible,
                 kept=subject.kept and subject.new == t.old,
             )
+        if (
+            v.pending
+            and t.kind == "manual"
+            and len(ids) > 1
+            and not (
+                t.cautious
+                or t.issue
+                or t.pinned
+                or t.explicit_chapter
+                or (t.suffix and (t.role != "equation" or t.suffix[:1].isalpha()))
+            )
+            and t.block in data.local_blocks
+            and chapter_counts[t.chapter] == 1
+            and (suggested := local.get((t.role, old, t.section)))
+            and t.prefix.startswith("附") == targets[suggested].token.prefix.startswith("附")
+        ):
+            v.suggestion = suggested
         if t.kind == "continuation":
             targets[t.code] = v
         rows.append(v)
@@ -1035,6 +1173,91 @@ def _changed_ranges(text, rows):
         spans.append((start[0], old, start[1], new))
         offset = t.z
     return tuple(spans)
+
+
+def _track_caption_ref(journal, data, plan, row, notes):
+    """仅跟踪本次确实一起改号、且原显示完整等于书签的图表 REF。"""
+    t = row.token
+    f = t.owner
+    if not f or t.role not in ("figcap", "tabcap") or t.z != f.z or t.pinned != row.target:
+        return
+    target = plan.targets[row.target]
+    if not target.changed or target.token.old != t.old:
+        return
+    source = data.tapes[t.block]
+    dest = data.tapes[target.token.block]
+    label = LABELS[t.role]
+    original = source.text[f.a : f.z]
+    if (
+        source.text[f.a : f.a + 1] != label
+        or t.a <= f.a
+        or not source.plain(f.a + 1, t.a, f)
+        or source.text[f.a + 1 : t.a].strip()
+        or not any(
+            name == f.name and z == target.token.z and dest.text[a:z] == original for name, a, z in dest.marks
+        )
+    ):
+        return
+    links, _ = journal.caption_refs.setdefault(t.block, ({}, notes))
+    links[f.head] = (target.token.block, label, row.new, len(notes), t.label)
+
+
+def sync_caption_refs(analysis, journal, edits):
+    """以实际排好的书签为准。只改已批准的 REF 结果内标签和新号间的空白。"""
+    bookmarks = {}
+    count = 0
+    for idx, (links, notes) in journal.caption_refs.items():
+        b = analysis.blocks[idx]
+        if (
+            b.locked
+            or b.skipped
+            or not any(analysis.blocks[dest].caption_text for dest, *_ in links.values())
+        ):
+            continue
+        tape = Tape(analysis.nodes[idx])
+        after = tape.text
+        for f in reversed(tape.fields):
+            if f.head not in links or f.blocked or f.kind != "ref":
+                continue
+            dest, label, number, slot, before = links[f.head]
+            if not analysis.blocks[dest].caption_text:
+                continue
+            if dest not in bookmarks:
+                cap = Tape(analysis.nodes[dest])
+                bookmarks[dest] = {name: cap.text[a:z] for name, a, z in cap.marks} if not cap.broken else {}
+            actual = bookmarks[dest].get(f.name, "")
+            old = tape.text[f.a : f.z]
+            if old == actual or not all(
+                v.startswith(label) and v.endswith(number) and not v[1 : -len(number)].strip()
+                for v in (actual, old)
+            ):
+                continue
+            start, end = f.a + 1, f.z - len(number)
+            parts = tape.parts(f.a, f.z)
+            if (
+                not tape.plain(start, end, f)
+                or not all(p.safe and not p.link and p.owner is f for p in parts)
+                or any(c not in " 　" for c in actual[1 : -len(number)])
+            ):
+                continue
+            # 增加空格时留在标签所在的文本节点内，保留各 run 和字段的边界。
+            gap = actual[1 : -len(number)]
+            for i, piece in enumerate(tape.parts(start, end) if start != end else parts[:1]):
+                edits.replace_gap(
+                    piece.node,
+                    max(0, start - piece.a),
+                    min(end, piece.z) - piece.a,
+                    gap if not i else "",
+                )
+            after = after[: f.a] + actual + after[f.z :]
+            notes[slot] = before + " → " + actual
+            count += 1
+        if after != tape.text:
+            b.number_note = "  ·  ".join(reversed(notes))
+            b.number_text = after.replace("\ufffc", inline_marker(b) if b.formula or b.assets else "").strip()
+    if count:
+        analysis.stats["ref_gaps"] = count
+        analysis.notices.append(f"已按图表题注书签同步 {count} 处 Word 交叉引用的标签间隔。")
 
 
 def execute(analysis, config):
@@ -1082,12 +1305,15 @@ def execute(analysis, config):
                 key = "交叉引用" if t.kind == "word" else "手打引用"
             after = after[: t.a] + row.new + after[t.z :]
             if row.changed:
+                if t.kind == "word":
+                    _track_caption_ref(journal, data, plan, row, notes)
                 notes.append("保持独立序号 " + t.old if t.kind == "counter" else t.label + " → " + row.after)
                 if key not in changes:
                     changes.append(key)
-        if b.formula:
-            b.number_source = tape.text.replace("\ufffc", "〔公式〕").strip()
-        b.number_text = after.replace("\ufffc", "〔公式〕" if b.formula else "").strip()
+        marker = inline_marker(b) if b.formula or b.assets else ""
+        if marker:
+            b.number_source = tape.text.replace("\ufffc", marker).strip()
+        b.number_text = after.replace("\ufffc", marker).strip()
         b.number_note = "  ·  ".join(reversed(notes)) or "同步 SEQ 计数"
         b.number_changes = tuple(changes) or ("同步序号域",)
         b.number_ranges = _changed_ranges(tape.text, items)

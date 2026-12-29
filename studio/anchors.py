@@ -7,6 +7,8 @@ import unicodedata
 from PyQt6.QtCore import QModelIndex, QRectF
 from PyQt6.QtPdf import QPdfBookmarkModel
 
+from .media import inline_marker
+
 
 _SEPARATORS = re.compile(r"[\W_]+")
 _EQ = re.compile(r"[（(]\s*([A-Za-z]?\s*\d+(?:[.\-–－]\d+)*[a-zA-Z]?)\s*[)）]\s*$")
@@ -60,7 +62,12 @@ class AnchorMap:
         headings = defaultdict(list)
 
         def visible_text(b):
-            return (b.caption_text or b.number_text or b.text) if formatted else b.text
+            if not formatted:
+                return b.text
+            text = b.number_text
+            if text and getattr(b, "assets", ()):
+                text = text.replace(inline_marker(b), "")
+            return b.caption_text or text or b.text
 
         for b in blocks:
             raw = visible_text(b)

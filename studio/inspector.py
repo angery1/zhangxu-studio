@@ -542,6 +542,7 @@ class Inspector(QWidget):
         self.margin_preview.configure(self.opts)
         self.margin_fields.setEnabled(self.opts["margins"].isChecked())
         self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
+        self.opts["keep_table_notes"].setEnabled(self.opts["keep_small"].isChecked())
         self.equation_fields.setEnabled(self.opts["space_equations"].isChecked())
         self.opts["chapter"].setEnabled(
             self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked()
@@ -616,6 +617,11 @@ class Inspector(QWidget):
                 "keep_small",
                 "短表尽量同页",
                 "连接估计高度小于半页的简单短表。若紧跟一两段节末表注，也尽量与表格同页。长表照常跨页。",
+            ),
+            (
+                "keep_table_notes",
+                "短表带上首段说明",
+                "紧跟的首段以同号表格引用或明确表注开头时，尽量同页。跳过长段、跨页符和自定格式。",
             ),
             ("no_split", "尽量避免跨页断行", "相当于关闭允许跨页断行。"),
         ):

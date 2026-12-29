@@ -1,6 +1,6 @@
 # 两章都有表1，怎样改对正文里的引用？
 
-[返回首页](../README.md)　·　[English](#english)　·　[85 秒操作演示](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4)
+[返回首页](../README.md)　·　[English](#english)　·　[85 秒操作演示](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
 
 ## 先用内置的三页报告试一次
 
@@ -20,6 +20,16 @@
 ![整页查看两处编号及附近的表格](focus-page.png)
 
 [三页并排校对](numbering-comparison.pdf)　·　[打开原稿](../studio/resources/renumber.docx)　·　[看原页](../studio/resources/renumber-before.pdf)　·　[看只排版的版本](../studio/resources/renumber-layout.pdf)　·　[看重编号版本](../studio/resources/renumber-after.pdf)
+
+## 两句都写表1，如何分别指定
+
+1. 用[第二份练习](chapter-review.docx)进入排版，按 **Ctrl+6**。练习里有七处待核对的「表1」。其中五处在本章只找到一张同号表。点击「按章核对 5 处」，先看原句和题注，再逐项勾选。初始不勾选，切换筛选会保留已有的勾选。确认这五处都指本章后点「采用 5 处」。
+2. 第 69 项有两处引用，提到了「上一章」。左侧列表按分句显示，右侧高亮本次要确定的编号。第一处选测距误差统计，第二处选统一观测条件。两处可分别修改或保留。
+3. 查找任意目标时，在下拉框输入章节、题名或新旧编号，按上下键选择，Enter 预选，Esc 关闭。点「采用该目标」确认，按 **Ctrl+Z** 撤销刚才的确认。「应用重编号」只在疑点清零后可用。
+
+![同一段内的两处表1分别核对](split-references.png)
+
+[查看参考结果](chapter-result.docx)　·　[查看原句与本章建议](chapter-review.png)
 
 ## 在自己的工程报告上操作
 
@@ -41,14 +51,17 @@
 
 - **手打引用**　按原文位置一次建立映射。同一句出现两次相同旧号时，可以分开指定目标。段内跨多个文字片段的编号也能处理。手打文字更新后仍是普通文字。日后继续增删图表时，需要重新核对。
 - **Word 动态域**　支持能验证书签范围、域结构和开关的 REF、SEQ，保留可用的链接及书签。必要时调整序列计数。遇到部分覆盖书签、受保护文字、锁定域或复杂嵌套时，保留相关位置并交给 Word 复查。
+- **题注和引用间距**　例如「表 1」按章变成「表2-1」时，如果原来的 Word REF 显示完整对应原书签，且题注、引用都改了号，排版后会按实际书签同步「表」和数字之间的空格。只指向数字、包含整段题名或原显示与书签不一致时，保留原引用间距。手打引用只改已确认的编号。
 - **独立序号共用计数器**　正文里的记录流水号可能与表题共用同一 SEQ 序列。遇到「独立序号」，可以整组保留。若确认该处应永久从当前值重新起算，选「保持此值并设置计数起点」，软件会给这一处 SEQ 设置 `\r` 计数开关。锁定域或受保护位置只能整组保留。
+- **带图形的题注**　已确认为题注，且图形为安全的行内符号或图片公式时，需另行确认能否修改独立的文字编号。图形夹在编号内部、浮动或嵌入对象、复杂域等情况保留原样。
+- **可能是公式的引用**　「第 2 式」「（2）式」和推导中的省略编号需要核对。「参见文献[3]」「步骤（1）」「矩阵 A(1)」等不作为公式线索。直接写出的「式[3]」或 Word 书签引用仍可按原有方式定位。
 - **公式**　独立公式和可定位的公式表编号可跟随章节变化。数学对象里的字符、图片内部的数字及 OLE 对象内容不参与替换。分组的公式要先检查分项字母。行内字母图片和公式图片在全文识别页核对。
 - **范围**　不做整篇数字替换。没有标签或上下文的孤立数字、扫描页、页眉页脚、文本框、脚注尾注和修订内容都请另行核查。明确保留的旧引用不会强行改写。可能存在软件没有发现的手打引用。
 - **交稿**　导出离线改动清单，检查手打引用和 Word 引用，再在 Word 副本中更新相关域并复核分页、目录、链接及图表位置。用最终确认的 Word 稿导出正式 PDF。
 
 ## English
 
-[Back to the project](../README.en.md) · [Compare all pages](numbering-comparison.pdf) · [Practice document](../studio/resources/renumber.docx) · [Video with English captions](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4)
+[Back to the project](../README.en.md) · [Compare all pages](numbering-comparison.pdf) · [Practice document](../studio/resources/renumber.docx) · [Video with English captions](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
 
 1. Select **编号练习** or open the menu beside **打开文档** and select **练习跨章编号与手打引用**. Check the top-level headings and captions. The two chapters both contain a table called `表1`.
 2. Enter layout and press **Ctrl+6**. Keep **按章** for chapter numbering, **短横线** for the hyphen, and **自动** for detected chapter numbers. Choose **全文连续** to count continuously instead. For an isolated chapter with no numeric heading, set **首章号** to its actual chapter number.
@@ -59,3 +72,13 @@
 If a separate record number shares a sequence with a caption, choose **整组保留** to leave the series untouched. **保持此值并设置计数起点** sets that SEQ field to restart at its displayed value. The reset persists after later edits. Protected fields only allow the first option.
 
 Typed references remain text. The engine handles supported bookmarks and REF and SEQ fields and may adjust sequence counters. It does not read labels inside image pixels. Check ambiguous shorthand, fields with unusual switches, notes, headers, footers, revision markup and text boxes yourself. Refresh the relevant fields and check the resulting layout in Word before submitting the report.
+
+### More than one reference in the same paragraph
+
+Try the [chapter exercise](chapter-review.docx) after confirming recognition. Press **Ctrl+6** and click **按章核对 5 处**. The five rows pair the original sentence with a possible caption in the same chapter. The list starts with no boxes checked. Filter by chapter or title, inspect each pair, then accept only the matches you intend. Changing a filter retains your checked items. Ctrl+Z undoes the last decision or batch.
+
+In this exercise the five suggestions are correct. Both references in item 69 stay in the individual review list because the paragraph mentions a previous chapter. Choose **表2-1** for the error statistics and **表1-1** for the sampling interval. To find targets, open the dropdown and search by chapter, title or number. Enter previews a candidate. Select **采用该目标** to commit the choice.
+
+[See the two occurrences](split-references.png) · [Download the expected result](chapter-result.docx)
+
+The review flags possible equation references such as `第 2 式` and `（2）式`. Ordinary bibliography markers, list steps and units have separate checks. When a caption contains a recognized inline symbol or an equation image, a separate decision is required before changing a plain text number. Numbers inside the image stay untouched.

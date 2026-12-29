@@ -376,6 +376,28 @@ def run(folder):
                 if dlg.submit.isEnabled() or len(dlg.plan.pending) != 1:
                     raise ValueError("同号表题未要求确认")
                 dlg.grab().save(str(out / "renumber.png"))
+                from .reference_review import ReferenceReview
+                from .target_picker import TargetMenu
+
+                preview = ReferenceReview(dlg, dlg.plan)
+                target = dlg.current().suggestion
+                if not target or preview.adopt.isEnabled() or preview.model.checked:
+                    raise ValueError("章节建议应由用户主动勾选")
+                preview.mark_all.click()
+                preview.reject()
+                preview.deleteLater()
+                if dlg.answers or dlg.submit.isEnabled():
+                    raise ValueError("取消章节建议后不应留下选择")
+                menu = dlg.pick.popup = TargetMenu(dlg.pick)
+                menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dlg.pick.showPopup()
+                menu.search.setText("各站测距")
+                if menu.results.rowCount() != 1:
+                    raise ValueError("查找题名未能定位对应表格")
+                menu.take(menu.view.currentIndex())
+                if dlg.pick.currentData() != target or dlg.answers or dlg.submit.isEnabled():
+                    raise ValueError("预选目标时不应直接应用")
+                log["tested"].extend(["章节核对默认未选和取消", "按题名查找并预选"])
                 dlg.shortcuts[1].click()
                 dlg.resolve.click()
                 if not dlg.submit.isEnabled():

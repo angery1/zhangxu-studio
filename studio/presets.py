@@ -104,6 +104,7 @@ class Options:
     repeat_header: bool = False
     no_split: bool = False
     keep_small: bool = False
+    keep_table_notes: bool = False
     fit_objects: bool = False
     fit_toc: bool = False
     sync_pages: bool = False
@@ -141,7 +142,11 @@ class Profile:
     settings: Options = field(default_factory=Options)
 
     def data(self):
-        return {"schema": 5, **asdict(self)}
+        data = asdict(self)
+        # 关闭时沿用旧模板内容和对应的排版预览缓存键。
+        if not self.settings.keep_table_notes:
+            data["settings"].pop("keep_table_notes")
+        return {"schema": 5, **data}
 
 
 def _engineering():
