@@ -100,9 +100,9 @@ def includes(b, key):
     if key == "text":
         return b.role in ("body", "abstract", "keywords", "list")
     if key == "gallery":
-        return b.role in ("picture", "table")
+        return b.role == "table" or b.has_figure
     if key == "drawing":
-        return b.role in ("picture", "tabcap", "figcap") or b.figures
+        return b.role in ("tabcap", "figcap") or b.has_figure
     if key == "structure":
         return b.kind == "table"
     if key == "math":
@@ -163,10 +163,10 @@ class ComparisonDelegate(QStyledItemDelegate):
                 p.drawImage(area, images[side])
 
     def _object_caption(self, b):
-        i = b.id + 1 if b.role == "picture" else b.id - 1
+        i = b.id + 1 if b.has_figure else b.id - 1
         if 0 <= i < len(self.stage.blocks):
             cap = self.stage.blocks[i]
-            if cap.role == ("figcap" if b.role == "picture" else "tabcap"):
+            if cap.role == ("figcap" if b.has_figure else "tabcap"):
                 return cap.display
         return b.display
 
@@ -713,6 +713,8 @@ class CompareStage(QWidget):
         self.intro_note = ElidedLabel("从选择方案到导出，跟着界面走一遍", "small")
         row.addWidget(self.intro_note, 4)
         row.addStretch(1)
+        self.practice = button("识别练习", "file", "打开混排示例，练习六级标题和图片公式核对", "link", 15, A)
+        row.addWidget(self.practice)
         self.start_intro = button("开始引导", "arrow", "查看七步操作教程  Shift+F1", "link", 15, A)
         self.start_intro.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.start_intro.clicked.connect(self.begin_tour)
@@ -935,10 +937,16 @@ class CompareStage(QWidget):
             kind, ("info", SUB)
         )
         self.status_icon.setPixmap(pixmap(glyph_name, color, 15))
-        self.proof.setText("取消分页" if self.busy else "刷新分页" if self.fresh or self.stale else "生成分页")
+        self.proof.setText(
+            "取消分页" if self.busy else "查看分页" if self.fresh else "刷新分页" if self.stale else "生成分页"
+        )
         self.proof.setIcon(icon("close" if self.busy else "refresh", size=14))
         self.proof.setToolTip(
-            "取消后将保留逐段预览" if self.busy else "使用本机 Word 或 LibreOffice 生成排版前后预览"
+            "取消后将保留逐段预览"
+            if self.busy
+            else "查看最新分页  F5    ·    强制重新生成  Ctrl+F5"
+            if self.fresh
+            else "使用本机 Word 或 LibreOffice 生成排版前后预览  F5"
         )
 
     def _proof_click(self):
@@ -1003,7 +1011,7 @@ class CompareStage(QWidget):
         self.sync.setFixedWidth(63 if self.width() >= 748 else 29)
         self.marks.setText(" 标记改动" if self.width() >= 748 else "")
         self.marks.setFixedWidth(86 if self.width() >= 748 else 29)
-        self.intro_note.setVisible(self.width() >= 621)
+        self.intro_note.setVisible(self.width() >= 675)
         self.recent_detail.setVisible(self.width() >= 495)
         self.segment.setMinimumWidth(178 if tiny else 212)
         self.segment.buttons["split"].setIcon(icon("compare", size=16) if not compact else type(icon("compare"))())

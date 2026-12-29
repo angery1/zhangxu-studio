@@ -25,6 +25,7 @@ LABELS = {
     "appendix": "附录标题",
     "equation": "独立公式",
     "picture": "插图",
+    "symbol": "图片符号",
     "table": "表格",
     "list": "列表",
     "toc": "目录",
@@ -110,6 +111,9 @@ class Options:
     heading_outline: bool = True
     protect_front: bool = True
     protect_formula: bool = True
+    space_equations: bool = False
+    equation_before: float = 6
+    equation_after: float = 6
     skip_first: int = 0
     widow: bool = True
 
@@ -304,6 +308,8 @@ def from_data(d: dict) -> Profile:
     for k, v in settings.items():
         if k in MARGINS:
             setattr(p.settings, k, _number(v, 0, 25, k))
+        elif k in ("equation_before", "equation_after"):
+            setattr(p.settings, k, _number(v, 0, 200, k))
         elif k in ("table_align", "picture_align"):
             setattr(p.settings, k, _enum(v, ("keep", "left", "center", "right"), k))
         elif k == "skip_first":

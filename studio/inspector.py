@@ -63,12 +63,12 @@ class Inspector(QWidget):
     role_selected = pyqtSignal(str)
     notify = pyqtSignal(str)
 
-    def __init__(self):
+    def __init__(self, wizard=False):
         super().__init__()
         self.setObjectName("panel")
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         self.setMinimumWidth(255)
-        self.setMaximumWidth(420)
+        self.setMaximumWidth(16777215 if wizard else 420)
         self.profile = preset()
         self.current = "body"
         self.loading = True
@@ -78,6 +78,10 @@ class Inspector(QWidget):
         self.opts, self.style_widgets = {}, {}
         self.fonts = [f for f in QFontDatabase.families() if not f.startswith("@")]
         main = box(self, True)
+        self.heading_panel = QWidget()
+        header = box(self.heading_panel, True)
+        main.addWidget(self.heading_panel)
+        self.heading_panel.setVisible(not wizard)
         hd = box(margin=(16, 12, 12, 9), gap=4)
         hd.addWidget(label("排版方案", "title"))
         self.edited = label("•", "accent", "方案已调整，可按 Ctrl+Shift+S 另存")
@@ -94,15 +98,19 @@ class Inspector(QWidget):
         self.hide_button = button("", "props", "收起排版面板  Ctrl+2", width=25)
         self.hide_button.clicked.connect(self.hide_requested)
         hd.addWidget(self.hide_button)
-        main.addLayout(hd)
+        header.addLayout(hd)
         top = box(vertical=True, margin=(16, 0, 16, 12), gap=12)
         layout = box(gap=5)
         self.schemes = setname(Combo(), "scheme")
         self.schemes.setAccessibleName("选择排版方案")
         self.schemes.activated.connect(lambda _: self.scheme.emit(self.schemes.currentData()))
         layout.addWidget(self.schemes, 1)
+        self.new_profile = button(" 新建", "new", "新建排版模板    Ctrl+N", kind="flat", width=62, size=15)
+        self.new_profile.setStyleSheet("padding:0px;min-height:35px;")
+        self.new_profile.clicked.connect(lambda: self.action.emit("wizard"))
+        layout.addWidget(self.new_profile)
         self.import_button = button(
-            " 提取样式", "tray", "仅读取 Word 样稿中的排版属性", kind="flat", width=81, size=15
+            "", "tray", "提取样式    仅读取 Word 样稿中的排版属性", kind="flat", width=35, size=17
         )
         self.import_button.setStyleSheet("padding:0px;min-height:35px;")
         self.import_button.clicked.connect(lambda: self.action.emit("learn"))
@@ -111,8 +119,8 @@ class Inspector(QWidget):
         self.tabs = Segment([("style", "样式"), ("object", "图表"), ("layout", "页面")])
         top.addWidget(self.tabs)
         self.tabs.changed.connect(self.show_tab)
-        main.addLayout(top)
-        main.addWidget(line())
+        header.addLayout(top)
+        header.addWidget(line())
         self.stack = QStackedWidget()
         for fn in (self._typography, self._objects, self._layout):
             area = QScrollArea()
@@ -132,6 +140,7 @@ class Inspector(QWidget):
     def _menu(self):
         m = QMenu(self)
         for key, text in (
+            ("wizard", "新建排版模板…     Ctrl+N"),
             ("library", "浏览方案库…     Ctrl+T"),
             ("save", "保存为新方案…"),
             ("reset", "还原当前方案"),
@@ -251,6 +260,9 @@ class Inspector(QWidget):
         self.roles = Combo()
         self.roles.setAccessibleName("当前编辑的段落类别")
         self.roles.activated.connect(lambda _: self.select(self.roles.currentData(), user=True))
+        self.role_title = label("启用样式", "bold")
+        self.role_title.setVisible(self.heading_panel.isHidden())
+        row.addWidget(self.role_title, 1)
         row.addWidget(self.roles, 1)
         self.apply = Switch("启用这类段落的排版", True)
         self.apply.clicked.connect(self._enabled)
@@ -472,6 +484,7 @@ class Inspector(QWidget):
         self.margin_preview.configure(self.opts)
         self.margin_fields.setEnabled(self.opts["margins"].isChecked())
         self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
+        self.equation_fields.setEnabled(self.opts["space_equations"].isChecked())
         self.opts["chapter"].setEnabled(self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked())
 
     def _objects(self, layout):
@@ -492,6 +505,23 @@ class Inspector(QWidget):
         )
         self._note(layout, "浮动图、公式布局表和图文混排段落保留原布局。")
         layout.addWidget(line())
+        self.equation_section = QWidget()
+        eq = box(self.equation_section, True, gap=8)
+        self._heading(eq, "独立公式")
+        eq.addWidget(self._opt("space_equations", CheckRow("统一公式段前后间距")))
+        self.equation_fields = QWidget()
+        edits = box(self.equation_fields, False, gap=6)
+        for key, title in (("equation_before", "段前"), ("equation_after", "段后")):
+            edits.addWidget(label(title, "caption"))
+            control = self._opt(key, Spin(0, 200, 0.5))
+            control.setAccessibleName("独立公式" + title)
+            control.setSuffix(" 磅")
+            edits.addWidget(control, 1)
+        eq.addWidget(self.equation_fields)
+        self._note(eq, "保留公式、编号和对齐。行内符号、浮动对象、域与公式布局表不参与。")
+        layout.addWidget(self.equation_section)
+        if not self.heading_panel.isHidden():
+            layout.addWidget(line())
         self._heading(layout, "数据表格")
         self._pair(layout, "表格", self._opt("table_align", Combo(aligns)))
         for k, txt, tip in (

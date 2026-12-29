@@ -3,6 +3,7 @@
 from __future__ import annotations
 from bisect import bisect_right
 from collections import OrderedDict
+from time import perf_counter
 
 from PyQt6 import sip
 from PyQt6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, QTimer, pyqtSignal, QModelIndex
@@ -14,6 +15,7 @@ from .visual import A, ALIGN, CANVAS, MUTE, ui_font
 
 
 from .anchors import AnchorMap
+from .coordinates import TextCoordinates
 from .fragments import equation_crop, object_crop
 from .presets import LABELS
 
@@ -69,6 +71,8 @@ class Paper(QAbstractScrollArea):
         self._scroll = QPoint()
         self.anchor = AnchorMap([])
         self._index_page = 0
+        self.index_paused = False
+        self._coordinates = None
         self.index_timer = QTimer(self)
         self.index_timer.setInterval(16)
         self.index_timer.timeout.connect(self._index)
@@ -76,8 +80,14 @@ class Paper(QAbstractScrollArea):
             bar.valueChanged.connect(self._scrolled)
             bar.setSingleStep(44)
 
-    def clear(self):
+    def _stop_index(self):
         self.index_timer.stop()
+        if self._coordinates is not None:
+            self._coordinates.close()
+            self._coordinates = None
+
+    def clear(self):
+        self._stop_index()
         self.cache.clear()
         self.link_model.setDocument(None)
         self.links.clear()
@@ -117,20 +127,41 @@ class Paper(QAbstractScrollArea):
         self.anchor = AnchorMap(blocks, self.doc)
         self._index_page = 0
         self.relayout(old)
+        if self.num_pages >= 8:
+            self._coordinates = TextCoordinates(self.doc, path)
+        if not self.index_paused:
+            self.index_timer.start()
         self._index()
-        self.index_timer.start()
+
+    def pause_index(self, pause):
+        self.index_paused = bool(pause)
+        if self.index_paused:
+            self.index_timer.stop()
+        elif self.doc and self._index_page < self.num_pages and not self.index_timer.isActive():
+            self.index_timer.start()
 
     def _index(self):
         if not self.doc or self._index_page >= self.num_pages:
-            self.index_timer.stop()
+            self._stop_index()
             self.indexed.emit()
             return
-        page = self._index_page
-        self.anchor.index(self.doc, page)
-        self._index_page += 1
-        if page in self.visible_pages():
-            self.viewport().update()
-        if self.current in self.anchor.pages.get(page, {}):
+        until = perf_counter() + 0.005
+        jump = False
+        # 为事件循环保留时间，慢页一帧只读一页。两个窗口也能连续交互。
+        while self._index_page < self.num_pages:
+            page = self._index_page
+            self.anchor.index(self._coordinates or self.doc, page)
+            self._index_page += 1
+            if page in self.visible_pages():
+                self.viewport().update()
+            if self.current in self.anchor.pages.get(page, {}):
+                jump = True
+            if perf_counter() >= until or self.index_paused:
+                break
+        if self._index_page >= self.num_pages:
+            self._stop_index()
+            self.indexed.emit()
+        elif jump:
             self.indexed.emit()
 
     @property

@@ -12,7 +12,7 @@ import time
 from lxml import etree as ET
 
 from .analysis import Block, analyze, Styles, LEVEL_NAME
-from .docxio import W, M, DocumentError, read_package, write_package, val, flag
+from .docxio import W, M, DocumentError, read_package, write_package, val, flag, digest
 from .presets import Profile, Rule, Options, HEADINGS
 
 from .wordattrs import ensure, attr, put
@@ -199,9 +199,13 @@ def apply_paragraph(p, b: Block, rule: Rule, opts: Options, protected_styles=())
             changes.add(label)
     line = rule.line
     mode = rule.line_mode
-    if b.formula and opts.protect_formula and mode == "exact":
+    if (b.inline_objects or b.formula and opts.protect_formula) and mode == "exact":
         mode = "atLeast"
-        b.outcome = "行内公式的固定行距已改为最小值，防止裁切。"
+        b.outcome = (
+            "行内图形的固定行距已改为最小值，防止裁切。"
+            if b.inline_objects
+            else "行内公式的固定行距已改为最小值，防止裁切。"
+        )
     if mode != "keep":
         if attr(spacing, "line", round(line * (240 if mode == "auto" else 20))) | attr(spacing, "lineRule", mode):
             changes.add("行距")
@@ -419,6 +423,45 @@ def _new_caption(label, number, chapter, rule, opts):
     return p
 
 
+def _equation_spacing(node, b, opts):
+    """只改无域、非浮动的独立公式外段距，制表位、公式和编号不参与。"""
+    if (
+        not opts.space_equations
+        or b.kind != "paragraph"
+        or b.role != "equation"
+        or b.table >= 0
+        or b.skipped
+        or b.has_ole
+        or b.floats
+        or b.fields
+        or b.numbered
+        or b.front
+        and opts.protect_front
+        or node.find(f"{W}pPr/{W}sectPr") is not None
+        or node.find(".//" + W + "pict") is not None
+        or b.assets
+        and any(a.kind != "math" or a.mixed or a.fixed or a.fmt == "PDF" for a in b.assets)
+        or not (b.formula or b.assets)
+    ):
+        return
+    spacing = ensure(ensure(node, "pPr"), "spacing")
+    changed = []
+    for prop, name in (("before", "段前"), ("after", "段后")):
+        value = round(getattr(opts, "equation_" + prop) * 20)
+        if (
+            attr(spacing, prop, value)
+            | attr(spacing, prop + "Lines", None)
+            | attr(spacing, prop + "Autospacing", "0")
+        ):
+            changed.append(name)
+    if changed:
+        b.modified = tuple(changed)
+        b.outcome = "仅调整公式段前后间距。保留对齐、制表位、编号及公式对象。"
+        b.target = dict(
+            b.original, before=opts.equation_before, after=opts.equation_after, before_unit="pt", after_unit="pt"
+        )
+
+
 def _objects(analysis, profile):
     """题注仅在显式启用、位置确定且编号不会与原文混用时创建。"""
     opts = profile.settings
@@ -496,6 +539,7 @@ class Result:
     integrity: str
     page_state: tuple = ()
     reference_ids: tuple[int, ...] = ()
+    proof_key: str = ""
 
     @property
     def review_count(self):
@@ -510,6 +554,10 @@ def format_document(
     skip: set[int] | None = None,
     progress=None,
     local: dict[int, dict] | None = None,
+    media_choices: dict[str, str] | None = None,
+    accepted: set[int] | None = None,
+    cache=None,
+    parts=None,
 ) -> Result:
     """source 是快照，target 必须是新路径。每次预览从同一个原稿开始。"""
     start = time.perf_counter()
@@ -518,8 +566,12 @@ def format_document(
     overrides, skip = overrides or {}, skip or set()
     report = progress or (lambda *a: None)
     report(8, "读取文档结构")
+    if cache is not None or parts is not None:
+        stamp = digest(source)
+        if cache is not None and stamp != cache.key or parts is not None and stamp != parts.key:
+            raise DocumentError("工作副本已改变，请重新打开原稿。")
     pkg = read_package(source)
-    analysis = analyze(pkg)
+    analysis = analyze(pkg, media_choices, cache=cache)
     report(27, "识别标题、公式与图表")
     root = pkg.document
     before = fingerprint(root)
@@ -538,10 +590,21 @@ def format_document(
             report(35 + int(42 * i / max(1, len(analysis.nodes))), "按规则排版")
         if b.kind == "paragraph" and b.table < 0:
             first_count += 1
+        if accepted and b.id in accepted:
+            b.review = ""
         manual = overrides.get(b.id)
-        if manual and manual in profile.rules and not b.locked and b.kind == "paragraph" and b.role != "picture":
+        if (
+            manual
+            and (manual in profile.rules or manual == "list")
+            and not b.locked
+            and b.kind == "paragraph"
+            and b.role != "picture"
+        ):
             b.role, b.reason, b.review = manual, "手动指定类别", ""
             b.level = int(manual[1]) if manual in HEADINGS else 0
+        if manual == "equation" and b.kind == "table" and not b.locked:
+            b.role, b.locked, b.reason = "equation", True, "手动判定为公式布局表，保留整体布局与编号"
+            skip_tables.add(b.id)
         keep = (
             b.id in skip
             or b.table in skip_tables
@@ -555,6 +618,7 @@ def format_document(
             if b.kind == "table":
                 skip_tables.add(b.id)
         if b.skipped or b.locked:
+            _equation_spacing(node, b, opts)
             continue
         if b.role == "table":
             b.modified = tuple(sorted(apply_table(node, b, opts)))
@@ -580,16 +644,27 @@ def format_document(
                 and opts.heading_outline
                 and align_word_style(node, b, styles, style_roles, inherited_numbering)
             )
+            if (
+                b.role == "figcap"
+                and rule.keep_lines
+                and i + 1 < len(analysis.blocks)
+                and analysis.blocks[i + 1].floats
+                and b.table < 0
+            ):
+                # Word 对紧接着浮动锚点的独立图题新增 keepLines 时，会把图题推到浮图下方。
+                # 保留图与题的 keepNext，不删除文稿既有的段中不分页设置。
+                rule = replace(rule, keep_lines=False)
+                b.outcome = "下段有浮动图形，沿用原稿的段中分页设置。"
             changes = apply_paragraph(node, b, rule, opts, protected_styles)
             if updated_style:
                 changes.add("段落样式")
                 if b.role not in HEADINGS:
                     put(ensure(node, "pPr"), "outlineLvl", "9")
             b.modified = tuple(sorted(changes))
-            b.target = asdict(rule) if b.local else rule_data[b.role]
-            if b.formula and opts.protect_formula and rule.line_mode == "exact":
+            b.target = asdict(rule) if b.local or rule is not profile.rules[b.role] else rule_data[b.role]
+            if (b.inline_objects or b.formula and opts.protect_formula) and rule.line_mode == "exact":
                 b.target = dict(b.target, line_mode="atLeast")
-            if rule.line_mode == "exact" and rule.line <= rule.size and not b.formula:
+            if rule.line_mode == "exact" and rule.line <= rule.size and not b.formula and not b.inline_objects:
                 b.review = b.review or "固定行距不大于字号，文字可能被裁切。"
     if opts.widow:
         _pair_last_references(analysis)
@@ -637,7 +712,11 @@ def format_document(
     if stats["fields"]:
         analysis.notices.append("已保留已有域。定稿前请在 Word 中更新并核对目录、题注和交叉引用。")
     report(88, "核对文件部件")
-    stats["parts"] = write_package(source, target, root, bool(stats["changed"] or margins or added))
+    changed = bool(stats["changed"] or margins or added)
+    if parts is not None and changed:
+        stats["parts"] = parts.write(source, target, root)
+    else:
+        stats["parts"] = write_package(source, target, root, changed)
     report(100, "排版副本已校验")
     return Result(
         analysis.blocks,
@@ -649,4 +728,5 @@ def format_document(
         after,
         page_state,
         reference_ids,
+        parts.output_key if parts is not None and changed else "",
     )

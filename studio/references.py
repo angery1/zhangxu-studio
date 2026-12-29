@@ -140,6 +140,35 @@ def page_index(pdf):
     return Path(pdf).with_suffix(".pages.json")
 
 
+def _bookmark_reader(bookmarks):
+    """同一类型库内只查询一次各成员编号，减少大量跨进程的名称查询。"""
+    ids = {}
+
+    def read(obj, member, flags, *args, reply=True):
+        if member not in ids:
+            ids[member] = obj.GetIDsOfNames(member)
+        return obj.Invoke(ids[member], 0, flags, reply, *args)
+
+    # 方法和属性采用同一套 Word COM 接口。保留动态分派以兼容其他版本和测试替身。
+    raw = getattr(bookmarks, "_oleobj_", None)
+
+    def page(name):
+        nonlocal raw
+        if raw is not None:
+            try:
+                item = read(raw, "Item", 1, name)
+                hit = read(item, "Range", 2)
+                read(hit, "Collapse", 1, 1, reply=False)
+                return read(hit, "Information", 2, 1)
+            except Exception:
+                raw = None
+        hit = bookmarks.Item(name).Range
+        hit.Collapse(1)
+        return hit.Information(1)
+
+    return page
+
+
 def collect_pages(doc, source, pdf, stop):
     """所有 COM 调用均在分页子进程中执行。超时、缺失和非十进制页码保留原值。"""
     root, stamp = _load(source)
@@ -151,7 +180,7 @@ def collect_pages(doc, source, pdf, stop):
         for e in root.iter(W + "pgNumType")
     ):
         return
-    bookmarks = doc.Bookmarks
+    get_page = _bookmark_reader(doc.Bookmarks)
     numbers = {}
     deadline = time.monotonic() + 14
     for item in refs:
@@ -164,9 +193,7 @@ def collect_pages(doc, source, pdf, stop):
         value = None
         try:
             # Range 是只读副本上的范围，Collapse(1) 定位到书签起点。
-            hit = bookmarks.Item(item.name).Range
-            hit.Collapse(1)
-            n = hit.Information(1)  # wdActiveEndAdjustedPageNumber
+            n = get_page(item.name)  # wdActiveEndAdjustedPageNumber
             if type(n) is int and 1 <= n <= 999999:
                 value = n
         except Exception:

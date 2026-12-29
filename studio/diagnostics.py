@@ -190,6 +190,82 @@ def run(folder):
                     "样稿取样",
                     "导出副本",
                 ]
+                from .coordinates import TextCoordinates
+
+                original = window.stage.views[0]
+                batch = TextCoordinates(original.doc, original.path)
+                try:
+                    if batch.doc is None or not batch.getAllText(0).text() or batch.number != 0:
+                        raise ValueError("文字页加速库未能读取示例页面")
+                    expected = original.doc.getSelectionAtIndex(0, 0, 8).boundingRectangle()
+                    if batch.getSelectionAtIndex(0, 0, 8).boundingRectangle() != expected:
+                        raise ValueError("批量定位与页面文字坐标不符")
+                finally:
+                    batch.close()
+                log["tested"].append("文字页批量定位")
+                window.open_practice()
+                step = 31
+            elif step == 31 and window.intake and not window.tasks:
+                page = window.intake
+                if (
+                    not page.source.exercise
+                    or not page.source.before_pdf
+                    or page.book.counts["levels"] != 9
+                    or len(page.book.pending) != 6
+                    or page.continue_btn.isEnabled()
+                    or not page.preview.isVisible()
+                    or list(page.source.folder.glob("typeset-*.docx"))
+                ):
+                    raise ValueError("练习稿进入识别页的状态异常")
+                log["mixed_pending"] = len(page.book.pending)
+                window.grab().save(str(out / "recognition.png"))
+                page.apply.click()
+                page.undo.click()
+                if len(page.book.pending) != 6:
+                    raise ValueError("未撤销图形用途判定")
+                page.redo.click()
+                for _ in range(5):
+                    page.apply.click()
+                if page.book.pending or not page.continue_btn.isEnabled():
+                    raise ValueError("识别练习不能完成")
+                from .wizard import TemplateWizard
+
+                dlg = TemplateWizard(window, page.book.state.profile, window.cfg)
+                dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dlg.show()
+                dlg.goto(3)
+                dlg.pick("h5")
+                dlg.copy.click()
+                if dlg.active != "h6" or dlg.draft.rules["h5"] != dlg.draft.rules["h6"]:
+                    raise ValueError("模板向导复制标题失败")
+                app.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+                dlg.grab().save(str(out / "wizard.png"))
+                dlg.goto(6)
+                dlg.name.setText("模板检查")
+                dlg.next.click()
+                if not dlg.profile or dlg.profile.name != "模板检查":
+                    raise ValueError("新模板未能生成")
+                dlg.deleteLater()
+                log["tested"].extend(["公式、符号与环绕对象判定", "识别页撤销与重做", "新建模板"])
+                page.continue_btn.click()
+                step = 32
+            elif step == 32 and not window._opening and not window.tasks:
+                if not window.source.exercise or not window.stage.fresh or window._proof_info() != ("Word", 2, 2):
+                    raise ValueError("练习稿未能匹配随包的 Word 对照")
+                s = window.result.stats
+                log["exercise"] = {
+                    k: s[k] for k in ("headings", "max_level", "image_math", "symbols", "floating", "review")
+                }
+                if (s["headings"], s["max_level"], s["image_math"], s["symbols"], s["floating"], s["review"]) != (
+                    9,
+                    6,
+                    3,
+                    2,
+                    1,
+                    0,
+                ):
+                    raise ValueError("练习稿图形或标题统计异常")
+                log["tested"].append("练习稿真实排版")
                 finish()
         except Exception:
             finish(traceback.format_exc())
@@ -265,6 +341,21 @@ def office_check(folder):
                 timer.stop()
                 app.exit(0 if log["ok"] else 1)
                 return
+            if phase == 0 and window.intake and not window.intake.busy:
+                intake = window.intake
+                if list(intake.source.folder.glob("typeset-*.docx")):
+                    raise ValueError("确认前已有排版稿")
+                log["recognition_s"] = round(now - begin, 2)
+                log["pending"] = len(intake.book.pending)
+                window.grab().save(str(out / "全文识别.png"))
+                for _ in range(len(intake.book.pending)):
+                    if intake.continue_btn.isEnabled():
+                        raise ValueError("存在待判定内容时放行了排版")
+                    intake.keep.click()
+                if intake.book.pending:
+                    raise ValueError("未完成全文判定")
+                intake.continue_btn.click()
+                return
             if now - begin > 300:
                 stop("分页检查超时")
                 return
@@ -328,6 +419,10 @@ def office_check(folder):
                 if window._proof_info() != log["pages_before_edit"]:
                     raise ValueError("撤销后分页未恢复")
                 log["restored"] = True
+                log["cache_hits"] = window.proof_store.hits
+                window.manual_proof()
+                if window._active_proof or not log["cache_hits"]:
+                    raise ValueError("相同版式未复用已核验的分页")
                 stop()
         except Exception:
             stop(traceback.format_exc())

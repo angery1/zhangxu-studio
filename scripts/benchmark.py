@@ -46,7 +46,7 @@ def make_test_doc(file, chapters):
     d.save(file)
 
 
-def ui_run(path):
+def ui_run(path, engineering=False):
     from PyQt6.QtWidgets import QApplication, QMessageBox
     from PyQt6.QtTest import QTest
     from PyQt6.QtCore import Qt
@@ -65,6 +65,10 @@ def ui_run(path):
     QMessageBox.warning = lambda parent, title, text: errors.append(str(text))
     cfg = Settings(path.parent / "private_settings")
     cfg.auto = True
+    if engineering:
+        from studio.presets import ENGINEERING
+
+        cfg.last = ENGINEERING
     cfg.recent_enabled = False
     win = Studio(path, settings=cfg)
     win.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
@@ -101,6 +105,11 @@ def ui_run(path):
                             word_peak = max(word_peak, process.memory_info().rss)
                     except psutil.Error:
                         continue
+            if win.intake and not win.intake.busy:
+                timings["recognition_s"] = elapsed()
+                if win.intake.book.pending:
+                    raise RuntimeError("压力稿出现意外的待判定段落。")
+                win.intake.continue_btn.click()
             if win.result and not win._opening and "quick_view_s" not in timings:
                 timings.update(quick_view_s=elapsed(), docx_s=round(win.result.elapsed, 3), stats=win.result.stats)
             if win.stage.fresh and "full_view_s" not in timings:
@@ -109,7 +118,7 @@ def ui_run(path):
             if (
                 win.stage.fresh
                 and all(not v.index_timer.isActive() for v in win.stage.views)
-                and not win.proof_pool.hosts
+                and not win._active_proof
             ):
                 timings["index_complete_s"] = elapsed()
                 a, b = win.stage.views
@@ -123,6 +132,10 @@ def ui_run(path):
                     win.stage._focus(1)
                     win.stage.go(125)
                     timings["page_126"] = [v.position()[0] + 1 for v in (a, b)]
+                # 将 Word 的退出时间与用户实际可操作的等待分开记录。
+                while win.proof_pool.hosts and elapsed() < 320:
+                    QTest.qWait(90)
+                timings["released_office_s"] = elapsed()
                 QTest.qWait(700)
                 mem = proc.memory_info()
                 timings.update(
@@ -135,6 +148,38 @@ def ui_run(path):
                 cpu = sum(proc.cpu_times()[:2])
                 QTest.qWait(3000)
                 timings["cpu_seconds_3s_idle"] = round(sum(proc.cpu_times()[:2]) - cpu, 4)
+                first = (digest(win.result.path), digest(a.path), digest(b.path))
+                timings["profile"] = win.state.profile.name
+
+                def measure(action):
+                    t0 = time.monotonic()
+                    action()
+                    while time.monotonic() - t0 < 200 and not errors:
+                        QTest.qWait(25)
+                        if win.intake and not win.intake.busy:
+                            if win.intake.book.pending:
+                                raise RuntimeError("重新打开出现未处理项目")
+                            win.intake.continue_btn.click()
+                        if (
+                            not win._opening
+                            and not win._processing
+                            and not win._active_proof
+                            and win.stage.fresh
+                            and win.result_key == win.state.key()
+                            and not win.calc_timer.isActive()
+                            and not win.proof_timer.isActive()
+                        ):
+                            duration = round(time.monotonic() - t0, 3)
+                            if first != (digest(win.result.path), digest(a.path), digest(b.path)):
+                                raise RuntimeError("重复预览的文件与首轮不一致")
+                            return duration
+                    raise RuntimeError("。".join(errors) or "重复预览超时")
+
+                timings["latest_f5_s"] = measure(win.manual_proof)
+                timings["unused_level_s"] = measure(lambda: win._edit("h9", "size", 19.0))
+                timings["reopen_s"] = measure(lambda: win.open_path(path))
+                timings["reused_identical_files"] = True
+                timings["hits"] = win.proof_store.hits
                 return timings
             if (
                 win.result
@@ -159,6 +204,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--chapters", type=int, default=25)
     parser.add_argument("--office", action="store_true")
+    parser.add_argument("--engineering", action="store_true", help="使用工程报告方案")
     args = parser.parse_args()
     if not 1 <= args.chapters <= 80:
         parser.error("chapters 应在 1 到 80 之间")
@@ -172,9 +218,13 @@ def main():
             raise RuntimeError("生成测试稿失败")
         original = digest(path)
         if args.office:
-            info = ui_run(path)
+            info = ui_run(path, args.engineering)
         else:
-            result = format_document(path, path.with_name("out.docx"), preset())
+            from studio.presets import ENGINEERING, DEFAULT
+
+            result = format_document(
+                path, path.with_name("out.docx"), preset(ENGINEERING if args.engineering else DEFAULT)
+            )
             info = {"stats": result.stats, "docx_s": round(result.elapsed, 3)}
         info["original_unchanged"] = digest(path) == original
         print(json.dumps(info, ensure_ascii=False, indent=2))

@@ -644,7 +644,7 @@ class Navigation(QWidget):
                     "protected": b.locked,
                     "heading": b.role in HEADINGS,
                     "formula": b.contains_formula,
-                    "picture": b.figures,
+                    "picture": b.has_figure,
                     "table": b.kind == "table",
                     "caps": b.role in ("figcap", "tabcap"),
                 }.get(k, b.role == k)

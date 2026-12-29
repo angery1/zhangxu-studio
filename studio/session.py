@@ -16,7 +16,7 @@ from zipfile import ZipFile
 
 from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal, QProcess
 
-from .docxio import snapshot, atomic_output
+from .docxio import snapshot, atomic_output, digest
 from .formatter import format_document
 from .presets import Profile, Rule, preset, read_templates, from_data, DEFAULT, BUILTINS
 from .proof import arguments, make_job
@@ -160,6 +160,8 @@ class State:
     overrides: dict = field(default_factory=dict)
     kept: set = field(default_factory=set)
     local: dict = field(default_factory=dict)
+    media: dict = field(default_factory=dict)
+    accepted: set = field(default_factory=set)
 
     def recipe(self):
         return {
@@ -167,6 +169,8 @@ class State:
             "overrides": self.overrides.copy(),
             "kept": sorted(self.kept),
             "local": deepcopy(self.local),
+            "media": self.media.copy(),
+            "accepted": sorted(self.accepted),
         }
 
     @classmethod
@@ -179,7 +183,9 @@ class State:
                 raise ValueError("段落位置有误")
             return n
 
-        overrides = {idx(k): v for k, v in raw["overrides"].items() if v in profile.rules}
+        overrides = {
+            idx(k): v for k, v in raw["overrides"].items() if v in profile.rules or v in ("list", "equation")
+        }
         kept = {idx(k) for k in raw["kept"]}
         local = {}
         allowed = {f.name for f in fields(Rule)}
@@ -190,7 +196,14 @@ class State:
             data = {"name": "局部", "schema": 5, "rules": {"body": updates}}
             check = from_data(data).rules["body"]
             local[idx(k)] = {key: getattr(check, key) for key in updates}
-        return cls(profile, overrides, kept, local)
+        from .media import CHOICES
+
+        media = {}
+        for key, value in raw.get("media", {}).items():
+            i, _, j = str(key).partition(":")
+            if value in CHOICES:
+                media[f"{idx(i)}:{idx(j)}"] = value
+        return cls(profile, overrides, kept, local, media, {idx(i) for i in raw.get("accepted", [])})
 
     def key(self):
         # JSON 的 12 和 12.0 表示同一个 Word 字号。统一后，读取旧方案不会使预览缓存失效。
@@ -201,7 +214,14 @@ class State:
                 return int(v)
             return v
 
-        obj = [canonical(self.profile.data()), self.overrides, sorted(self.kept), canonical(self.local)]
+        obj = [
+            canonical(self.profile.data()),
+            self.overrides,
+            sorted(self.kept),
+            canonical(self.local),
+            self.media,
+            sorted(self.accepted),
+        ]
         return sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode("utf8")).hexdigest()
 
 
@@ -239,10 +259,42 @@ class Source:
     restored: bool = False
     before_pdf: Path | None = None
     proofs: dict = field(default_factory=dict)
+    before_engine: str = ""
+    before_key: str = ""
+    early_pages: int = 0
+    original_error: str = ""
+    plan: object = None
+    parts: object = None
+    questions: dict = field(default_factory=dict)
+    reusable: bool = True
+
+    def unresolved(self, state):
+        from .media import holds_text
+
+        for code, (idx, table, inline_keys) in self.questions.items():
+            if idx in state.kept or table in state.kept or state.overrides.get(table) == "equation":
+                continue
+            if ":" in code:
+                if code not in state.media:
+                    return True
+            elif (
+                idx not in state.accepted
+                and idx not in state.overrides
+                and not holds_text(inline_keys, state.media)
+            ):
+                return True
+        return False
+
     revision: int = 0
 
     @property
+    def exercise(self):
+        return self.demo and self.original == ASSETS / "exercise.docx"
+
+    @property
     def title(self):
+        if self.exercise:
+            return "混合图形与无样式标题.docx"
         return "低轨星座协同观测方法研究.docx" if self.demo else self.original.name
 
     def next_path(self):
@@ -254,7 +306,7 @@ class Source:
             directory = Path.home() / "Documents"
             if not directory.exists():
                 directory = Path.home()
-            stem = "低轨星座协同观测方法研究"
+            stem = Path(self.title).stem
         else:
             directory = self.original.parent
             stem = self.original.stem
@@ -272,16 +324,55 @@ def create_source(path, folder, demo=False):
     work = Path(tempfile.mkdtemp(prefix="doc-", dir=folder))
     snap = work / ("original" + path.suffix.lower())
     hash_ = snapshot(path, snap)
-    return Source(path, snap, work, hash_, demo)
+    return Source(path, snap, work, hash_, demo, before_key=hash_)
+
+
+def exercise_pdf(source, output_digest=None):
+    if not source.exercise:
+        return
+    try:
+        values = json.loads((ASSETS / "exercise.json").read_text(encoding="utf8"))
+        if source.fingerprint != values["exercise.docx"]:
+            return
+        if output_digest is not None and values["output"] != output_digest:
+            return
+        key = "exercise-after.pdf" if output_digest is not None else "exercise-before.pdf"
+        pdf = ASSETS / key
+        if digest(pdf) == values[key]:
+            return pdf
+    except (ValueError, TypeError, KeyError, OSError):
+        return
 
 
 def calculate(source, target, state, progress):
+    if source.unresolved(state):
+        raise ValueError("仍有未判定的内容，请完成全文识别。")
+    if source.parts is None and 4 * 1024**2 <= source.snapshot.stat().st_size <= 192 * 1024**2:
+        from .docxio import VerifiedParts
+
+        source.parts = VerifiedParts(source.folder / "verified-parts.zip", source.before_key)
     result = format_document(
-        source.snapshot, target, state.profile, state.overrides, state.kept, progress, local=state.local
+        source.snapshot,
+        target,
+        state.profile,
+        state.overrides,
+        state.kept,
+        progress,
+        local=state.local,
+        media_choices=state.media,
+        accepted=state.accepted,
+        cache=source.plan,
+        parts=source.parts,
     )
+    if not result.proof_key:
+        result.proof_key = digest(target)
     # 示例 PDF 只在原稿、实际输出 XML 与随包样稿完全匹配时启用。
     cached = None
-    if source.demo and (ASSETS / "demo.json").exists():
+    if source.exercise:
+        before, after = exercise_pdf(source), exercise_pdf(source, result.proof_key)
+        if before and after:
+            cached = (before, after, "Word")
+    elif source.demo and (ASSETS / "demo.json").exists():
         try:
             meta = json.loads((ASSETS / "demo.json").read_text(encoding="utf8"))
             original = ASSETS / "original.pdf"
@@ -424,6 +515,8 @@ class ProofProcess(QObject):
     """单个有时限的分页批次，取消时先通知 Office 正常释放文档。"""
 
     phase = pyqtSignal(str)
+    counted = pyqtSignal(int, int)
+    published = pyqtSignal(int, str)
     finished = pyqtSignal(object, str, str)
 
     def __init__(self, parent, folder, sources, conversion=False):
@@ -442,7 +535,7 @@ class ProofProcess(QObject):
         self.proc = None
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.read_events)
-        self.timer.setInterval(135)
+        self.timer.setInterval(88)
         self.deadline = QTimer(self)
         self.deadline.setSingleShot(True)
         self.deadline.timeout.connect(self._timeout)
@@ -466,6 +559,10 @@ class ProofProcess(QObject):
                     self.phase.emit(event["phase"])
                 if "error" in event:
                     self.error = event["error"]
+                if "page_count" in event:
+                    self.counted.emit(event["index"], event["page_count"])
+                if "published" in event:
+                    self.published.emit(event["published"], event["engine"])
                 if "complete" in event:
                     self.complete.add(event["complete"])
                     self.engine = event["engine"]

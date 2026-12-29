@@ -20,6 +20,7 @@ from studio.session import State, create_source, calculate
 from studio.review import report_html
 from studio.docxio import digest
 from studio.visual import ASSETS
+from scripts.exercise_guide import exercise_guide
 
 
 def offline_guide(check):
@@ -28,6 +29,8 @@ def offline_guide(check):
     field_shots = ("long-pages", "math", "gallery")
     for stem in (
         "workspace",
+        "recognition",
+        "wizard",
         "outline",
         "comparison",
         "sampling",
@@ -55,10 +58,15 @@ def licenses(directory):
     if path.exists():
         shutil.copyfile(path, directory / "Python-LICENSE.txt")
     lines.append("CPython " + sys.version.split()[0])
-    for name in ("PyQt6", "PyQt6-Qt6", "PyQt6-sip", "lxml", "pywin32", "pyinstaller"):
+    for name in ("PyQt6", "PyQt6-Qt6", "PyQt6-sip", "lxml", "pywin32", "pyinstaller", "pypdfium2"):
         d = distribution(name)
         lines.append(name + " " + d.version)
         for f in d.files or []:
+            if name == "pypdfium2" and len(f.parts) > 2 and f.parts[1] == "licenses":
+                dest = directory / name / Path(*f.parts[2:])
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(d.locate_file(f), dest)
+                continue
             if re.fullmatch(r"(?:COPYING|LICENSES?|NOTICE)(?:\.txt)?", f.name, re.I):
                 filename = name + "-" + "-".join(f.parts[-2:])
                 if not filename.lower().endswith(".txt"):
@@ -88,6 +96,7 @@ def prepare(app, check):
     ):
         raise RuntimeError("随包资源与源码目录不一致")
     guide = offline_guide(check)
+    exercise = exercise_guide(VERSION)
     examples = app / "示例文稿"
     examples.mkdir(exist_ok=True)
     with TemporaryDirectory() as tmp:
@@ -102,6 +111,7 @@ def prepare(app, check):
             ("03 原稿分页.pdf", cached[0]),
             ("04 排版后分页.pdf", cached[1]),
             ("06 工程报告分页.pdf", ASSETS / "engineering.pdf"),
+            ("08 混合图形与无样式标题.docx", ASSETS / "exercise.docx"),
         ]:
             shutil.copyfile(src, examples / name)
         (examples / "05 排版清单.html").write_bytes(report_html(s, state, result, ("Word", *info["pages"])))
@@ -112,6 +122,7 @@ def prepare(app, check):
             raise RuntimeError("工程报告分页与当前排版不一致")
         shutil.copyfile(report.path, examples / "07 工程报告版.docx")
     (app / "使用指南.html").write_text(guide, encoding="utf8")
+    (app / "混排识别对照.html").write_text(exercise, encoding="utf8")
     licenses(app / "第三方许可")
 
 

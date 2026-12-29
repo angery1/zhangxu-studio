@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>混排识别对照 · 章序 Studio</title>
+<style>
+:root{font:15px/1.6 -apple-system,BlinkMacSystemFont,"MiSans","Microsoft YaHei UI","Segoe UI",sans-serif;--dim:#606975;--blue:#0767d2;--line:#dce1e8;--ink:#171a20;color:var(--ink);background:#f4f5f7;font-synthesis:none}
+*{box-sizing:border-box}
+body,h1,p,article,figure{margin:0}
+button{color:inherit;cursor:pointer;font:inherit;line-height:1.3;border:0;border-radius:9px;padding:9px 14px;background:transparent;transition:background-color .16s,color .16s;white-space:nowrap}
+button:hover:not(:disabled){background:#e2e6ec}button:focus-visible{outline:3px solid #328fff;outline-offset:3px}button:disabled{opacity:.4;cursor:default}
+header{border-bottom:1px solid var(--line);background:#ffffffed}
+header div,main,footer{width:min(1330px,93%);margin:auto}
+header div{display:flex;gap:10px;align-items:center;padding:13px 0}
+header svg{width:30px;height:30px;display:block}
+header b{font:700 18px/1.2 "MiSans","Microsoft YaHei UI",sans-serif;letter-spacing:-.5px}
+header small{margin-left:auto}
+header span{border-left:1px solid var(--line);margin-left:7px;padding-left:17px}
+small,footer,.status{color:var(--dim);font-size:13px}
+nav{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin:25px 0 22px}
+nav button{font-size:14px;font-weight:500;color:#4b5360}
+nav button[aria-pressed=true]{color:white;background:#202328}
+nav button[aria-pressed=true]:hover{background:#353944}
+article{display:grid;grid-template-columns:1fr auto;gap:8px 24px;align-items:center;margin:0 0 20px}
+.status{font-weight:550;letter-spacing:.2px;color:#48515c}
+#kind{color:var(--blue)}
+h1{font-size:clamp(23px,2.1vw,34px);font-weight:700;letter-spacing:-.6px;line-height:1.33;margin:6px 0 8px}
+#reason{color:#515965;font-size:16px;max-width:62em}
+#view{display:flex;gap:1px;align-self:end;background:#e4e7ec;color:#4f5764;padding:3px;border-radius:11px;margin-bottom:1px}
+#view button{padding:7px 15px;font-size:14px}
+#view button[aria-pressed=true]{background:white;color:#12161e;box-shadow:0 1px 3px #11203b20}
+#pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+figure{overflow:hidden;background:white;border:1px solid #dfe3e9;border-radius:16px;box-shadow:0 3px 7px #2d394506}
+figcaption{display:flex;align-items:center;padding:13px 20px;font-weight:600;gap:9px;border-bottom:1px solid #ebeef1}
+figcaption small{margin-left:auto;font-weight:400}
+figcaption i{border:2px solid #818c99;height:10px;width:10px;border-radius:50%}
+figure+figure figcaption i{border-color:#158563;background:#158563}
+figure+figure figcaption{color:#106a53}
+.paper{overflow:hidden;position:relative;width:100%;background:white;isolation:isolate;display:block;cursor:zoom-in;padding:0;border-radius:0}
+.paper:hover:not(:disabled){background:white}
+.paper:focus-visible{outline-offset:-3px}
+.paper.full{cursor:zoom-out}
+.paper img{position:absolute;display:block;user-select:none;pointer-events:none;max-width:none}
+.paper:not(.full)::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#fff 0%,#fffd 7%,#fff1 25%,transparent 37%,transparent 63%,#fff1 75%,#fffd 93%,#fff 100%)}
+.mark{z-index:1;pointer-events:none;position:absolute;border-radius:4px;box-shadow:0 0 0 1.5px #2487e7;background:#187fec14}
+aside{display:flex;align-items:center;justify-content:space-between;gap:22px;margin:21px 0 30px}
+#hint{color:#373f4e;max-width:58em;font-size:14px}
+#hint b{font-weight:650;display:inline-block;margin-right:12px;color:var(--ink)}
+#step{display:flex;align-items:center;gap:6px}
+#back,#ahead{border:1px solid var(--line);background:white;padding:10px 15px}
+#ahead{background:var(--blue);border-color:transparent;color:white}
+#ahead:hover:not(:disabled){background:#0555ad}
+footer{padding:16px 0 36px;border-top:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+kbd{border:1px solid var(--line);border-radius:5px;padding:2px 5px;background:white;font:inherit}
+@media(max-width:850px){
+article{grid-template-columns:1fr;gap:14px}#view{justify-self:start}
+nav{margin:15px 0;gap:2px}nav button{padding:8px 9px}
+aside{align-items:flex-start;flex-wrap:wrap;gap:14px}#step{margin-left:auto}
+figcaption{font-size:14px;padding:11px 14px}
+}
+@media(max-width:700px){
+#pair{grid-template-columns:1fr}
+header span{font-size:13px;margin-left:0;padding-left:10px}
+header small,footer span+span{display:none}header b{font-size:16px}
+#reason{font-size:14px}#hint b{display:block;margin-bottom:2px}
+}
+@media(prefers-reduced-motion:reduce){button{transition:none}}
+</style>
+</head>
+<body>
+<header><div>{{logo}}<b>章序 Studio</b><span>混排识别对照</span><small>内置练习稿　·　工程报告模板　·　{{version}}</small></div></header>
+<main>
+<nav aria-label="选择要核对的内容"></nav>
+<article>
+<div aria-live="polite" aria-atomic="true">
+<div class="status"><span id="index"></span>　·　<span id="kind"></span></div>
+<h1></h1>
+<p id="reason"></p>
+</div>
+<div id="view" role="group" aria-label="显示范围"><button id="focus" aria-pressed="true">看局部</button><button id="full" aria-pressed="false">整页</button></div>
+</article>
+<div id="pair">
+<figure><figcaption><i></i>原稿<small></small></figcaption><button class="paper"><img alt=""><span></span></button></figure>
+<figure><figcaption><i></i>排版后<small></small></figcaption><button class="paper"><img alt=""><span></span></button></figure>
+</div>
+<aside><p id="hint"><b>在 Studio 中试一试</b><span></span></p><div id="step"><button id="back">←　上一项</button><button id="ahead">下一项　→</button></div></aside>
+</main>
+<footer><span>两份分页均来自本机 Word。蓝框只用于指示位置，文稿中没有这些标记。</span><span><kbd>←</kbd> <kbd>→</kbd> 切换内容　·　点击纸面切换范围</span></footer>
+<script type="application/json" id="pictures">{{pictures}}</script>
+<script>
+'use strict'
+const topics=[
+ ['无样式标题',1,'标题与大纲','「一」和「1.1」属于同一套大纲',
+ '原稿所有标题都使用正文样式。结合章号与后续小节，识别出九个标题，最深到六级。排版后保留原有序号，标题层级写入 Word 大纲。',
+ '首页打开「识别练习」，选择「标题与大纲」。试着把一个标题改成正文，再按 Ctrl+Z 撤销。',
+ [[72,68,190,83],[72,95,139,109]],[[89,79,239,97],[89,128,173,146]],490],
+ ['数值',1,'正文与列表','1.1 GHz 表示频率',
+ '这个短段和二级标题一样以 1.1 开头。紧跟的 GHz 提供了单位信息，所以用正文格式，首行缩进两字符。',
+ '按 Ctrl+F 搜索 GHz，确认它归在「正文与列表」中。发现误判时可直接在右侧更正。',
+ [[73,164,162,179]],[[113,206,210,222]],490],
+ ['图片符号',1,'图片符号','α 和 β 是图片，也能跟随文字',
+ '这两个小图的大小接近字符，嵌在同一句话中。排版时只改变周围文字和段落，保留两个符号的原始尺寸、基线与顺序。',
+ '在「图片符号」中分别选中 α 和 β，查看上下文里的【此处】。每个符号都可以单独判定。',
+ [[162,216,174,230],[250,215,261,230]],[[211,262,223,275],[306,260,317,275]],248],
+ ['行内公式',1,'待判定　·　第 8 项','行内的差值算式与正文同排',
+ '这张 PNG 和文字处于同一行。它的长宽比像公式，仍需人工判断。选「图片公式」后，不会把它居中、拉伸或添加图题。',
+ '点击缩略图放大，选「图片公式」并按 Enter。选「原样」则会保留整个段落的排版。',
+ [[162,267,245,283]],[[211,305,294,322]],259],
+ ['独立公式',1,'公式　·　第 11、14 项','编号能帮助判断独立公式',
+ '上方分式旁的（1）为公式编号，原有对齐和编号都保留。下方的平均值公式没有编号，需要你确认用途。两张图都保持原尺寸。',
+ '在「待判定」里把第 14 项设为「图片公式」。在「公式」里查看两条独立公式及一条行内公式。',
+ [[227,347,370,398],[244,460,352,492]],[[227,375,370,426],[244,481,352,514]],386],
+ ['六级标题',1,'标题与大纲','不同分隔符仍能接到第六级',
+ '这个章节混用了全角数字、带空格的点号和连写序号。软件只在识别时统一数字和分隔符，原稿文字不会被重写。',
+ '进入「标题与大纲」搜索「边界与复核」。按 Ctrl+N 新建模板，可分别设置一至九级标题。',
+ [[72,409,183,424]],[[89,437,210,453]],460],
+ ['矢量插图',2,'所有图形　·　第 17 项','一个 SVG 和它的备用图算作一张插图',
+ 'Word 在这个图形中同时保存了 SVG 与备用 PNG。软件按同一个对象处理。曲线仍在图题上方，原有矢量数据保留。',
+ '在「所有图形」搜索 SVG。查看原稿位置和图题，核对它的用途是插图。',
+ [[192,120,412,215],[73,229,202,244]],[[192,153,412,248],[162,273,302,290]],505],
+ ['环绕插图',2,'待判定　·　第 19 项','四周型环绕保留原有锚点',
+ '右侧缩略图浮动在正文旁。模板调整版心后，文字与图形在页面上的位置会改变，原有锚点、尺寸和四周型环绕仍然保留。',
+ '在「浮动与环绕」选中这张图。按 Ctrl+P 看原稿实际位置，再按 Enter 接受「插图」建议。',
+ [[395,253,524,309]],[[379,289,507,345]],505],
+ ['列表',2,'待判定　·　第 22、23 项','「1、」「2、」是操作步骤',
+ '这里的两个短句位于 2.2 节内部。结合相邻内容，它们更像顺序操作。将两项判定为列表，避免在大纲中多出两章。',
+ '按住 Ctrl 选中两项，指定「列表」并一起确认。按 Ctrl+Z 可撤销上一次判定。',
+ [[73,367,161,409]],[[89,429,177,470]],498],
+ ['PDF 对象',2,'待判定　·　第 25 项','保留 PDF 嵌入对象',
+ '这张曲线是嵌入对象保存的静态预览。核对时不会启动 PDF 程序。选择「原样」会保留对象和原预览，直接插入的 PDF 图片则仅预览第一页。',
+ '按 Ctrl+K 保留原样。六处疑点都核对完后，选「工程报告」，按 Ctrl+Enter 进入排版。',
+ [[232,444,364,502]],[[232,502,364,560]],498],
+ ['数据表',2,'表格与单元格','表题和数据表各用自己的规则',
+ '原稿中的表题与数据分别靠左。工程报告模板让表题居中、单元格文字居中，保留数据。为容纳正文缩进和均匀行距，表格行高随文字自然变化。',
+ '进入排版后按 Ctrl+5 查看图表对照。在右侧「图表」中可以另行开启三线表或跨页重复表头。',
+ [[66,511,519,579]],[[87,581,508,671]],536]
+]
+const $=s=>document.querySelector(s)
+const images=JSON.parse($('#pictures').textContent)
+const papers=Array.from(document.querySelectorAll('.paper'))
+const nav=$('nav')
+let current=2,full=false
+const buttons=topics.map(([title],i)=>{
+ const button=document.createElement('button')
+ button.textContent=title;button.onclick=()=>select(i)
+ nav.append(button)
+ return button
+})
+function draw(button,side,page,marks,w,height){
+ const rect={t:Math.min(...marks.map(b=>b[1])),b:Math.max(...marks.map(b=>b[3]))}
+ const W=595.32,H=841.92
+ const cw=full?W:Math.max(432,w),ch=full?H:Math.max(height,cw*.44)
+ const x=full?0:Math.min((W-cw)/2,side?68:52)
+ const y=Math.min(H-ch,Math.max(0,(rect.t+rect.b-ch)/2))
+ const p=n=>n*100+'%'
+ const img=button.querySelector('img')
+ if(img.dataset.page!==String(page)){
+    img.src=images[side][page-1]
+    img.dataset.page=page
+ }
+ const version=side?'排版后':'原稿'
+ button.classList.toggle('full',full)
+ button.style.aspectRatio=cw+' / '+ch
+ button.setAttribute('aria-label',version+'第 '+page+' 页，'+topics[current][0]+'，点击'+(full?'查看局部':'查看整页'))
+ button.closest('figure').querySelector('small').textContent='第 '+page+' 页 / 共 2 页'
+ Object.assign(img.style,{width:p(W/cw),height:p(H/ch),left:p(-x/cw),top:p(-y/ch)})
+ const group=button.querySelector('span')
+ group.replaceChildren()
+ for(const [l,t,r,b] of marks){
+   const mark=document.createElement('i')
+   mark.className='mark'
+   Object.assign(mark.style,{left:p((l-x)/cw),top:p((t-y)/ch),width:p((r-l)/cw),height:p((b-t)/ch)})
+   group.append(mark)
+ }
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches && button.animate)
+    button.animate([{opacity:.6},{opacity:1}],{duration:170,easing:'ease-out'})
+}
+function select(i,expanded=full){
+ current=Math.max(0,Math.min(topics.length-1,i))
+ full=expanded
+ const [,page,kind,title,reason,tip,a,b,w]=topics[current]
+ $('#index').textContent='第 '+(current+1)+' 项 / 共 '+topics.length+' 项'
+ $('#kind').textContent=kind;$('h1').textContent=title
+ $('#reason').textContent=reason;$('#hint span').textContent=tip
+ buttons.forEach((el,n)=>el.setAttribute('aria-pressed',String(n===current)))
+ $('#back').disabled=current===0
+ $('#ahead').textContent=current===topics.length-1?'从头查看　↺':'下一项　→'
+ $('#full').setAttribute('aria-pressed',String(full));$('#focus').setAttribute('aria-pressed',String(!full))
+ const height=Math.max(180,...[a,b].map(m=>Math.max(...m.map(r=>r[3]))-Math.min(...m.map(r=>r[1]))+120))
+ draw(papers[0],0,page,a,w,height);draw(papers[1],1,page,b,w,height)
+}
+$('#back').onclick=()=>select(current-1)
+$('#ahead').onclick=()=>select((current+1)%topics.length)
+$('#focus').onclick=()=>select(current,false)
+$('#full').onclick=()=>select(current,true)
+papers.forEach(button=>button.onclick=()=>select(current,!full))
+addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.shiftKey||e.metaKey)return
+ const key=e.key
+ if(key==='ArrowRight'||key==='ArrowLeft'){
+   e.preventDefault()
+   select(current+(key==='ArrowRight'?1:-1))
+   if(nav.contains(document.activeElement))buttons[current].focus()
+ }else if(key==='Escape'&&full)select(current,false)
+})
+select(current)
+</script>
+</body></html>

@@ -14,6 +14,7 @@ from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QKeySequence, QShortcut, QDesktopServices
 from PyQt6.QtWidgets import (
     QMainWindow,
+    QStackedWidget,
     QApplication,
     QWidget,
     QFrame,
@@ -34,12 +35,25 @@ from .coach import Tour
 from .polish import EndingDialog
 from .changes import compare_results
 from .references import page_index, synced_copy
+from .proofstore import ProofStore
 from .library import ProfileLibrary
 from .analysis import sample_document
+from .recognition import inspect_source
+from .intake import Intake
 from .sampling import SampleDialog
 from .docxio import DocumentError, digest, atomic_output, same_file
-from .presets import LABELS, HEADINGS, DEFAULT, preset, read_templates
-from .session import Settings, State, Task, History, create_source, calculate, ProofProcess, ProofPool
+from .presets import LABELS, HEADINGS, DEFAULT, ENGINEERING, preset, read_templates
+from .session import (
+    Settings,
+    State,
+    Task,
+    History,
+    create_source,
+    calculate,
+    exercise_pdf,
+    ProofProcess,
+    ProofPool,
+)
 from .visual import (
     box,
     line,
@@ -74,6 +88,9 @@ class Studio(QMainWindow):
         self.resize(1420, 860)
         self.session = tempfile.TemporaryDirectory(prefix="ZhangXu-", ignore_cleanup_errors=True)
         self.workspace = Path(self.session.name)
+        self.proof_store = ProofStore(self.workspace)
+        self._prefetch = None
+        self._checking_pages = None
         self.source = None
         self.result = None
         self.result_key = ""
@@ -83,6 +100,8 @@ class Studio(QMainWindow):
         self.tasks = set()
         self._processing = False
         self._pending = False
+        self.intake = None
+        self._bindings = []
         self._opening = False
         self._exporting = False
         self._closing = False
@@ -129,7 +148,7 @@ class Studio(QMainWindow):
         self._buttons()
         self._set_status("正在准备文稿…")
         self.stage.reset()
-        self.initial = Path(initial) if initial else ASSETS / "demo.docx"
+        self.initial = Path(initial).absolute() if initial else ASSETS / "demo.docx"
         QTimer.singleShot(0, self._first_open)
 
     def _first_open(self):
@@ -145,13 +164,15 @@ class Studio(QMainWindow):
             right = 296 if self.width() >= 1300 else 269
             left = 264 if self.width() >= 1330 else 232
             self.splitter.setSizes([left, max(425, self.width() - left - right - 2), right])
-        self.open_path(self.initial, self.initial == ASSETS / "demo.docx")
+        self.open_path(self.initial, self.initial in (ASSETS / "demo.docx", ASSETS / "exercise.docx"))
         if self.cfg.warnings:
             QTimer.singleShot(800, lambda: self.message(self.cfg.warnings[0]))
 
     def _build(self):
         central = setname(QWidget(), "panel")
-        self.setCentralWidget(central)
+        self.screen_stack = QStackedWidget()
+        self.screen_stack.addWidget(central)
+        self.setCentralWidget(self.screen_stack)
         layout = box(central, True)
         bar = setname(QWidget(), "top")
         bar.setFixedHeight(66)
@@ -201,6 +222,11 @@ class Studio(QMainWindow):
         commands.addStretch()
         self.help = button(" 操作教程", "read", "逐步操作教程  Shift+F1，使用手册  F1", "ghost", 17)
         self.help.setStyleSheet("QPushButton{padding:0 7px;color:#3E444E;}")
+        self.analyze_button = button(
+            " 全文识别", "spark", "回到全文识别，核对标题和图形用途  Ctrl+R", "ghost", 16, A
+        )
+        self.analyze_button.clicked.connect(self.revisit)
+        commands.addWidget(self.analyze_button)
         commands.addWidget(self.help)
         export_group = box()
         self.export = button(" 导出副本", "export", "另存为新 Word 文稿  Ctrl+S", "primary", 17)
@@ -300,6 +326,7 @@ class Studio(QMainWindow):
         self.help.clicked.connect(self.tour.start)
         self.stage.jump_requested.connect(lambda idx: self._choose(idx, "revision"))
         self.stage.begin_tour.connect(self.tour.start)
+        self.stage.practice.clicked.connect(self.open_practice)
         self.stage.dismiss_intro.connect(self._dismiss_intro)
         self.changes.clicked.connect(lambda: self.stage.show_changes("changes"))
         self.review.clicked.connect(self._review)
@@ -343,6 +370,8 @@ class Studio(QMainWindow):
     def _shortcuts(self):
         binds = [
             ("Ctrl+O", self.open_file),
+            ("Ctrl+R", self.revisit),
+            ("Ctrl+N", lambda: self._profile_action("wizard")),
             ("Alt+Up", lambda: self.stage.step_change(-1)),
             ("Alt+Down", lambda: self.stage.step_change(1)),
             ("Ctrl+S", lambda: self.export_file("word")),
@@ -363,6 +392,7 @@ class Studio(QMainWindow):
             ("Ctrl+2", lambda: self._toggle_panel(1)),
             ("F11", self.focus_view),
             ("F5", self.manual_proof),
+            ("Ctrl+F5", lambda: self.manual_proof(True)),
             ("F6", self._review),
             ("F7", self._short_lines),
             ("Shift+F6", lambda: self._review_step(-1)),
@@ -378,7 +408,7 @@ class Studio(QMainWindow):
             ("Escape", self._escape),
         ]
         for key, fn in binds:
-            QShortcut(QKeySequence(key), self, activated=fn)
+            self._bindings.append(QShortcut(QKeySequence(key), self, activated=fn))
 
     def _escape(self):
         if self.toast.isVisible():
@@ -403,8 +433,10 @@ class Studio(QMainWindow):
     def _size_header(self):
         wide = self.width() >= 1080
         self.wordmark.setVisible(wide)
+        self.analyze_button.setText(" 全文识别" if wide else "")
+        self.analyze_button.setFixedWidth(85 if wide else 29)
         self.help.setText(" 操作教程" if self.width() >= 950 else " 教程")
-        side = 365 if wide else 260 if self.width() >= 950 else 246
+        side = 365 if wide else 283 if self.width() >= 950 else 267
         self.leading.setFixedWidth(side)
         self.trailing.setFixedWidth(side)
 
@@ -605,6 +637,7 @@ class Studio(QMainWindow):
         self.open.setEnabled(not self._opening)
         self.open_arrow.setEnabled(not self._opening)
         self.inspect.setEnabled(ready)
+        self.analyze_button.setEnabled(ready and current and not self._exporting)
         self.review.setVisible(bool(self.result and self.result.stats["review"]))
         self.review.setEnabled(ready and self.result.stats["review"] > 0)
         self.audit.setEnabled(current)
@@ -630,7 +663,10 @@ class Studio(QMainWindow):
         try:
             self.cfg.save()
         except OSError as exc:
-            self.message("无法保存偏好。" + str(exc))
+            if self.intake:
+                QMessageBox.warning(self.intake, "暂时无法保存", "所做更改仅对本次会话生效。\n" + str(exc))
+            else:
+                self.message("无法保存偏好。" + str(exc))
 
     def _task(self, fn, complete, failed, show_progress=True):
         task = Task(fn, self)
@@ -681,6 +717,13 @@ class Studio(QMainWindow):
             event.acceptProposedAction()
             self.open_path(Path(urls[0].toLocalFile()))
 
+    def _pause_index(self, paused):
+        for view in self.stage.views:
+            view.pause_index(paused)
+
+    def open_practice(self):
+        self.open_path(ASSETS / "exercise.docx", True)
+
     def open_path(self, path, demo=False):
         if self.tour.isVisible():
             self.tour.stop()
@@ -700,6 +743,7 @@ class Studio(QMainWindow):
             if ans != QMessageBox.StandardButton.Yes:
                 return
         self._opening = True
+        self._pause_index(True)
         self._pdf_request = None
         self.proof_timer.stop()
         self.calc_timer.stop()
@@ -727,6 +771,7 @@ class Studio(QMainWindow):
                     return
                 source.snapshot = paths[0].replace(source.folder / "converted.docx")
                 source.converted = True
+                source.before_key = digest(source.snapshot)
                 self._prepare(source)
 
             worker.finished.connect(done)
@@ -737,13 +782,18 @@ class Studio(QMainWindow):
     def _prepare(self, source):
         if self._closing:
             return
-        # 在切换文稿时保留本次会话的方案，只重置逐段选择。练习文稿始终从科研模板开始。
+        # 切换文稿时保留本次会话方案，内置样稿和混排练习分别从对应的预设开始。
         if self.source and not self.source.demo:
             self._save_draft()
             self._drafts[self.source.fingerprint] = deepcopy(self.state)
             if len(self._drafts) > 12:
                 self._drafts.pop(next(iter(self._drafts)))
-        if source.demo:
+        if source.exercise:
+            state = State(preset(ENGINEERING))
+            source.before_pdf = exercise_pdf(source)
+            if source.before_pdf:
+                source.before_engine = "Word"
+        elif source.demo:
             state = State(preset())
         elif (
             source.fingerprint in self._drafts
@@ -758,17 +808,252 @@ class Studio(QMainWindow):
             state = State(deepcopy(self.cfg.profiles.get(self.cfg.last, preset())))
         else:
             state = State(deepcopy(self.state.profile))
+        if not source.demo or source.exercise:
+            self._scan(source, state)
+            return
+        self._format_opening(source, state)
+
+    def _scan(self, source, state):
+        self._task(
+            lambda progress: inspect_source(source, state, progress),
+            lambda book: self._intake_ready(source, book),
+            self._open_failed,
+        )
+
+    def revisit(self, checked=False, *, reset=False, proposed=None):
+        if self._closing or self._opening or not self.source or not self.analyze_button.isEnabled():
+            return
+        self.tour.stop()
+        self._opening = True
+        self._pause_index(True)
+        self.proof_timer.stop()
+        self._buttons()
+        self._set_status("正在核对原稿结构…")
+        state = (
+            State(deepcopy(self.cfg.profiles.get(self.state.profile.name, preset())))
+            if reset
+            else deepcopy(self.state)
+        )
+        self._scan(self.source, proposed if proposed is not None else state)
+
+    def _intake_ready(self, source, book):
+        if self._closing:
+            return
+        self.toast.hide()
+        page = Intake(source, book)
+        self.intake = page
+        self._intake_profiles()
+        page.accepted.connect(self._authorize)
+        page.cancelled.connect(self._dismiss_intake)
+        page.wizard.connect(self._wizard)
+        page.request_preview.connect(lambda: self._prepare_original(page, True))
+        self.screen_stack.addWidget(page)
+        self.screen_stack.setCurrentWidget(page)
+        self.setWindowTitle(f"全文识别   ·   {source.title}    —    {NAME}")
+        for key in self._bindings:
+            key.setEnabled(False)
+        self._prepare_original(page)
+
+    def _prepare_original(self, page, manual=False):
+        """只处理已通过包检查的原稿。排版副本在确认之前不存在。"""
+        source = page.source
+        if source.before_pdf:
+            page.preview_status()
+            return
+        if source.demo or page.book.proof_block:
+            page.preview_status(page.book.proof_block)
+            return
+        cached = self.proof_store.get(source.before_key, source.folder) if source.reusable else None
+        if cached:
+            source.before_pdf, source.before_engine = cached
+            page.preview_status()
+            if manual:
+                page.open_original()
+            return
+        if (not manual and (not self.cfg.auto or source is self.source)) or self._active_proof or self._convert:
+            page.preview_status("只生成当前原稿的只读分页    Ctrl+P", available=True)
+            if manual:
+                page.keys.setText("另一份文稿正在分页，请稍后再试。")
+                page.feedback.start()
+            return
+        try:
+            worker = ProofProcess(self, source.folder, [source.snapshot])
+            (worker.root / "original").touch()
+            (worker.root / "count").touch()
+        except OSError:
+            page.preview_status("原稿暂时无法分页，请重试。", available=True)
+            return
+        self._active_proof = worker
+        self._prefetch = source
+        page.preview_status("正在准备原稿分页", True)
+
+        def count(idx, n):
+            if self._closing or worker.cancelled:
+                return
+            source.early_pages = n
+            if self.intake is page:
+                page.preview_status(f"原稿 {n} 页，正在生成预览", True)
+            elif self.source is source and not self.stage.fresh and self.stage.busy:
+                self.stage.status(f"原稿 {n} 页 · 正在生成预览", "loading")
+
+        def finish(paths, engine, error):
+            self._active_proof = self._prefetch = None
+            worker.deleteLater()
+            if self._closing:
+                self._finish_close()
+                return
+            if self.intake is page or self.source is source:
+                if not error:
+                    source.before_pdf, source.before_engine = paths[0], engine
+                    source.original_error = ""
+                    if source.reusable:
+                        self.proof_store.put(source.before_key, paths[0], engine)
+                elif not worker.cancelled:
+                    source.original_error = error
+                if self.intake is page:
+                    page.preview_status(error, available=bool(error))
+                    if manual:
+                        if error:
+                            page.keys.setText("无法预览原稿。" + error)
+                            page.feedback.start()
+                        elif not page.busy and not QApplication.activeModalWidget():
+                            QTimer.singleShot(
+                                0,
+                                lambda: (
+                                    page.open_original() if self.intake is page and not self._closing else None
+                                ),
+                            )
+            self._drain_proofs()
+
+        worker.counted.connect(count)
+        worker.finished.connect(finish)
+        worker.start()
+
+    def _drain_proofs(self):
+        pending, self._proof_queue = self._proof_queue, None
+        if pending and pending[0] is self.source and pending[1] == self.result_key == self.state.key():
+            if not self.stage.fresh or self._force_once:
+                self._start_proof(pending[2])
+        self._clean_workspaces()
+
+    def _intake_profiles(self):
+        page = self.intake
+        if not page:
+            return
+        current = page.book.state.profile
+        page.profile.clear()
+        if self.cfg.profiles.get(current.name) != current:
+            page.profile.addItem("当前调整 · " + current.name, "")
+        for name in self.cfg.profiles:
+            page.profile.addItem(name, name)
+        if self.cfg.profiles.get(current.name) == current:
+            page.profile.choose(current.name)
+
+    def _leave_intake(self):
+        page, self.intake = self.intake, None
+        if page is not None:
+            self.screen_stack.setCurrentIndex(0)
+            self.screen_stack.removeWidget(page)
+            page.deleteLater()
+            for key in self._bindings:
+                key.setEnabled(True)
+
+    def _dismiss_intake(self):
+        if not self.intake or self.intake.busy or self._closing:
+            return
+        if self._prefetch is self.intake.source and self._active_proof:
+            self._active_proof.cancel()
+            self._proof_queue = None
+        self._leave_intake()
+        self._opening = False
+        self._pause_index(False)
+        self.progress.setValue(0)
+        self._buttons()
+        if self.source:
+            self.setWindowTitle(f"{self.source.title}    —    {NAME}")
+            self._update_selection()
+            if self.state.key() != self.result_key:
+                self.calc_timer.start()
+            elif self.cfg.auto and not self.stage.fresh and not self._active_proof and not self._block_auto:
+                self.proof_timer.start(150)
+        else:
+            self.initial = ASSETS / "demo.docx"
+            self.open_path(self.initial, True)
+        self._clean_workspaces()
+
+    def _authorize(self):
+        page = self.intake
+        if not page or page.busy or self._closing or page.book.pending:
+            return
+        state = page.book.confirmed()
+        name = page.profile.currentData()
+        if name in self.cfg.profiles:
+            state.profile = deepcopy(self.cfg.profiles[name])
+        source = page.source
+        if source is self.source:
+            self._leave_intake()
+            self._opening = False
+            self._pause_index(False)
+            self.setWindowTitle(f"{source.title}    —    {NAME}")
+            if state.key() != self.state.key():
+                self.history.checkpoint(self.state)
+                self.state = state
+                self.cfg.last = state.profile.name
+                self._update(True)
+            else:
+                self._buttons()
+                self._update_selection()
+                if self.cfg.auto and not self.stage.fresh and not self._active_proof and not self._block_auto:
+                    self.proof_timer.start(100)
+            return
+        page.busy = True
+        page.state.setText("正在排版并核对内容…")
+        page.note.setText("原稿保持不变，完成后自动进入排版工作台。")
+        page.setEnabled(False)
+        self._format_opening(source, state)
+
+    def _format_opening(self, source, state):
         dest = source.next_path()
+
+        def fail(error):
+            if self.intake and not self._closing:
+                self.intake.busy = False
+                self.intake.setEnabled(True)
+                self.intake.refresh()
+                QMessageBox.warning(self, "未能完成排版", error)
+            else:
+                self._open_failed(error)
+
         self._task(
             lambda progress: calculate(source, dest, state, progress),
             lambda pair: self._opened(source, state, pair),
-            self._open_failed,
+            fail,
         )
+
+    def _wizard(self):
+        from .wizard import create_profile
+
+        page = self.intake
+        current = page.book.state.profile if page else self.state.profile
+        if page and page.profile.currentData() in self.cfg.profiles:
+            current = self.cfg.profiles[page.profile.currentData()]
+        profile = create_profile(self, current, self.cfg)
+        if profile is None:
+            return
+        if page:
+            self.cfg.custom[profile.name] = profile
+            self.inspector.set_schemes(self.cfg.profiles, self.cfg.custom)
+            self._intake_profiles()
+            page.profile.choose(profile.name)
+            self._save_settings()
+        else:
+            self._new_profile(profile)
 
     def _open_failed(self, err):
         if self._closing:
             return
         self._opening = False
+        self._pause_index(False)
         self.progress.setValue(0)
         self._buttons()
         self._set_status("未能打开文档，当前工作区已保留。" if self.result else "请打开一份 Word 文稿。")
@@ -782,13 +1067,18 @@ class Studio(QMainWindow):
     def _opened(self, source, state, pair):
         if self._closing:
             return
+        self._leave_intake()
+        if not source.demo and state.profile.name in self.cfg.profiles:
+            self.cfg.last = state.profile.name
         self._proof_queue = None
-        self.proof_pool.close_idle()
-        if self._active_proof:
+        if self.proof_pool.idle and self.proof_pool.idle[1].parent != source.folder:
+            self.proof_pool.close_idle()
+        if self._active_proof and self._prefetch is not source:
             self._active_proof.cancel()
         self._opening = self._processing = self._pending = False
         self._requested = self._force_once = self._block_auto = False
         self.stage.reset()
+        self._pause_index(False)
         self.source = source
         self.result = None
         self.state = state
@@ -802,7 +1092,9 @@ class Studio(QMainWindow):
         self.inspector.bind_selection(None, {}, reset=True)
         self.inspector.load(state.profile)
         self.inspector.select("body", reveal=True)
-        self.stage.intro.setVisible(bool(self.cfg.show_intro and source.demo and self.width() >= 880))
+        self.stage.intro.setVisible(
+            bool(self.cfg.show_intro and source.demo and not source.exercise and self.width() >= 880)
+        )
         self._apply_result(pair, first=True)
         if not source.demo:
             self.cfg.add_recent(source.original)
@@ -842,11 +1134,12 @@ class Studio(QMainWindow):
         if self._pdf_request and self._pdf_request[1] != self.state.key():
             self._pdf_request = None
             self.message("版式已变化，已取消上一版的导出。")
-        self._block_auto = False
+        self._block_auto = self._force_once = False
         self.proof_timer.stop()
         self._requested = False
         self._proof_queue = None
         if self.result:
+            self._pause_index(True)
             self.stage.invalidate()
             self._page_changed()
             self._set_status("正在应用方案…")
@@ -879,6 +1172,7 @@ class Studio(QMainWindow):
                 self._process()
                 return
             if error:
+                self._pause_index(False)
                 self._set_status("设置未应用。请检查参数后重试。", error)
                 self.stage.status("当前版式无法生成", "warning", error)
                 self.message(error)
@@ -900,6 +1194,7 @@ class Studio(QMainWindow):
                 pass
 
     def _apply_result(self, pair, first=False):
+        self._pause_index(self._opening)
         old = self.result
         self.result, baked = pair
         self.result_key = self.state.key()
@@ -921,37 +1216,66 @@ class Studio(QMainWindow):
         if old and old.path != self.result.path:
             self._discard(old.path)
         source = self.source
-        if baked:
-            source.before_pdf = baked[0]
-            source.proofs[self.result_key] = baked[1:]
-        if source.before_pdf and self.result_key in source.proofs:
-            after, engine = source.proofs[self.result_key]
+        if baked and not self._force_once:
+            source.before_pdf, after, source.before_engine = baked
             self._show_proof(
-                source.before_pdf, after, engine, first or self._requested or not self.stage.views[0].doc
+                source.before_pdf,
+                after,
+                source.before_engine,
+                first or self._requested or not self.stage.views[0].doc,
             )
         elif self.result.proof_block:
             self.stage.change_mode("details")
             self.stage.status("仅逐段对照", "warning", self.result.proof_block)
             if first:
                 self.message(self.result.proof_block)
+        elif not self._force_once and self._reuse_proof(first or self._requested):
+            pass
         elif self._requested:
             self._start_proof(True)
         elif self.cfg.auto and not self._block_auto:
-            self.stage.status("准备 Word 分页", "loading")
-            delay = 4200 if s["paragraphs"] >= 1200 else 1750
-            self.proof_timer.start(120 if first else delay)
+            self.stage.status("准备本机分页", "loading")
+            # 输入控件本身已有防抖，一次连续操作只为最后可见的版本发起请求。
+            self.proof_timer.start(25 if first else 720 if s["paragraphs"] >= 1200 else 510)
         else:
             self.stage.status("逐段预览已更新" if not self.stage.stale else "上次分页，点击刷新", "info")
         self._requested = False
+
+    def _reuse_proof(self, switch):
+        source = self.source
+        if self.result.proof_block or not self.result.proof_key or not source.reusable:
+            return False
+        if not source.before_pdf:
+            pair = self.proof_store.get(source.before_key, source.folder)
+            if not pair:
+                return False
+            source.before_pdf, source.before_engine = pair
+        if not source.before_pdf.is_file():
+            source.before_pdf = None
+            return False
+        # 交叉引用索引不可被仅有同版 PDF 的结果代替。
+        pair = self.proof_store.get(
+            self.result.proof_key, source.folder, bool(self.result.reference_ids), source.before_engine
+        )
+        if not pair:
+            return False
+        after, engine = pair
+        self._show_proof(source.before_pdf, after, engine, switch or not self.stage.views[0].doc)
+        if not self.stage.fresh:
+            self.proof_store.forget(self.result.proof_key)
+            return False
+        self.stage.status(engine + " 分页 · 已复用", "ok", "文档内容与已完成的分页一致。按 Ctrl+F5 强制重新分页。")
+        return True
 
     def _auto_proof(self):
         if self.cfg.auto and not self._block_auto:
             self._start_proof(False)
 
-    def manual_proof(self):
+    def manual_proof(self, force=False):
         if self._opening or self._closing or not self.result:
             return
         self.proof_timer.stop()
+        self._force_once = bool(force)
         if self.result_key != self.state.key() or self._processing:
             self._requested = True
             if not self._processing:
@@ -959,9 +1283,14 @@ class Studio(QMainWindow):
                 self._process()
             return
         self._block_auto = False
-        if self.stage.fresh and self.stage.stack.currentIndex() == 1:
+        if self.stage.fresh and not self.source.reusable:
+            force = self._force_once = True
+        if self.stage.fresh and not force:
             self.stage.change_mode(self.stage.layout_mode)
+            self.message("当前已是最新分页。按 Ctrl+F5 可重新调用 Word。", True)
             return
+        if force:
+            self.stage.invalidate()
         self._start_proof(True)
 
     def _start_proof(self, manual):
@@ -976,46 +1305,107 @@ class Studio(QMainWindow):
         if self.result.proof_block:
             self.message(self.result.proof_block)
             return
-        if self._active_proof:
-            self._proof_queue = (self.source, self.result_key, manual)
-            self.stage.status("等待更新分页", "loading")
-            return
         source, key = self.source, self.result_key
+        if not self._force_once and self._reuse_proof(manual):
+            return
+        if self._active_proof:
+            self._proof_queue = (source, key, manual)
+            status = "正在准备原稿分页" if self._prefetch is source else "等待更新分页"
+            if self._prefetch is source and source.early_pages:
+                status = f"原稿 {source.early_pages} 页 · 正在生成预览"
+            self.stage.status(status, "loading")
+            if manual:
+                self.stage.show_when_ready.setChecked(True)
+            return
+        if not manual and source.original_error and not source.before_pdf:
+            self.stage.change_mode("details")
+            self.stage.status("分页未完成", "warning", source.original_error)
+            self.message("原稿分页暂不可用。可继续逐段查看，按 F5 重试。")
+            return
+        force, self._force_once = self._force_once, False
+        output = self.result
         switch = manual or not self.stage.views[0].doc
-        files = ([source.snapshot] if not source.before_pdf else []) + [self.result.path]
+        same = source.before_key == output.proof_key
+        both = not source.before_pdf or force
+        files = ([source.snapshot] if both and not same else []) + [output.path]
+        if same and both:
+            files = [source.snapshot]
+        try:
+            worker = ProofProcess(self, source.folder, files)
+            (worker.root / "count").touch()
+            if output.reference_ids:
+                (worker.root / "check_pages").touch()
+        except OSError as e:
+            self._pdf_request = None
+            self.stage.status("分页未完成", "warning", str(e))
+            return
         self._active_files.update(files)
-        worker = ProofProcess(self, source.folder, files)
-        if self.result.stats.get("page_refs"):
-            (worker.root / "check_pages").touch()
         self._active_proof = worker
         self.stage.status("正在生成分页", "loading")
         if manual:
             self.stage.show_when_ready.setChecked(True)
+        published = False
+
+        def current():
+            return (
+                not self._closing
+                and not worker.cancelled
+                and source is self.source
+                and key == self.result_key == self.state.key()
+            )
 
         def track(text):
-            if self.source is source and key == self.state.key() and not worker.cancelled:
+            if current() and not published:
                 self.stage.status(text, "loading")
+
+        def counted(index, n):
+            if current():
+                name = "原稿" if len(files) > 1 and index == 0 else "排版稿"
+                self.stage.status(f"{name} {n} 页 · 正在生成预览", "loading")
+
+        def display(paths, engine):
+            nonlocal published
+            if not current() or published:
+                return
+            before = paths[0] if both else source.before_pdf
+            show = self.stage.show_when_ready.isChecked() if self.stage.stack.currentIndex() == 1 else switch
+            self._show_proof(before, paths[-1], engine, show)
+            published = self.stage.fresh
+
+        def publish(index, engine):
+            if output.reference_ids and index == len(files) - 1 and current():
+                # PDF 文件已经完整关闭。仅交叉引用索引还在收集，不必阻塞阅读。
+                self._checking_pages = (id(source), key)
+                display(worker.outputs, engine)
+                if published:
+                    self.stage.status(engine + " 分页 · 正在核对页码", "info")
 
         def done(paths, engine, error):
             self._active_files.difference_update(files)
             self._active_proof = None
+            self._checking_pages = None
             worker.deleteLater()
             if self._closing:
                 self._finish_close()
                 return
             if source is self.source:
                 if not error:
-                    if len(paths) == 2:
-                        source.before_pdf = paths[0]
+                    if both:
+                        source.before_pdf, source.before_engine = paths[0], engine
+                        source.original_error = ""
+                        if not same and source.reusable:
+                            self.proof_store.put(source.before_key, paths[0], engine)
+                    if source.reusable:
+                        self.proof_store.put(output.proof_key, paths[-1], engine)
                     old = source.proofs.pop(key, None)
                     source.proofs[key] = (paths[-1], engine)
-                    if key == self.state.key() == self.result_key:
-                        show = (
-                            self.stage.show_when_ready.isChecked()
-                            if self.stage.stack.currentIndex() == 1
-                            else switch
-                        )
-                        self._show_proof(source.before_pdf, paths[-1], engine, show)
+                    if current():
+                        if not published:
+                            display(paths, engine)
+                        elif not self._force_once:
+                            self.stage.status(engine + " 分页", "ok")
+                            if self._pdf_request:
+                                QTimer.singleShot(0, self._resume_pdf)
                     self._purge_proofs(source, old)
                 elif key == self.state.key() and not self._proof_queue:
                     self._pdf_request = None
@@ -1026,18 +1416,33 @@ class Studio(QMainWindow):
                         self.message("未能完成分页。仍可逐段查看和导出 Word 副本。" if not manual else error[:150])
                     else:
                         self.stage.status("已取消分页", "info")
-                if self.result.path != files[-1]:
-                    self._discard(files[-1])
-            pending = self._proof_queue
-            self._proof_queue = None
-            if pending and pending[0] is self.source and pending[1] == self.result_key == self.state.key():
-                if not self.stage.fresh:
-                    self._start_proof(pending[2])
-            self._clean_workspaces()
+                if self.result.path != output.path:
+                    self._discard(output.path)
+            self._drain_proofs()
 
         worker.phase.connect(track)
+        worker.counted.connect(counted)
+        worker.published.connect(publish)
         worker.finished.connect(done)
         worker.start()
+
+    def _release_cached_links(self):
+        # 当前视图和正在导出的 PDF 持有独立链接，切换后及时释放上一版。
+        if not self.source:
+            return
+        live = {self.source.before_pdf, *self._active_files, *(view.path for view in self.stage.views)}
+        for p in self.source.folder.glob("reuse-*.pdf"):
+            if p not in live:
+                try:
+                    p.unlink(missing_ok=True)
+                    page_index(p).unlink(missing_ok=True)
+                except OSError:
+                    pass
+
+    def _clear_proofs(self):
+        self.proof_store.clear()
+        self._release_cached_links()
+        self.message("已清除本次会话的历史分页，当前对照仍可查看。", True)
 
     def _purge_proofs(self, source, old):
         retired = [old] if old else []
@@ -1045,7 +1450,11 @@ class Studio(QMainWindow):
             key = next(iter(source.proofs))
             retired.append(source.proofs.pop(key))
         for p, engine in retired:
-            if p.parent.parent == source.folder and p != self.stage.views[1].path and p not in self._active_files:
+            if (
+                p.parent.parent == source.folder
+                and p not in (source.before_pdf, self.stage.views[0].path, self.stage.views[1].path)
+                and p not in self._active_files
+            ):
                 try:
                     p.unlink(missing_ok=True)
                     page_index(p).unlink(missing_ok=True)
@@ -1055,6 +1464,7 @@ class Studio(QMainWindow):
     def _show_proof(self, before, after, engine, switch):
         try:
             self.stage.show_proof(before, after, engine, switch)
+            self._release_cached_links()
             if self._pdf_request:
                 QTimer.singleShot(0, self._resume_pdf)
         except (ValueError, OSError) as exc:
@@ -1078,6 +1488,7 @@ class Studio(QMainWindow):
     def cancel_proof(self):
         self._pdf_request = None
         self._block_auto = True
+        self._force_once = False
         self.proof_timer.stop()
         self._proof_queue = None
         self._requested = False
@@ -1152,12 +1563,17 @@ class Studio(QMainWindow):
         if self._opening:
             return
         profile = self.state.profile
+        if key == "wizard":
+            self._wizard()
+            return
         if key == "library":
             dialog = ProfileLibrary(self, self.cfg, profile)
             picked = dialog.exec() == QDialog.DialogCode.Accepted
             choice = dialog.pick
             dialog.deleteLater()
-            if picked and choice is None:
+            if picked and choice == "":
+                self._wizard()
+            elif picked and choice is None:
                 self._profile_action("learn")
             elif picked and choice in self.cfg.profiles:
                 if profile != self.cfg.profiles[choice]:
@@ -1330,6 +1746,7 @@ class Studio(QMainWindow):
         for role in (
             "body",
             *HEADINGS,
+            "list",
             "title",
             "abstract_head",
             "abstract",
@@ -1348,34 +1765,39 @@ class Studio(QMainWindow):
         self._classify([self._selection], self.classify.currentData())
 
     def _keep(self, ids, keep):
-        if not self.result or self._opening:
-            return
-        self.history.checkpoint(self.state)
-        for idx in ids:
-            if not 0 <= idx < len(self.result.blocks) or self.result.blocks[idx].locked:
-                continue
-            if keep:
-                self.state.kept.add(idx)
-            else:
-                self.state.kept.discard(idx)
-                self.state.overrides.pop(idx, None)
-                self.state.local.pop(idx, None)
-        self._update()
+        self._decide_blocks(ids, "keep" if keep else "")
 
     def _classify(self, ids, role):
+        self._decide_blocks(ids, role)
+
+    def _decide_blocks(self, ids, role):
         if not self.result or self._opening:
             return
-        self.history.checkpoint(self.state)
+        edited = deepcopy(self.state)
         for idx in ids:
             if not 0 <= idx < len(self.result.blocks) or self.result.blocks[idx].locked:
                 continue
-            self.state.local.pop(idx, None)
+            if role == "keep":
+                edited.kept.add(idx)
+                continue
+            edited.kept.discard(idx)
+            edited.local.pop(idx, None)
             if role:
-                self.state.overrides[idx] = role
+                edited.overrides[idx] = role
+                edited.accepted.add(idx)
             else:
-                self.state.overrides.pop(idx, None)
-            self.state.kept.discard(idx)
-        if role:
+                edited.overrides.pop(idx, None)
+                edited.accepted.discard(idx)
+        if self.source.unresolved(edited):
+            self.revisit(proposed=edited)
+            return
+        if edited == self.state:
+            return
+        self.history.checkpoint(self.state)
+        # 控件仍持有当前模板的引用，逐段决定不应替换模板实例。
+        edited.profile = self.state.profile
+        self.state = edited
+        if role in self.state.profile.rules:
             self.inspector.select(role, reveal=True)
         self._update()
 
@@ -1512,8 +1934,10 @@ class Studio(QMainWindow):
         m.addAction("打开 Word 文稿…     Ctrl+O").triggered.connect(self.open_file)
         if self.source and not self.source.demo:
             m.addAction("重新读取原稿").triggered.connect(lambda: self.open_path(self.source.original))
-            m.addAction("重置这份文稿的调整").triggered.connect(self._reset_document)
+            m.addAction("重置调整并重新识别…").triggered.connect(self._reset_document)
+        m.addAction("练习全文识别与图形判定", self.open_practice)
         m.addAction("打开内置研究样稿").triggered.connect(lambda: self.open_path(ASSETS / "demo.docx", True))
+        m.addAction("回到全文识别…     Ctrl+R", self.revisit)
         if self.cfg.recent_enabled and self.cfg.recent:
             m.addSeparator()
             m.addAction("最近打开").setEnabled(False)
@@ -1524,6 +1948,11 @@ class Studio(QMainWindow):
                 a.triggered.connect(lambda _, p=path: self.open_path(p))
             m.addAction("清空最近记录").triggered.connect(self._clear_recent)
         m.addSeparator()
+        refresh = m.addAction("强制重新分页    Ctrl+F5")
+        refresh.triggered.connect(lambda: self.manual_proof(True))
+        refresh.setEnabled(bool(self.result and not self._opening))
+        clear = m.addAction("清除本次会话的历史分页", self._clear_proofs)
+        clear.setEnabled(bool(self.proof_store.records))
         auto = m.addAction("自动生成本机分页预览")
         auto.setCheckable(True)
         auto.setChecked(self.cfg.auto)
@@ -1557,10 +1986,8 @@ class Studio(QMainWindow):
         self._save_settings()
 
     def _reset_document(self):
-        self.history.checkpoint(self.state)
-        self.state = State(deepcopy(self.cfg.profiles.get(self.state.profile.name, preset())))
-        self._update(True)
-        self.message("已恢复方案初始值，清除逐段调整。可撤销。")
+        # 重置分类也必须重新经过判定，取消时保留原有工作台。
+        self.revisit(reset=True)
 
     def _remember_changed(self, enabled):
         self.cfg.remember = enabled
@@ -1611,6 +2038,10 @@ class Studio(QMainWindow):
             and not self.result.proof_block
             and (self.stage.busy or self.proof_timer.isActive())
         )
+        if kind == "word" and self._checking_pages == (id(self.source), self.result_key) and self.stage.fresh:
+            self._pdf_request = (self.source, self.result_key, dest, kind)
+            self.message("正在核对目录和引用页码，完成后自动导出 Word。")
+            return
         if (kind == "pdf" or check_on_finish) and not self.stage.fresh:
             if self.result.proof_block:
                 self.message(self.result.proof_block)

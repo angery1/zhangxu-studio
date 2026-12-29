@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 import re
 import unicodedata
@@ -11,6 +11,7 @@ import unicodedata
 
 from .docxio import W, M, WP, C, VAL, Package, val, read_package, DocumentError
 from .numbering import LabelCounter
+from .media import Asset, inspect_assets, resolve_assets
 from .presets import HEADINGS, LABELS, Profile, MARGINS, preset
 
 LEVEL_NAME = re.compile(r"^(?:heading|标题|標題|标题级别|h)[ _-]*([1-9])(?:\s*(?:章|级|级标题))?$", re.I)
@@ -33,7 +34,7 @@ UNIT_PREFIX = re.compile(
     r"dB(?:m|i|W|Hz)?|℃|°C|km/h|m/s|ppm|rpm|fps)(?![a-zA-Z])"
 )
 APPENDIX_NUMBER = re.compile(r"^([A-Z](?:\.\d{1,3}){1,8})[.、]?\s+(.+)$")
-END_SENT = re.compile(r"[。；，;！!？?]|\.\s*$")
+END_SENT = re.compile(r"[。；，,;！!？?]|\.\s*$")
 REFERENCE = re.compile(r"^\[\s*\d{1,4}\s*\]")
 EQ_NO = re.compile(r"^[（(]\s*(?:[A-Za-z\d]+[.－\-–])*\d+[a-z]?\s*[）)]$")
 TOC_STYLE = re.compile(
@@ -101,6 +102,16 @@ class Block:
     cross_reference: bool = False
     # 原稿与排版稿中独立嵌入图的长宽，单位为磅；仅用于当前会话的分页节选。
     figure_sizes: tuple = ()
+    assets: tuple[Asset, ...] = ()
+    inline_safe: bool = False
+
+    @property
+    def inline_objects(self):
+        return any(a.kind in ("math", "symbol") for a in self.assets)
+
+    @property
+    def has_figure(self):
+        return any(a.kind in ("picture", "chart") for a in self.assets) if self.assets else bool(self.figures)
 
     @property
     def display(self):
@@ -109,13 +120,16 @@ class Block:
             return (self.list_label + "  " + content).strip()
         return content or {
             "picture": "浮动插图" if self.floats else "嵌入式插图",
+            "symbol": "图片符号",
             "equation": "公式或嵌入对象",
             "blank": "空白段落",
         }.get(self.role, LABELS.get(self.role, self.role))
 
     @property
     def contains_formula(self):
-        return self.kind == "paragraph" and bool(self.formula or self.role == "equation")
+        return self.kind == "paragraph" and bool(
+            self.formula or self.role == "equation" or any(a.kind == "math" for a in self.assets)
+        )
 
     @property
     def visible_content(self):
@@ -135,6 +149,54 @@ class Analysis:
     stats: dict
     notices: list
     proof_block: str = ""
+
+
+class AnalysisCache:
+    """将一次识别绑定到不可变原稿。只缓存块信息和结构序号，不长期持有 XML 树。"""
+
+    def __init__(self, key):
+        self.key = key
+        self.data = None
+        self.hits = 0
+
+    @staticmethod
+    def _nodes(pkg):
+        return pkg.document.iter(*(W + tag for tag in ("p", "tbl", "sdt", "customXml", "ins", "del", "altChunk")))
+
+    @staticmethod
+    def _clone(blocks):
+        return [replace(b, original=b.original.copy(), target={}) for b in blocks]
+
+    def keep(self, pkg, choices, analysis):
+        if len(analysis.blocks) > 25000:
+            return
+        order = {n: i for i, n in enumerate(analysis.nodes)}
+        index = []
+        for pos, n in enumerate(self._nodes(pkg)):
+            if n in order:
+                if order[n] != len(index):
+                    return
+                index.append(pos)
+        if len(index) != len(order):
+            return
+        self.data = (
+            dict(choices or {}),
+            frozenset(index),
+            self._clone(analysis.blocks),
+            analysis.stats.copy(),
+            tuple(analysis.notices),
+            analysis.proof_block,
+        )
+
+    def match(self, pkg, choices):
+        if not self.data or self.data[0] != (choices or {}):
+            return
+        _, index, blocks, stats, notices, protection = self.data
+        nodes = [n for i, n in enumerate(self._nodes(pkg)) if i in index]
+        if len(nodes) != len(blocks) or protection != pkg.proof_block:
+            return
+        self.hits += 1
+        return Analysis(self._clone(blocks), nodes, stats.copy(), list(notices), protection)
 
 
 class Styles:
@@ -401,10 +463,19 @@ def _heading_text(text, strong=False):
         return ("h2" if match[2] == "节" else "h1"), "中文章、节编号", ""
     if re.match(r"^(chapter|part)\s+[\dIVXLCDM]+\b", text, re.I):
         return "h1", "英文章节编号", ""
-    if re.match(r"^[一二三四五六七八九十百]+、\s*\S", text):
-        return "h1", "中文大写序号", ""
+    if re.match(r"^[一二三四五六七八九十百〇零两]{1,6}(?:[、.．:：]\s*|\s+)\S", text):
+        if len(text) > 45 or re.match(
+            r"^[一二三四五六七八九十百〇零两]+\s*(?:个|年|组|倍|米|秒|项|套|次|种|维|兆|条|月|日)\b", text
+        ):
+            return "", "", ""
+        return "h1", "中文章序", ""
+    if re.fullmatch(r"[一二三四五六七八九十百]{1,5}(?:[.、:])?", text):
+        return "", "", "h1"
     if re.match(r"^\([一二三四五六七八九十百]+\)\s*\S", text):
         return "h2", "中文括号序号", ""
+    text = re.sub(r"(?<=\d)[ \t]*\.[ \t]*(?=\d)", ".", text)
+    if re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){1,8}", text) and not text.startswith("0."):
+        return "", "", f"h{text.count('.') + 1}"
     title = NUM_TITLE.match(text) or NUM_COMPACT.match(text)
     if title:
         num, tail = title.group(1), title.group(2).strip()
@@ -414,10 +485,14 @@ def _heading_text(text, strong=False):
         if lvl <= 2 and (
             UNIT_PREFIX.match(tail)
             or re.match(
-                r"^(?:\d+(?![a-zA-Z\d])|年月|倍|年|次|个|秒|毫秒|微秒|纳秒|分钟|小时|千克|毫米|厘米|千米|米|分贝|赫兹|伏特|瓦特|误差为|版本)",
+                r"^(?:\d+(?![a-zA-Z\d])|年月|倍|年(?!度|均|报)|次(?!级|数)|个(?!人|性)|秒|毫秒|微秒|纳秒|分钟|小时|千克|毫米|厘米|千米|米|分贝|赫兹|伏特|瓦特|误差为|版本)",
                 tail,
             )
         ):
+            return "", "", ""
+        if (
+            re.match(r"^(?:点|至|到|以上|以下|版本|范围|左右|不同|小时|数量级)", tail) and lvl == 2 and not strong
+        ) or re.match(r"^[~–—\-±…]", tail):
             return "", "", ""
         if num.startswith("0.") or (
             re.fullmatch(r"\d{2}\.\d{2}\.\d{2}", num) and re.search("记录|日期|试验日志|会议|修订", tail)
@@ -477,7 +552,7 @@ def _table_meta(tbl):
     return desc, "", False
 
 
-def _scan_para(p, idx, styles, table, row, field_stack):
+def _scan_para(p, idx, styles, table, row, field_stack, media=None):
     sid, style, attrs, lev, why = styles.para(p)
     text = _text(p)
     tags = Counter(k.tag for k in p.iter())
@@ -516,6 +591,9 @@ def _scan_para(p, idx, styles, table, row, field_stack):
         b.excerpt = "".join(fragments).strip() or "数学公式"
     b.floats = tags[WP + "anchor"]
     b.charts = tags[C + "chart"]
+    if b.figures or b.has_ole:
+        b.assets = inspect_assets(p, idx, text, style, attrs.get("size"), media or {})
+        b.floats = max(b.floats, sum(o.floating for o in b.assets))
     b.fields = tags[W + "fldSimple"]
     b.cross_reference = bool(re.search(r"\b(?:REF|PAGEREF|NOTEREF)\s", seq, re.I))
     if re.search(r"\bSEQ\s", seq, re.I):
@@ -557,8 +635,35 @@ def _scan_para(p, idx, styles, table, row, field_stack):
         b.text = (_equation_text(p) + "   " + text).strip()
         b.excerpt = ("Word 公式  " + text).strip()
     elif b.figures:
+        b.inline_safe = bool(
+            text
+            and not b.floats
+            and not tags[W + "sectPr"]
+            and not tags[W + "pict"]
+            and not tags[M + "oMathPara"]
+            and not tags[W + "object"]
+        )
         b.role = "picture"
-        if text or b.floats or tags[W + "pict"] or b.formula or tags[W + "sectPr"]:
+        if (
+            b.inline_safe
+            and b.assets
+            and all(
+                a.mixed
+                and a.fmt != "PDF"
+                and not a.fixed
+                and (a.kind in ("math", "symbol") or (a.kind == "keep" and a.ask))
+                for a in b.assets
+            )
+        ):
+            # 标题、题注和列表也可以含行内符号。先保留其文字上下文，再交给段落分类。
+            if re.match(r"^(?:code|preformatted|源代码|代码|程序清单|html preformatted)", style, re.I):
+                b.role, b.locked, b.reason = "code", True, "代码样式，保留空格与等宽字体"
+            elif tags[W + "tab"] and re.search(r"(?:\t|\.{3,})\s*(?:[IVX]+|\d{1,4})$", text) and not b.seq:
+                b.role, b.locked, b.reason = "toc", True, "疑似手工目录，保留制表位"
+            else:
+                b.role = "cell" if table >= 0 else "body"
+                b.reason = why if lev else "含图片公式或符号，图形随文保留"
+        elif text or b.floats or tags[W + "pict"] or b.formula or tags[W + "sectPr"]:
             b.locked, b.reason = True, "图文混排或浮动对象，保留锚点和环绕"
         else:
             b.reason = "嵌入式图片或图表"
@@ -665,6 +770,7 @@ def _classify(blocks):
             and strong
             and not NUM_TITLE.match(t)
             and not CHAPTER.match(t)
+            and not _heading_text(t, strong)[0]
         ):
             b.role, b.reason = "title", "文首居中的大号或加粗短段"
         else:
@@ -674,6 +780,19 @@ def _classify(blocks):
             elif hint:
                 b.role, b.reason, b.hint = "other", "编号短段，可能是列表或标题", hint
                 b.review = "标题和列表都可能，请确认。未确认时保留原样。"
+            elif (
+                i == 0
+                and not b.fields
+                and not b.formula
+                and 4 <= len(compact) <= 52
+                and not END_SENT.search(t)
+                and re.search(
+                    r"(?:工程|试验|实验|评估|测试|设计|技术|分析|检测|验证|调研|研究)报告$|(?:学位|毕业)论文$",
+                    compact,
+                )
+            ):
+                b.role, b.hint, b.reason = "other", "title", "文首短段含报告或论文名称"
+                b.review = "文首使用了普通段落样式。请核对是否为文题。"
             elif compact in (
                 "引言",
                 "绪论",
@@ -715,7 +834,151 @@ def _classify(blocks):
         b.auto_role = b.role
 
 
-def analyze(pkg: Package) -> Analysis:
+def _ordinal(raw):
+    """只用于核对父级，不改写原稿里的中文序号。"""
+    if raw.isdecimal():
+        return int(raw)
+    if not raw or len(raw) > 4:
+        return None
+    n = "零一二三四五六七八九"
+    raw = raw.replace("两", "二").replace("〇", "零")
+    if len(raw) == 1 and raw in n:
+        return n.index(raw)
+    if "十" in raw:
+        a, _, b = raw.partition("十")
+        if (not a or len(a) == 1 and a in n) and (not b or len(b) == 1 and b in n):
+            return (n.index(a) if a else 1) * 10 + (n.index(b) if b else 0)
+    return None
+
+
+def _sequence_context(blocks):
+    """结合前后章号，支持正文样式的中文章号 + 阿拉伯数字小节。"""
+    candidates = []
+    compact = set()
+    linked = {
+        b.original.get("num_id") for b in blocks if b.numbered and b.role in HEADINGS and b.original.get("num_id")
+    }
+    for b in blocks:
+        if (
+            b.table >= 0
+            or b.locked
+            or b.kind != "paragraph"
+            or b.front
+            or b.role not in (*HEADINGS, "list", "other", "body")
+        ):
+            continue
+        t = _norm(b.display)
+        if not t or len(t) > 86 or END_SENT.search(t):
+            continue
+        if b.numbered and b.list_label and b.role == "list":
+            role, _, hint = _heading_text(t)
+            if not (role or hint):
+                continue
+        elif b.role not in HEADINGS and not b.hint:
+            # 无空格的“一绪论”“2测量条件”只有在下文出现对应小节时才采用。
+            # 先排除“一体化”“三维”“一组”等普通词和量词，避免将描述提升为标题。
+            joined = re.fullmatch(
+                r"([一二三四五六七八九十]{1,3}|[1-9]\d{0,2})(?:[\t ]*\n[\t ]*)?"
+                r"([\u4e00-\u9fff][^\n]{1,35})",
+                t,
+            )
+            if (
+                b.role == "body"
+                and not b.formula
+                and not b.fields
+                and joined
+                and not re.match(
+                    r"体化|方面|般|定|次|种|维|级|阶|相|组|条|项|个|套|类|路|台|位|对|倍|米|秒|年|月|日|分之|毫米|千米|赫兹|小时|分钟|毫秒|分贝",
+                    joined[2],
+                )
+                and (v := _ordinal(joined[1]))
+            ):
+                candidates.append((b, (v,)))
+                compact.add(b.id)
+            continue
+        t = re.sub(r"(?<=\d)[ \t]*\.[ \t]*(?=\d)", ".", t)
+        ch = re.match(r"^(?:第\s*)?([一二三四五六七八九十百零〇两\d]{1,5})(?:[章篇部、:\s]|\.(?!\d)|$)", t)
+        section = re.match(r"^(\d{1,3}(?:\.\d{1,3}){1,8})(?!\d|\.\d)", t)
+        if section:
+            seq = tuple(int(x) for x in section[1].split("."))
+        elif ch and (v := _ordinal(ch[1])) is not None:
+            seq = (v,)
+        else:
+            continue
+        candidates.append((b, seq))
+    # 没有配对小节的短句既不作为标题，也不隔断其前后的编号证据。
+    if compact:
+        paired = []
+        next_number = ()
+        for b, seq in reversed(candidates):
+            if b.id in compact and (len(next_number) != 2 or next_number[:1] != seq):
+                continue
+            paired.append((b, seq))
+            next_number = seq
+        candidates = paired[::-1]
+        compact.intersection_update(b.id for b, _ in candidates)
+    branch = {}
+    for k, (b, seq) in enumerate(candidates):
+        level = len(seq)
+        parent = branch.get(level - 1)
+        after = candidates[k + 1][1] if k + 1 < len(candidates) else ()
+        child = bool(len(after) == level + 1 and after[:-1] == seq)
+        peer = bool(level > 1 and len(after) == level and after[:-1] == seq[:-1] and after[-1] == seq[-1] + 1)
+        if b.role == "list" and b.original.get("num_id") in linked:
+            # 一套编号的其他级明确关联 Word 标题样式，单独空出的级别可能有意用作列表。
+            if child:
+                b.hint = f"h{level}"
+                b.review = f"上下级编号吻合，但该级未关联标题样式。请核对是否为 {level} 级标题。"
+            continue
+        if b.role not in HEADINGS and (child or b.numbered and (peer or level > 1 and parent == seq[:-1])):
+            b.level = level
+            b.role = b.auto_role = f"h{level}"
+            b.hint = b.review = ""
+            b.reason = "上下级编号吻合" if child else "Word 多级序号与相邻章节吻合"
+            if b.id in compact:
+                b.reason = "紧排章号与后续小节吻合"
+                if len(compact) == 1 or after[-1] != 1:
+                    b.review = "章号和文字未分隔，请核对是否为一级标题。"
+        elif b.role == "other" and level == 1 and re.match(r"^\d+[.、]", _norm(b.text)):
+            earlier = candidates[k - 1][1] if k else ()
+            if (earlier == (seq[0] - 1,) or after == (seq[0] + 1,)) and branch.get(2):
+                b.hint = "list"
+                b.reason = "小节内的连续短编号"
+                b.review = "可能是分项列表，请核对是否属于章节。"
+        elif (
+            b.role in HEADINGS
+            and b.original.get("outline") in (None, 9)
+            and b.reason.startswith(
+                (
+                    "中文章序",
+                    "中文括号",
+                    "中文章、节",
+                    "1 段式",
+                    "2 段式",
+                    "3 段式",
+                    "4 段式",
+                    "5 段式",
+                    "6 段式",
+                    "7 段式",
+                    "8 段式",
+                    "9 段式",
+                )
+            )
+        ):
+            if len(seq) > 1 and parent is not None and parent != seq[:-1]:
+                b.review = "编号与最近的上级标题不一致，请核对是否为标题。"
+            elif len(seq) > 1 and (child or parent == seq[:-1]) and not b.review:
+                b.reason = "与父级或子级编号吻合 · " + ".".join(map(str, seq))
+        if b.role in HEADINGS:
+            branch = {key: val for key, val in branch.items() if key < level}
+            branch[level] = seq
+
+
+def analyze(pkg: Package, media_choices=None, cache: AnalysisCache | None = None, *, review=False) -> Analysis:
+    if cache is not None and not review:
+        cached = cache.match(pkg, media_choices)
+        if cached is not None:
+            return cached
     styles = Styles(pkg.styles, pkg.numbering, pkg.theme_fonts)
     blocks, nodes = [], []
     stack = []
@@ -723,7 +986,7 @@ def analyze(pkg: Package) -> Analysis:
     body = pkg.document.find(W + "body")
     for node in body:
         if node.tag == W + "p":
-            b = _scan_para(node, len(blocks), styles, -1, -1, stack)
+            b = _scan_para(node, len(blocks), styles, -1, -1, stack, pkg.media)
             if b.original.get("break_before") and blocks:
                 page += 1
             b.page_hint = page
@@ -755,9 +1018,10 @@ def analyze(pkg: Package) -> Analysis:
                 for p in tr.iter(W + "p"):
                     if any(a.tag in (W + "p", W + "txbxContent") for a in p.iterancestors()):
                         continue
-                    b = _scan_para(p, len(blocks), styles, idx, row, substack)
+                    b = _scan_para(p, len(blocks), styles, idx, row, substack, pkg.media)
                     b.page_hint = page
                     if lock or stack:
+                        b.inline_safe = False
                         b.locked = True
                         b.reason = lock or "表格在域内"
                     blocks.append(b)
@@ -778,13 +1042,18 @@ def analyze(pkg: Package) -> Analysis:
             nodes.append(node)
             blocks.append(b)
     _classify(blocks)
+    provisional = resolve_assets(blocks, media_choices or {}, review=review)
     LabelCounter(styles, pkg.numbering).assign(blocks)
+    _sequence_context(blocks)
     stats = {
         "paragraphs": sum(1 for _ in body.iter(W + "p")),
         "tables": sum(1 for _ in body.iter(W + "tbl")),
         "formulas": sum(1 for _ in body.iter(M + "oMath"))
         + sum(1 for n in body.iter() if re.search("Equation|MathType|DSMT", n.get("ProgID", ""), re.I)),
-        "figures": sum(1 for _ in body.iter(*FIG_TAGS)),
+        "figures": sum(a.kind in ("picture", "chart") for b in blocks for a in b.assets),
+        "image_math": sum(a.kind == "math" for b in blocks for a in b.assets),
+        "symbols": sum(a.kind == "symbol" for b in blocks for a in b.assets),
+        "floating": sum(a.floating for b in blocks for a in b.assets),
         "charts": sum(1 for _ in body.iter(C + "chart")),
         "ole": sum(1 for _ in body.iter(W + "object")),
         "sections": sections,
@@ -795,7 +1064,13 @@ def analyze(pkg: Package) -> Analysis:
     notices = [pkg.notice] if pkg.notice else []
     if stack:
         notices.append("存在未闭合的域，相关段落已保护。")
-    return Analysis(blocks, nodes, stats, notices, pkg.proof_block)
+    stats["native_math"] = stats["formulas"]
+    stats["formulas"] += stats["image_math"]
+    result = Analysis(blocks, nodes, stats, notices, pkg.proof_block)
+    # 仍有图形用途不明时，临时提供给核对页的文字判定不能成为排版计划。
+    if cache is not None and not provisional:
+        cache.keep(pkg, media_choices, result)
+    return result
 
 
 @dataclass

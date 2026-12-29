@@ -39,9 +39,14 @@ def visible(d, name):
 
 
 def indicators(s):
+    extra = (
+        f"（含 {s['image_math']} 个图片公式），{s.get('symbols', 0)} 个图片符号"
+        if s.get("image_math") or s.get("symbols")
+        else ""
+    )
     return (
         f"{s['headings']} 个标题，最深 {s['max_level']} 级。"
-        f"{s['formulas']} 个公式，{s['figures']} 个图形（含 {s['charts']} 个图表），"
+        f"{s['formulas']} 个公式{extra}，{s['figures']} 个图形（含 {s['charts']} 个图表），"
         f"{s['tables']} 张表，{s['fields']} 个原有域，{s['bookmarks']} 处书签。"
     )
 
@@ -58,7 +63,13 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
     counts = {}
     for b in result.blocks:
         if not b.visible_content or not (
-            b.modified or b.review or b.skipped or b.locked or b.id in state.overrides
+            b.modified
+            or b.review
+            or b.skipped
+            or b.locked
+            or b.id in state.overrides
+            or b.assets
+            or b.id in state.accepted
         ):
             continue
         label = LABELS[b.role]
@@ -84,7 +95,10 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
             )
             if on
         )
-        entry = (loc, label, b.display[:100], b.reason, summary(b.original), summary(compute_target(b)), todo)
+        basis = " / ".join(
+            [b.reason] + [f"{a.fmt} · {a.label}" + ("（手动）" if a.manual else "") for a in b.assets]
+        )
+        entry = (loc, label, b.display[:100], basis, summary(b.original), summary(compute_target(b)), todo)
         rows.append(
             f'<tr class="{flags}" data-page="{page}">'
             + "".join("<td>" + escape(str(v)) + "</td>" for v in entry)
@@ -448,11 +462,15 @@ class GuideDialog(QDialog):
             (
                 (
                     "用示例练习一次",
-                    "按 Ctrl + T，在方案库选择「工程报告」。查看标题、正文和题注的参数，点「应用方案」。下面的改动栏会说明本次影响的范围。按 Ctrl + Z 回到科研论文版。",
+                    "点击首页「识别练习」或从打开菜单选择「练习全文识别与图形判定」，核对 6 处疑点。要直接试排，可打开内置研究样稿，按 Ctrl + T 选择「工程报告」。按 Ctrl + Z 撤销切换。",
                 ),
                 (
                     "换成自己的文稿",
                     "将已保存的 DOCX 拖进窗口，或按 Ctrl + O。文稿在本机处理。旧版 .doc 需先用本机 Office 转换副本。",
+                ),
+                (
+                    "先核对内容，再排版",
+                    "打开自己的文件后会先进行全文识别。选择「待判定」查看建议和原稿上下文，用 Enter 确认，Ctrl + K 保留原样。没有待判定项后，按 Ctrl + Enter 套用所选方案。要更正判定，按 Ctrl + R 返回。内置示例可以直接体验排版。",
                 ),
                 (
                     "只改一处",
@@ -468,6 +486,10 @@ class GuideDialog(QDialog):
             "方案与取样",
             "library",
             (
+                (
+                    "七步创建模板",
+                    "按 Ctrl + N。选择起点，设置页面保护、正文、标题、图表与公式、摘要与文献，最后预览并命名。选中标题级别后，可把格式复制到下一级。按 Ctrl + P 放大合成示例。保存后可在方案库的「我的」里找到。",
+                ),
                 (
                     "打印用黑字",
                     "工程报告对正文、标题、表格文字、题注和普通列表使用黑字。其他方案可点「统一黑字」。受保护内容、图表和超链接可能保留原色。",
@@ -490,6 +512,10 @@ class GuideDialog(QDialog):
             "大纲与核对",
             "tree",
             (
+                (
+                    "没有设置标题样式时",
+                    "根据「一、」「第一章」「1.1」「1.1.1」等章号和上下级关系判断层级，保留原有文字和编号。到「标题与大纲」核对层级，遗漏的行可在「全部内容」中搜索并指定为一至九级标题。",
+                ),
                 (
                     "定位四至九级标题",
                     "逐层展开大纲。点击即在两侧定位，双击查看识别依据。用 Ctrl + F 搜索文字，用筛选按钮按类别或状态查看。左下角图标可快速找公式和图表。",
@@ -537,6 +563,10 @@ class GuideDialog(QDialog):
                     "当前版式仍在等待分页。用「逐段」先看最新参数，按 F5 刷新真实页面。电脑未安装 Word 时尝试 LibreOffice，分页可能不同。没有可用组件时仍可导出 DOCX。",
                 ),
                 (
+                    "怎样减少重复等待",
+                    "F5 显示当前结果或补齐分页。完整文稿一致时可复用本次打开软件以来的结果。要重新调用本机分页引擎，请按 Ctrl + F5。修改字体安装或打印设置后建议强制刷新。打开菜单可清除历史分页。",
+                ),
+                (
                     "大文件与动画",
                     "通过「打开文档」旁的箭头关闭自动分页，集中修改后再按 F5。也可勾选「减少动态效果」，关闭切换和高亮的过渡。",
                 ),
@@ -546,6 +576,14 @@ class GuideDialog(QDialog):
             "公式和图表",
             "formula",
             (
+                (
+                    "字母和公式是图片时",
+                    "识别页中点击缩略图放大。按 Ctrl + P 单独查看原稿分页。字母选「行内符号」，算式选「图片公式」。同段多张图片可以逐个核对。图文同段时，若有图形选「原样」或「插图」，会保留整段原有布局。软件结合尺寸、位置、替代文字、题注与编号推断用途，不做 OCR，也不将图片转换为可编辑公式。",
+                ),
+                (
+                    "环绕型与 PDF",
+                    "从「浮动与环绕」核对锚点和环绕方式。SVG 可使用文档中的备用图。独立 PDF 图片仅看第一页，嵌入的 PDF 对象仅看原有预览。看不清的对象可以按 Ctrl + K 保留原样。",
+                ),
                 (
                     "公式与编号",
                     "独立公式、MathType / OLE 和公式布局表默认保留。含行内公式的固定行距默认改为最小值。核对上下标、分式和右端编号。",
@@ -596,7 +634,7 @@ class GuideDialog(QDialog):
             (
                 (
                     "文稿",
-                    "Ctrl + O  打开　　 Ctrl + S  导出 Word 副本\nCtrl + T  方案库　　 Ctrl + Shift + S  保存为新方案",
+                    "Ctrl + O  打开　　 Ctrl + S  导出 Word 副本\nCtrl + T  方案库　　 Ctrl + Shift + S  保存为新方案\nCtrl + N  新建模板　　 Ctrl + R  返回全文识别",
                 ),
                 (
                     "编辑",
@@ -604,7 +642,7 @@ class GuideDialog(QDialog):
                 ),
                 (
                     "核对",
-                    "F6  下一项　　 Shift + F6  上一项　　 F5  刷新分页\nPgUp / PgDn  翻页　　 Ctrl + 0  适合整页",
+                    "F6  下一项　　 Shift + F6  上一项　　 F5  查看或生成分页\nCtrl + F5  强制重新分页　　 Ctrl + P  识别页查看原稿\nPgUp / PgDn  翻页　　 Ctrl + 0  适合整页",
                 ),
                 (
                     "页面",

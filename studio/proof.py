@@ -105,6 +105,7 @@ def _word(root, pairs, conversion):
             raise RuntimeError("未能获得独立的 Word 实例，未接触已打开的文档。")
         app.Visible = False
         app.DisplayAlerts = 0
+        app.ScreenUpdating = False
         app.AutomationSecurity = 3  # msoAutomationSecurityForceDisable，不改动全局信任中心
         while True:
             missing = pythoncom.Missing
@@ -120,6 +121,8 @@ def _word(root, pairs, conversion):
                         if index == 0 and len(pairs) == 2
                         else "正在分页 · 排版稿 2 / 2"
                         if len(pairs) == 2
+                        else "正在准备原稿分页"
+                        if (root / "original").exists()
                         else "正在生成排版稿分页"
                     ),
                 )
@@ -155,12 +158,25 @@ def _word(root, pairs, conversion):
                         if not target.is_file():
                             raise RuntimeError("Word 未能完成转换。")
                     else:
+                        # 先显示 Word 实际统计的页数。不能据此标记 PDF 就绪或放行导出。
+                        if (root / "count").exists():
+                            try:
+                                pages = doc.ComputeStatistics(2)
+                                if isinstance(pages, int) and pages > 0:
+                                    _emit(root, index=index, page_count=pages)
+                            except Exception:
+                                pass
+                        if (root / "stop").exists():
+                            return
                         # 仅导出固定版面。不执行宏，不更新域，不回写原文件。
                         doc.ExportAsFixedFormat(
                             str(target), 17, False, 0, 0, 1, 1, 0, False, False, 1, False, True, False
                         )
                         if not _valid_pdf(target):
                             raise RuntimeError("Word 导出的页面无效。")
+                        if (root / "stop").exists():
+                            return
+                        _emit(root, published=index, engine="Word")
                         if index == len(pairs) - 1 and (root / "check_pages").exists():
                             _emit(root, phase="正在核对目录和交叉引用页码")
                             try:
@@ -195,7 +211,7 @@ def _word(root, pairs, conversion):
                         _emit(root, error=str(exc)[:220])
                         return
                     break
-                time.sleep(0.12)
+                time.sleep(0.068)
             else:
                 break
     finally:

@@ -1,14 +1,17 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller 文件夹版，避免每次打开都解压 Python、Qt 和 PDF 运行库。"""
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 root = Path(SPECPATH)
 res = root/"studio"/"resources"
 target = "章序 Studio"
-a = Analysis([str(root/"main.py")], pathex=[str(root)], binaries=[],
-    datas=[(str(res),"studio/resources")],
+a = Analysis([str(root/"main.py")], pathex=[str(root)], binaries=collect_dynamic_libs("pypdfium2_raw"),
+    datas=[(str(res),"studio/resources")]+collect_data_files("pypdfium2", includes=["version.json"])+collect_data_files("pypdfium2_raw", includes=["version.json"]),
     hiddenimports=["lxml._elementpath","pythoncom","pywintypes","win32com.client","win32process",
                    "win32timezone", "win32com.client.dynamic", "win32com.client.gencache"],
-    excludes=["tkinter", "matplotlib", "PIL", "docx", "numpy", "scipy", "pandas",
+    # Studio 无需查询系统硬件。让 platform 使用 Win32 后备路径，避免在 PDF
+    # 定位的首次导入时启动 CPython 3.12 的可选 WMI 查询线程。
+    excludes=["_wmi", "tkinter", "matplotlib", "PIL", "docx", "numpy", "scipy", "pandas",
               "pymupdf", "fitz", "IPython", "jupyter", "PySide6", "PyQt5", "PyQt6.QtWebEngineCore",
               "PyQt6.QtQuick", "PyQt6.QtQml", "PyQt6.QtOpenGL", "PyQt6.QtMultimedia",
               "setuptools", "pytest", "bs4", "win32ui", "lxml.html", "lxml.objectify", "pywin", "win32com.shell", "win32com.server.register"],

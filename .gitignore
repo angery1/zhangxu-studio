@@ -37,7 +37,10 @@ preferences.json
 style_config.json
 templates.json
 last_template.txt
-# 唯一随仓库提供的文稿及分页，由 scripts/make_demo.py 生成。
+# 仅公开由 make_demo / make_mixed_report 生成的内置样稿及分页。
+!/studio/resources/exercise.docx
+!/studio/resources/exercise-before.pdf
+!/studio/resources/exercise-after.pdf
 !/studio/resources/demo.docx
 !/studio/resources/original.pdf
 !/studio/resources/typeset.pdf

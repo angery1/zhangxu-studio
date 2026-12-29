@@ -60,6 +60,19 @@ def window(app, tmp_path, monkeypatch):
     assert not errors
 
 
+def approve_intake(w):
+    until(lambda: w.intake is not None)
+    page = w.intake
+    if page.source is not w.source:
+        assert not list(page.source.folder.glob("typeset-*.docx"))
+    for _ in range(len(page.book.pending)):
+        assert not page.continue_btn.isEnabled()
+        page.keep.click()
+    assert not page.book.pending and page.continue_btn.isEnabled()
+    page.continue_btn.click()
+    until(lambda: w.intake is None and not w._opening)
+
+
 def wait_result(w):
     until(lambda: w.result_key == w.state.key() and not w._processing and not w.calc_timer.isActive())
 
@@ -203,6 +216,7 @@ def test_search_switch_and_export(window, tmp_path, legacy_docs):
     assert digest(old) == before
     new = legacy_docs / "功能测试.docx"
     w.open_path(new)
+    approve_intake(w)
     until(lambda: w.source.original == new)
     assert not w.stage.fresh and w.stage.stack.currentIndex() == 1 and w.result.stats["tables"] == 4
     assert not w.source.demo and w.cfg.recent == [str(new)]
@@ -283,6 +297,7 @@ def test_local_edits_and_resume_only_on_identical_input(window, tmp_path):
     source = tmp_path / "演示文稿.docx"
     source.write_bytes((ASSETS / "demo.docx").read_bytes())
     w.open_path(source)
+    approve_intake(w)
     until(lambda: w.source.original == source and not w._opening)
     w.nav.view.setCurrentIndex(w.nav.model.index(w.nav.model.lookup[5]))
     i = w.inspector
@@ -311,8 +326,9 @@ def test_local_edits_and_resume_only_on_identical_input(window, tmp_path):
 
     assert persisted.recall(replace(w.source, fingerprint="a" * 64)) is None
     w._reset_document()
+    approve_intake(w)
     wait_result(w)
-    assert w.state.local == {} and w.state.kept == set() and w.state.overrides == {}
+    assert w.state.local == {} and w.state.kept == {58} and w.state.overrides == {}
     w.undo.click()
     wait_result(w)
     assert w.state.key() == state.key()
@@ -410,6 +426,7 @@ def test_changed_original_refuses_stale_export(window, tmp_path):
     f = tmp_path / "论文.docx"
     f.write_bytes((ASSETS / "demo.docx").read_bytes())
     w.open_path(f)
+    approve_intake(w)
     until(lambda: w.source.original == f)
     modified = f.read_bytes() + b"modified"
     f.write_bytes(modified)
@@ -973,3 +990,351 @@ def test_page_progress_resets_even_when_sidebar_switched(window):
     assert not w._reviewed_pages()
     w._pages()
     assert not w.nav.browser.confirmed
+
+
+def test_gate_app_shortcuts_context_and_revisit(window, app, tmp_path):
+    from scripts.make_mixed_report import make_mixed_report
+
+    path = tmp_path / "normal.docx"
+    make_mixed_report(path)
+    fingerprint = digest(path)
+    w = window
+    prior = w.source
+    w.open_path(path)
+    until(lambda: w.intake)
+    p = w.intake
+    app.setActiveWindow(w)
+    p.view.setFocus()
+    QTest.qWait(50)
+    assert w._opening and w.source is prior and not p.continue_btn.isEnabled()
+    assert p.focus_code == "7:0" and p.purpose.isVisible() and p.preview.isVisible()
+    assert p.role.currentData() == "math" and "【此处】" in p.excerpt.text()
+    assert len(p.book.pending) == 6 and not list(p.source.folder.glob("typeset-*"))
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyClick(p.view, Qt.Key.Key_Return, ctrl)
+    QTest.keyClick(p.view, Qt.Key.Key_F5)
+    w._authorize()
+    assert not w._active_proof and w.source is prior and not list(p.source.folder.glob("typeset-*"))
+    QTest.keyClick(p.view, Qt.Key.Key_Return)
+    until(lambda: len(p.book.pending) == 5)
+    QTest.keyClick(p.view, Qt.Key.Key_Z, ctrl)
+    until(lambda: len(p.book.pending) == 6)
+    QTest.keyClick(p.view, Qt.Key.Key_Y, ctrl)
+    until(lambda: len(p.book.pending) == 5)
+    p.apply.click()
+    assert p.focus_code == "18:0"
+    p.apply.click()
+    assert p.focus_code == "21"
+    idx = p.model.index(1)
+    QTest.mouseClick(p.view.viewport(), Qt.MouseButton.LeftButton, ctrl, p.view.visualRect(idx).center())
+    assert len(p.selection()) == 2
+    p.role.choose("list")
+    p.apply.click()
+    assert p.book.pending == {"24:0"} and p.preview.isVisible()
+    p.purpose.buttons["picture"].click()
+    assert p.role.currentData() == "picture"
+    p.apply.click()
+    assert not p.book.pending and p.continue_btn.isEnabled()
+    p.filter("symbol")
+    assert p.model.rowCount() == 2
+    p.view.setCurrentIndex(p.model.index(1))
+    assert "【此处】" in p.excerpt.text() and p.focus_code == "5:1"
+    p.filter("heads")
+    assert p.model.rowCount() == 9
+    p.filter("all")
+    p.search.setText("SVG")
+    assert p.model.rowCount() == 1 and not p._thumb.isNull()
+    p.search.setText("###none###")
+    assert not p.selection() and not p.decisions.isVisible()
+    p.search.clear()
+    w.resize(800, 546)
+    QTest.qWait(80)
+    assert p.quick.isVisible() and not p.side_area.isVisible() and p.width() <= 800
+    assert p.continue_btn.mapTo(p, p.continue_btn.rect().bottomRight()).x() < p.width()
+    p.view.setFocus()
+    QTest.keyClick(p.view, Qt.Key.Key_Return, ctrl)
+    until(lambda: w.intake is None and w.source is not prior)
+    wait_result(w)
+    assert w.result.stats["formulas"] == 3 and w.result.stats["figures"] == 3
+    assert w.result.blocks[21].role == "list" and w.result.blocks[22].role == "list"
+    assert w.state.media["24:0"] == "picture" and w.result.blocks[24].locked
+    original = w.state.key()
+    w._decide_blocks([21], "")
+    until(lambda: w.intake)
+    assert w.intake.book.pending == {"21"}
+    w.intake.close_btn.click()
+    assert w.state.key() == original
+    w.revisit()
+    until(lambda: w.intake)
+    p = w.intake
+    assert not p.book.pending
+    p.filter("done")
+    assert p.model.rowCount() == 6
+    p.reset.click()
+    assert p.book.pending and not p.continue_btn.isEnabled()
+    p.close_btn.click()
+    assert not w.intake and w.state.key() == original and digest(path) == fingerprint
+
+
+def test_wizard_steps_cancel_profiles_and_accept_before_output(window, tmp_path, monkeypatch):
+    from studio.wizard import TemplateWizard
+    from copy import deepcopy
+    import studio.wizard as maker
+    from docx import Document
+
+    w = window
+    w.cfg.reduce_motion = True
+    src = tmp_path / "wizard-demo.docx"
+    d = Document()
+    d.add_paragraph("一、系统方案")
+    d.add_paragraph("1.1 试验步骤")
+    d.add_paragraph("本段用于验证模板的落地效果。")
+    d.save(src)
+    w.open_path(src)
+    until(lambda: w.intake)
+    p = w.intake
+    choices = deepcopy(w.cfg.profiles)
+    monkeypatch.setattr(
+        maker.TemplateWizard, "exec", lambda d: (d.goto(2), d.edit("body", "size", 22), d.reject(), d.result())[-1]
+    )
+    p.new.click()
+    assert w.cfg.profiles == choices and not w.intake.book.state.profile.rules["body"].size == 22
+
+    def complete(d):
+        assert isinstance(d, TemplateWizard)
+        d.bases[ENGINEERING][0].click()
+        d.next.click()
+        d.editor.opts["left"].setValue(2.79)
+        d.next.click()
+        d.editor.size.setCurrentText("13.5")
+        d.editor._read_size()
+        d.next.click()
+        d.pick("h5")
+        d.editor.size.setCurrentText("14")
+        d.editor._read_size()
+        d.copy.click()
+        assert d.draft.rules["h6"].size == 14 and d.active == "h6"
+        d.next.click()
+        d.pick("math")
+        d.editor.opts["space_equations"].click()
+        assert d.draft.settings.space_equations
+        d.next.click()
+        d.pick("ref")
+        d.back.click()
+        assert d.active == "math"
+        d.next.click()
+        d.next.click()
+        d.name.setText(ENGINEERING)
+        assert not d.next.isEnabled()
+        d.name.setText("A/B")
+        assert not d.next.isEnabled()
+        d.name.setText("项目格式")
+        assert d.next.isEnabled()
+        d.next.click()
+        return d.result()
+
+    monkeypatch.setattr(maker.TemplateWizard, "exec", complete)
+    p.new.click()
+    assert p.profile.currentText() == "项目格式"
+    assert not list(p.source.folder.glob("typeset-*"))
+    assert w.cfg.profiles[ENGINEERING] == choices[ENGINEERING]
+    assert "项目格式" in Settings(w.cfg.folder).custom
+    p.continue_btn.click()
+    until(lambda: w.intake is None)
+    wait_result(w)
+    assert w.state.profile.settings.space_equations and w.state.profile.settings.left == 2.79
+    assert w.state.profile.rules["h6"].size == 14
+    assert w.result.blocks[-1].target["size"] == 13.5
+
+
+def test_pdfium_page_selection_equivalent_and_fallback(window, monkeypatch):
+    from studio.coordinates import TextCoordinates
+    from studio.anchors import AnchorMap
+
+    view = window.stage.views[1]
+    qt = view.doc
+    batch = TextCoordinates(qt, view.path)
+    try:
+        assert batch.doc is not None
+        positions = AnchorMap(view.anchor.blocks, qt)
+        fast = []
+        for page in range(view.num_pages):
+            positions.index(batch, page)
+            fast.append(batch.number == page)
+        assert any(fast)
+        assert positions.locations == view.anchor.locations
+        assert positions.pages == view.anchor.pages
+        assert positions.equation_lines == view.anchor.equation_lines
+        assert positions.table_samples == view.anchor.table_samples
+        import pypdfium2 as pdfium
+
+        monkeypatch.setattr(pdfium.PdfTextPage, "get_text_range", lambda *_: "different")
+        assert batch.getAllText(0).text() == qt.getAllText(0).text()
+        assert batch.number == -1
+        assert (
+            batch.getSelectionAtIndex(0, 2, 3).boundingRectangle()
+            == qt.getSelectionAtIndex(0, 2, 3).boundingRectangle()
+        )
+    finally:
+        batch.close()
+    assert batch.text is None and batch.doc is None
+    batch.close()
+
+
+def test_thumbnails_embedded_pdf_ole_svg_fallback_and_limits(window, tmp_path):
+    from scripts.make_mixed_report import make_mixed_report
+    from studio.assetview import thumbnail
+    from studio.docxio import read_package
+    from studio.analysis import analyze
+    from dataclasses import replace
+    from zipfile import ZipFile
+    from PyQt6.QtCore import QSize
+
+    mixed = tmp_path / "mixed.docx"
+    make_mixed_report(mixed)
+    records = analyze(read_package(mixed)).blocks
+    svg = records[16].assets[0]
+    pdf = records[24].assets[0]
+    assert not thumbnail(mixed, svg).isNull()
+    assert not thumbnail(mixed, pdf).isNull()
+    images = tmp_path / "pictures.docx"
+    with ZipFile(mixed) as source, ZipFile(images, "w") as target:
+        target.writestr("word/media/plain.pdf", source.read("word/embeddings/residual.pdf"))
+        target.writestr("word/media/invalid.pdf", b"invalid")
+        target.writestr(
+            "word/media/graphic.svg",
+            b'<svg xmlns="http://www.w3.org/2000/svg"><image href="https://example.invalid/dot.png"/></svg>',
+        )
+        target.writestr("word/media/static.png", source.read(svg.fallback))
+        target.writestr("word/embeddings/full.pdf", source.read("word/embeddings/residual.pdf"))
+    box = QSize(138, 37)
+    pic = replace(pdf, member="word/media/plain.pdf", fallback="", fmt="PDF")
+    pix = thumbnail(images, pic, box)
+    assert not pix.isNull() and pix.width() <= box.width() and pix.height() <= box.height()
+    for member in (
+        "word/media/invalid.pdf",
+        "word/embeddings/full.pdf",
+        "word/media/graphic.svg",
+        "word/media/missing.png",
+    ):
+        assert thumbnail(images, replace(pic, member=member), box).isNull()
+    assert not thumbnail(
+        images, replace(svg, member="word/media/graphic.svg", fallback="word/media/static.png"), box
+    ).isNull()
+
+
+def test_unchanged_proof_user_refresh_and_clear_history(window, monkeypatch):
+    w = window
+    w.proof_store.put(w.source.before_key, w.stage.views[0].path, "Word")
+    w.proof_store.put(w.result.proof_key, w.stage.views[1].path, "Word")
+    w.stage.invalidate()
+    assert w._reuse_proof(True)
+    assert w.stage.fresh and w.proof_store.hits == 1
+    assert w.stage.views[1].path.name.startswith("reuse-")
+    w.manual_proof()
+    assert w.stage.fresh and not w._active_proof
+    w._clear_proofs()
+    assert not w.proof_store.records and w.stage.fresh
+    assert w.stage.views[1].path.exists()
+    forced = []
+    monkeypatch.setattr(w, "_start_proof", lambda manual: forced.append((manual, w._force_once)))
+    w.manual_proof(True)
+    assert forced == [(True, True)] and not w.stage.fresh
+
+
+def test_practice_pagination_and_decisions_are_isolated(window):
+    from studio.session import exercise_pdf
+
+    w = window
+    previous = w.state.key()
+    initial = list(w.cfg.recent)
+    w.open_practice()
+    until(lambda: w.intake is not None)
+    p = w.intake
+    assert p.source.exercise and p.source.before_pdf == exercise_pdf(p.source)
+    assert p.original.isEnabled() and not w._active_proof
+    assert p.profile.currentData() == ENGINEERING and not p.continue_btn.isEnabled()
+    p.apply.click()
+    p.close_btn.click()
+    assert w.state.key() == previous and not w.intake
+    w.open_practice()
+    until(lambda: w.intake)
+    p = w.intake
+    assert len(p.book.pending) == 6
+    for _ in range(6):
+        p.apply.click()
+    p.continue_btn.click()
+    until(lambda: not w._opening)
+    wait_result(w)
+    assert w._proof_info() == ("Word", 2, 2)
+    assert w.stage.views[1].path == ASSETS / "exercise-after.pdf"
+    assert initial == w.cfg.recent and not w.cfg.drafts
+    w._edit("h2", "size", 15.5)
+    wait_result(w)
+    assert w.stage.stale and not w.stage.fresh
+    w.undo.click()
+    wait_result(w)
+    assert w.stage.fresh and w._proof_info() == ("Word", 2, 2)
+
+
+def test_on_demand_original_does_not_authorize_word_formatting(window, tmp_path, monkeypatch):
+    from PyQt6.QtCore import QObject, pyqtSignal
+    from shutil import copyfile
+
+    w = window
+    input_file = tmp_path / "user.docx"
+    copyfile(ASSETS / "exercise.docx", input_file)
+    visited = []
+
+    class OriginalWorker(QObject):
+        counted = pyqtSignal(int, int)
+        finished = pyqtSignal(object, str, str)
+
+        def __init__(self, parent, folder, files):
+            super().__init__(parent)
+            self.root = folder / "manual"
+            self.root.mkdir()
+            self.cancelled = False
+            self.files = files
+
+        def start(self):
+            assert (self.root / "original").exists()
+            assert (self.root / "count").exists()
+            self.counted.emit(0, 2)
+
+    monkeypatch.setattr("studio.app.ProofProcess", OriginalWorker)
+    w.open_path(input_file)
+    until(lambda: w.intake)
+    p = w.intake
+    assert not w.cfg.auto and not w._active_proof
+    assert p.original.isEnabled() and p.original.isVisible()
+    p.original.click()
+    worker = w._active_proof
+    assert worker.files == [p.source.snapshot] and not p.original.isEnabled()
+    assert p.source.early_pages == 2 and not p.source.before_pdf
+    monkeypatch.setattr(p, "open_original", lambda: visited.append(p.source.before_pdf))
+    pdf = worker.root / "original.pdf"
+    copyfile(ASSETS / "exercise-before.pdf", pdf)
+    worker.finished.emit([pdf], "Word", "")
+    until(lambda: visited)
+    assert visited == [pdf] and p.original.isEnabled()
+    assert len(p.book.pending) == 6 and not p.continue_btn.isEnabled()
+    assert not list(p.source.folder.glob("typeset-*")) and not w._active_proof
+    p.close_btn.click()
+    assert not w.intake and w.source.demo
+
+
+def test_starting_with_bundled_practice_path_opens_review(app, tmp_path):
+    cfg = Settings(tmp_path / "state")
+    cfg.auto = False
+    w = Studio(initial=str(ASSETS / "exercise.docx"), settings=cfg)
+    w.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    w.show()
+    try:
+        until(lambda: w.intake is not None)
+        p = w.intake
+        assert p.source.exercise and p.source.before_pdf == ASSETS / "exercise-before.pdf"
+        assert not w.result and p.original.isEnabled() and not w._active_proof
+    finally:
+        w.close()
+        until(lambda: not w.tasks and not w.proof_pool.hosts)

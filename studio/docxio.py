@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED, ZIP_STORED
 from copy import copy
 
 from lxml import etree as ET
@@ -124,6 +124,8 @@ class Package:
     proof_block: str = ""
     numbering: ET._Element | None = None
     theme_fonts: dict | None = None
+    media: dict | None = None
+    reusable: bool = True
 
 
 def theme_fonts(z, names, settings):
@@ -154,11 +156,27 @@ def theme_fonts(z, names, settings):
     return result
 
 
-def _external_fields(node):
-    codes = (
+def _field_codes(node):
+    return (
         "".join(t.text or "" for t in node.iter(W + "instrText")),
         " ".join(t.get(W + "instr", "") for t in node.iter(W + "fldSimple")),
     )
+
+
+def _volatile_fields(node):
+    # 同一个包在不同时间、路径或用户环境中可得到不同的值。跳过跨任务复用。
+    return any(
+        re.search(
+            r"\b(?:DATE|TIME|PRINTDATE|FILENAME|FILESIZE|USERNAME|USERINITIALS|USERADDRESS|AUTOTEXT|ASK|FILLIN|DDEAUTO|MERGEFIELD|MERGEREC|MERGESEQ)\b",
+            text,
+            re.I,
+        )
+        for text in _field_codes(node)
+    )
+
+
+def _external_fields(node):
+    codes = _field_codes(node)
     return any(
         re.search(r"\b(?:DDE(?:AUTO)?|INCLUDETEXT|INCLUDEPICTURE|LINK|DATABASE|RD)\s", code, re.I)
         for code in codes
@@ -200,10 +218,18 @@ def read_package(path):
             styles = xml(z.read(STYLES)) if STYLES in names else None
             notice = ""
             block = ""
+            from .media import media_links
+
+            media = {}
             for name in names:
                 if name.endswith(".rels"):
-                    for rel in xml(z.read(name)):
-                        if rel.get("TargetMode") == "External" and not rel.get("Type", "").endswith("/hyperlink"):
+                    relations = xml(z.read(name))
+                    if name == "word/_rels/document.xml.rels":
+                        media = media_links(relations, names)
+                    for rel in relations:
+                        if rel.get("TargetMode", "").strip().casefold() == "external" and not rel.get(
+                            "Type", ""
+                        ).endswith("/hyperlink"):
                             block = "文档有外部对象或链接模板。为避免加载外部资源，仅显示段落对照。"
             if any("activex/" in n.lower() for n in names) or root.find(".//" + W + "altChunk") is not None:
                 block = "文档含外部内容块或控件，已关闭自动 Word 分页。"
@@ -212,14 +238,30 @@ def read_package(path):
                 for n in names
                 if re.fullmatch(r"word/(?:header\d*|footer\d*|footnotes|endnotes|comments)\.xml", n, re.I)
             ]
-            if _external_fields(root) or any(
-                z.getinfo(n).file_size > 16 * 1024**2 or _external_fields(xml(z.read(n))) for n in related
-            ):
+            reusable = not _volatile_fields(root)
+            external = _external_fields(root)
+            for n in related:
+                if z.getinfo(n).file_size > 16 * 1024**2:
+                    external = True
+                    break
+                part = xml(z.read(n))
+                reusable = reusable and not _volatile_fields(part)
+                external = external or _external_fields(part)
+            if external:
                 block = "检测到引用外部数据的域。保留域代码，仅显示段落对照。"
             if any(root.find(".//" + W + k) is not None for k in ("del", "ins", "moveFrom", "moveTo")):
                 notice = "检测到修订，相关段落保持原样。"
             numbering = xml(z.read("word/numbering.xml")) if "word/numbering.xml" in names else None
-            return Package(root, styles, notice, block, numbering, theme_fonts(z, names, settings))
+            return Package(
+                root,
+                styles,
+                notice,
+                block,
+                numbering,
+                theme_fonts(z, names, settings),
+                media,
+                reusable and not block,
+            )
     except BadZipFile:
         raise DocumentError("无法解包。文件可能已加密、损坏，或实际是 .doc。请用 Word 另存为 .docx。") from None
     except ET.XMLSyntaxError as exc:
@@ -237,23 +279,135 @@ def write_package(source, target, document, changed):
                 raise DocumentError("文档部件校验未通过。")
             return len(z.infolist()) - 1
     raw = ET.tostring(document, encoding="UTF-8", xml_declaration=True, standalone=True)
+    return _copy_parts(source, target, raw)[0] - 1
+
+
+def _copy_parts(source, target, raw):
     hashes = {}
-    with ZipFile(source) as old, ZipFile(target, "x", allowZip64=True, compresslevel=3) as new:
+    with (
+        ZipFile(source) as old,
+        target.open("xb") as stream,
+        ZipFile(stream, "w", allowZip64=True, compresslevel=3) as new,
+    ):
         new.comment = old.comment
         for info in old.infolist():
             name = info.filename
             meta = copy(info)
             if name == MAIN:
+                if raw is None:
+                    continue
                 new.writestr(meta, raw)
                 hashes[name] = sha256(raw).hexdigest()
             else:
+                # 图片本身已经采用了压缩编码。对上一轮 DEFLATE 只节约很少空间的大图，
+                # 以原始媒体字节流存入新的 ZIP，仍完整读取并按 SHA-256 核对每个部件。
+                if (
+                    info.file_size >= 512 * 1024
+                    and info.compress_type == ZIP_DEFLATED
+                    and info.compress_size >= info.file_size * 0.98
+                    and name.startswith("word/media/")
+                    and name.rsplit(".", 1)[-1].lower()
+                    in ("png", "jpg", "jpeg", "gif", "webp", "tiff", "tif", "pdf")
+                ):
+                    meta.compress_type = ZIP_STORED
                 with old.open(info) as src, new.open(meta, "w") as dst:
                     hashes[name] = sha256_stream(src, dst)
+        length = stream.tell()
     with ZipFile(target) as z:
-        if set(z.namelist()) != set(hashes):
+        if len(z.namelist()) != len(hashes) or set(z.namelist()) != set(hashes):
             raise DocumentError("输出包的部件清单发生了意外变化。")
         for name, expected in hashes.items():
             with z.open(name) as f:
                 if sha256_stream(f) != expected:
                     raise DocumentError(f"校验未通过，部件 {name} 有变化。")
-    return len(hashes) - 1
+    return len(hashes), length
+
+
+def _prefix_checksum(path, length):
+    h = sha256()
+    with path.open("rb") as stream:
+        while length:
+            chunk = stream.read(min(length, CHUNK))
+            if not chunk:
+                raise DocumentError("工作副本的媒体部件不完整。")
+            length -= len(chunk)
+            h.update(chunk)
+        # 调用方继续读取已打开的文件，避免为完整包摘要再读取图片。
+        prefix = h.hexdigest()
+        while chunk := stream.read(CHUNK):
+            h.update(chunk)
+    return prefix, h.hexdigest()
+
+
+def _manifest(package):
+    return tuple(
+        (
+            e.filename,
+            e.header_offset,
+            e.file_size,
+            e.compress_size,
+            e.compress_type,
+            e.CRC,
+            e.flag_bits,
+            e.extra,
+            e.external_attr,
+            e.comment,
+        )
+        for e in package.infolist()
+        if e.filename != MAIN
+    )
+
+
+class VerifiedParts:
+    """大型文稿同一会话复用已逐项验证过的非正文部件。
+
+    首次逐项校验解包内容，留下只读的非正文部件包。后续仍从原稿读取正文，
+    对新包复核每个部件的元数据与完整的物理字节区间，单独核对新正文。
+    """
+
+    def __init__(self, path, key):
+        self.path = path
+        self.key = key
+        self.ready = False
+        self.output_key = ""
+
+    def _prepare(self, source):
+        _, self.length = _copy_parts(source, self.path, None)
+        with ZipFile(self.path) as z:
+            self.checked = _manifest(z)
+            self.comment = z.comment
+        with ZipFile(source) as z:
+            self.info = copy(z.getinfo(MAIN))
+        self.checksum, _ = _prefix_checksum(self.path, self.length)
+        self.ready = True
+
+    def write(self, source, target, document):
+        if not self.ready:
+            self._prepare(source)
+        raw = ET.tostring(document, encoding="UTF-8", xml_declaration=True, standalone=True)
+        with self.path.open("rb") as src, target.open("xb") as dst:
+            shutil.copyfileobj(src, dst, CHUNK)
+        try:
+            with ZipFile(target, "a", allowZip64=True) as updated:
+                if (
+                    _manifest(updated) != self.checked
+                    or MAIN in updated.namelist()
+                    or updated.comment != self.comment
+                ):
+                    raise DocumentError("工作副本的部件目录发生变化，请重新读取原稿。")
+                updated.writestr(copy(self.info), raw)
+            with ZipFile(target) as updated:
+                if (
+                    _manifest(updated) != self.checked
+                    or updated.getinfo(MAIN).header_offset != self.length
+                    or len(updated.infolist()) != len(self.checked) + 1
+                    or updated.read(MAIN) != raw
+                    or updated.comment != self.comment
+                ):
+                    raise DocumentError("文稿部件校验异常，请重新读取原稿。")
+            before, self.output_key = _prefix_checksum(target, self.length)
+            if before != self.checksum:
+                raise DocumentError("非正文部件发生意外变化，已取消排版。")
+        except BadZipFile:
+            raise DocumentError("工作副本部件无效，请重新读取原稿。") from None
+        return len(self.checked)
