@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QMenu,
 )
 
+from .themes import skin
 from .visual import (
     box,
     setname,
@@ -107,13 +108,13 @@ class Inspector(QWidget):
         self.schemes.activated.connect(lambda _: self.scheme.emit(self.schemes.currentData()))
         layout.addWidget(self.schemes, 1)
         self.new_profile = button(" 新模板", "new", "新建排版模板    Ctrl+N", kind="flat", width=72, size=15)
-        self.new_profile.setStyleSheet("padding:0px;min-height:35px;")
+        skin(self.new_profile, "padding:0px;min-height:35px;")
         self.new_profile.clicked.connect(lambda: self.action.emit("wizard"))
         layout.addWidget(self.new_profile)
         self.import_button = button(
             "", "tray", "提取样式    仅读取 Word 样稿中的排版属性", kind="flat", width=35, size=17
         )
-        self.import_button.setStyleSheet("padding:0px;min-height:35px;")
+        skin(self.import_button, "padding:0px;min-height:35px;")
         self.import_button.clicked.connect(lambda: self.action.emit("learn"))
         layout.addWidget(self.import_button)
         top.addLayout(layout)
@@ -331,7 +332,7 @@ class Inspector(QWidget):
         for v in SIZES.values():
             self.size.addItem(pretty_size(v), v)
         self.size.setToolTip("可输入字号名或磅值，如 小四、12、10.5")
-        self.size.setStyleSheet("QComboBox {padding:0 3px 0 7px;} QComboBox::drop-down {width:17px;}")
+        skin(self.size, "QComboBox {padding:0 3px 0 7px;} QComboBox::drop-down {width:17px;}")
         self.size.activated.connect(self._size_changed)
         self.size.lineEdit().editingFinished.connect(self._read_size)
         weight = self._control("bold", Combo(BOLD))
@@ -339,7 +340,7 @@ class Inspector(QWidget):
         weight.setToolTip("正文建议保留原字重，以免覆盖局部强调。")
         weight.setSizePolicy(SP.Fixed, SP.Fixed)
         weight.setFixedWidth(72)
-        weight.setStyleSheet("QComboBox {padding:0 2px 0 8px;} QComboBox::drop-down {width:18px;}")
+        skin(weight, "QComboBox {padding:0 2px 0 8px;} QComboBox::drop-down {width:18px;}")
         size_row = box(gap=7)
         size_row.addWidget(self.size, 1)
         size_row.addWidget(weight)
@@ -352,8 +353,9 @@ class Inspector(QWidget):
             "统一黑字", tip="将所有已启用的文字样式及普通列表统一为黑色，受保护对象除外", kind="type"
         )
         self.black_all.setFixedWidth(72)
-        self.black_all.setStyleSheet(
-            "QPushButton {background:#F2F3F5; min-height:30px;} QPushButton:hover{background:#DFE5EF;}"
+        skin(
+            self.black_all,
+            "QPushButton {background:#F2F3F5; min-height:30px;} QPushButton:hover{background:#DFE5EF;}",
         )
         self.black_all.clicked.connect(lambda: self.action.emit("black"))
         colors = QWidget()
@@ -415,7 +417,7 @@ class Inspector(QWidget):
 
     def _color_ui(self, value):
         self.color.clear()
-        self.color.setStyleSheet("QComboBox {padding:0 2px 0 6px;} QComboBox::drop-down {width:17px;}")
+        skin(self.color, "QComboBox {padding:0 2px 0 6px;} QComboBox::drop-down {width:17px;}")
         options = COLORS if value in COLORS else {**COLORS, value: "#" + value}
         for code, label_text in options.items():
             if code in ("keep", "auto"):

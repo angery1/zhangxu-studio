@@ -1,4 +1,45 @@
-# 章序 Studio 7.0.1 的内存、CPU 和分页实测
+# 章序 Studio 7.2.0 的内存、CPU 和分页实测
+
+[返回介绍](../README.md)　·　[English](../README.en.md)　·　[本版校验](../验证记录.md)　·　[下载 7.2.0](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.0)
+
+**201 页模拟报告，翻页缓存减少 42.2%，Studio 峰值工作集减少 2.0%。** 阅读时约占 129 MiB。首次生成两份分页仍需要独立 Word 进程。对同一份已经生成分页的稿件，在当前会话中重开的中位数为 0.328 秒。
+
+| 受测项目 | 7.1.0 | 7.2.0 |
+|---|---:|---:|
+| 静置阅读工作集 | 129.33 MiB | 128.67 MiB |
+| 翻页后工作集 | 135.97 MiB | 130.87 MiB |
+| 其中页面图像缓存 | 11.40 MiB | 6.59 MiB |
+| 全程 Studio 工作集峰值 | 154.08 MiB | 150.96 MiB |
+| 独立 Word 进程工作集峰值 | 412.50 MiB | 402.30 MiB |
+| 静置 8 秒的 Studio CPU 时间 | 0.000 s | 0.000 s |
+| 翻页 CPU 时间 | 2.672 s | 2.406 s |
+| 含五次重开的 Studio 累计 CPU 时间 | 10.344 s | 8.250 s |
+| 首次段落预览 | 2.547 s | 1.890 s |
+| 首次双栏 Word 分页 | 65.219 s | 59.594 s |
+| 同会话重开至索引完成 | 0.375 s | 0.328 s |
+
+Studio 将离屏页无损压缩，申请新图像前按预算释放缓存，减少正文坐标的重复存储，沿用仍匹配的分页和索引。实测数字受文稿、后台负载和 Word 状态影响。页面图像占用只是总工作集的一部分。Word 与 Studio 的峰值不一定同时发生，CPU 时间也不同于实际等待时间。首次分页没有达到十倍提速。
+
+### 测试方法和波动
+
+2026 年 12 月 29 日至 30 日，Windows x64、20 个逻辑处理器、Word 2021、Python 3.12。在同一台电脑上用[分页脚本](../scripts/measure_pagination.py)和[采样器](../scripts/resource_probe.py)分别启动两个版本的源码。使用独立工作目录和同一份 3,025 段的模拟压力稿，按默认工程报告方案排版，重编号关闭。测量使用 7.2.0 发布前源码，之后补充了分图和手打区间等编号识别规则，分页和缓存代码保持相同。部分轮次同期执行了构建和测试。下表列出实测顺序，上表取各版本三轮中位数，重开先取每轮五次中位数。
+
+| 版本 | Word 双栏首次可用（秒） | Studio 峰值（MiB） | 翻页后图像（MiB） | Studio 总 CPU（秒） | 重开（秒） |
+|---|---:|---:|---:|---:|---:|
+| 7.1.0 | 73.141 | 154.08 | 11.40 | 9.891 | 0.328 |
+| 7.2.0 | 59.594 | 151.14 | 6.59 | 7.609 | 0.250 |
+| 7.2.0 | 54.609 | 150.96 | 6.59 | 8.250 | 0.328 |
+| 7.1.0 | 61.422 | 154.45 | 11.40 | 11.047 | 0.484 |
+| 7.1.0 | 65.219 | 153.36 | 11.40 | 10.344 | 0.375 |
+| 7.2.0 | 63.266 | 149.25 | 6.59 | 9.828 | 0.344 |
+
+每轮验证原稿与排版稿均为 201 和 175 页，两侧各有 3,050 项定位记录。重开后分页与位置一致，原件未改动，临时工作目录已经清理。
+
+**English.** In three runs per version, the 201-page synthetic report used 6.59 MiB of image cache after browsing, down from 11.40 MiB. Median peak Studio working set was 150.96 MiB, down from 154.08 MiB. The separate Word process peaked around 402 MiB. Generating both Word previews took a median of 59.59 s. Reopening unchanged pages in the same session took 0.328 s. Background activity varied, so the timings are observations on this computer.
+
+---
+
+## 章序 Studio 7.0.1 的历史数据
 
 [下载便携版](https://github.com/angery1/zhangxu-studio/releases/tag/v7.0.1)　·　[操作说明](../README.md)　·　[验证记录](../验证记录.md)
 
@@ -124,4 +165,4 @@ $report = ".\工程报告示例\01 原稿.docx"
 
 </details>
 
-[为什么 1.1 GHz 归入正文](../README.md#先试两页混排稿)　·　[查看识别页](number-unit.png)
+[为什么 1.1 GHz 归入正文](manual.zh-CN.md#先试两页混排稿)　·　[查看识别页](number-unit.png)

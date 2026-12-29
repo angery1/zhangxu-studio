@@ -18,7 +18,7 @@ _ID = (
 _PATTERN = re.compile(
     r"^\s*(?P<label>(?:附|续)?图表|(?:附|续)?[图表]|fig(?:ure)?\.?|tab(?:le)?\.?)"
     rf"(?P<gap>\s*)(?P<number>(?P<op>[\[(])?\s*(?P<id>{_ID})(?(op)\s*[\])])"
-    r"(?:\s*\([a-zA-Z\d]{1,3}\))?(?:\s*\(续(?:表)?\))?)"
+    r"(?:(?P<sub>[a-z](?=\s|$|[,.:、，。；及和与或所中给表显]))|\s*\([a-zA-Z\d]{1,3}\))?(?:\s*\(续(?:表)?\))?)"
     r"(?P<punct>[.:、]?)(?P<space>\s*)(?P<title>.*)$",
     re.I | re.S,
 )
@@ -73,6 +73,8 @@ def parse_caption(text, style="", seq="", nearby=False, *, reference=False):
         tail = match["title"].strip()
         # “图1中继节点布局”“图1 中心频率”都是名词词组。“图1中的…”属于引用。
         if not field and not styled:
+            if match["sub"] and re.match(r"^(?:及|和|与|或|、|,)(?:[图表]|[a-z]\b)", tail, re.I):
+                return None
             if _REFERENCE.match(tail) or (match["punct"] == "、" and re.match(r"(?:[图表]|\d)", tail)):
                 return None
             if re.search(r"(?:所示|可知|可见|见下表|见下图)[。.]?$", tail) or len(tail) > 150:

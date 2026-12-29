@@ -3,13 +3,15 @@
 from PyQt6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QPainter, QPainterPath, QPen, QColor
 from PyQt6.QtWidgets import QApplication, QWidget, QFrame, QPushButton
+from .themes import skin
+from .visual import set_glyph
 from .visual import A, ALIGN, SP, box, glyph, label, button, setname, motion_allowed, animation
 
 STEPS = (
     (
         "打开一份文稿",
         "folder",
-        "打开文档，或将 DOCX 拖进窗口。当前练习稿可以直接操作。你的原稿会保留，排版结果单独导出。",
+        "拖入 DOCX，先检查标题、题注与每张图片的用途。打开菜单中的「识别练习」，试试区分正文里的图片字母、公式和插图。",
         "Ctrl + O",
     ),
     (
@@ -31,16 +33,34 @@ STEPS = (
         "Ctrl + Z",
     ),
     (
+        "图表改号，引用一起改",
+        "numbers",
+        "打开「编号练习」，按章重排图、表与公式。两章都有「表1」时，先读手打引用的原句，指定对应的表题，再应用。",
+        "Ctrl + 6  重排编号",
+    ),
+    (
         "看清每一处变化",
         "compare",
         "在「对照」里点击目录或引用跳页，按 Alt+← 返回。打开「标记改动」，悬停查看修改项。按 Ctrl+4 对照公式，Ctrl+5 对照图表。",
         "F5  刷新分页",
     ),
     (
+        "核对一句里的多个编号",
+        "compare",
+        "打开「聚焦校对」，按原稿和排版稿上下对照。蓝框标出原文，绿框标出改后位置。按 Ctrl+Enter 确认并看下一处。",
+        "Ctrl + 7  聚焦校对",
+    ),
+    (
         "逐页检查，再定稿",
         "alert",
         "「页面」可筛选横向页，按 Ctrl+Enter 确认并继续。「核对」列出疑似标题跳级等问题。按 F7 查看段尾孤字，可选中几段单独试排。",
         "Ctrl + 3  页面     F6  下一项",
+    ),
+    (
+        "选择工作台外观",
+        "palette",
+        "试试浅色和深色工作台，或减少切换动画。按 Esc 恢复原来外观。文档中的字体、颜色和段落仍按排版方案导出。",
+        "Ctrl + Shift + T  工作台外观",
     ),
     (
         "导出可编辑的副本",
@@ -65,10 +85,11 @@ class Tour(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setAccessibleName("章序 Studio 操作教程")
         self.card = setname(QFrame(self), "tourCard")
-        self.card.setStyleSheet(
+        skin(
+            self.card,
             "QFrame#tourCard {background:white;border:1px solid #DDE2E8;border-radius:16px;}"
             "QLabel#tourTitle {font-size:19px;font-weight:700;color:#191A1D;}"
-            "QLabel#tourBody {font-size:14px;color:#424650;}"
+            "QLabel#tourBody {font-size:14px;color:#424650;}",
         )
         layout = box(self.card, True, (19, 14, 18, 16), gap=10)
         row = box(gap=7)
@@ -200,9 +221,8 @@ class Tour(QWidget):
         title, icon, text, tip = STEPS[index]
         if index == 0 and (not self.host.source or not self.host.source.demo):
             text = "使用「打开文档」或拖入 DOCX。工作台会创建临时副本。此引导只介绍界面，不改变你当前的文稿或排版。"
-        from .visual import pixmap
 
-        self.symbol.setPixmap(pixmap(icon, A, 21))
+        set_glyph(self.symbol, icon, A, 21)
         self.title.setText(title)
         self.number.setText(f"{index + 1} / {len(STEPS)}")
         self.body.setText(text)
@@ -210,7 +230,7 @@ class Tour(QWidget):
         self.forward.setText("开始使用" if index == len(STEPS) - 1 else "下一步")
         self.back.setEnabled(index > 0)
         for n, stripe in enumerate(self.stripes):
-            stripe.setStyleSheet(f"background:{A if n <= index else '#EAEDF1'};border-radius:1px;")
+            skin(stripe, f"background:{A if n <= index else '#EAEDF1'};border-radius:1px;")
         self.reposition(not first)
 
     def _target(self):
@@ -221,13 +241,16 @@ class Tour(QWidget):
             (i.library, i.schemes, i.styles_button),
             (w.nav.segment, w.nav.search),
             (i.tabs,),
+            (w.numbers_btn,),
             (w.stage.segment,),
+            (w.compare_btn,),
             (w.nav.segment.buttons["pages"], w.nav.segment.buttons["review"]),
+            (w.appearance_btn,),
             (w.export, w.export_arrow),
         )
         active = groups[self.step]
         if not active[0].isVisible():
-            active = (w.stage.left if self.step in (2, 5) else w.stage.right,)
+            active = (w.stage.left if self.step in (2, 7) else w.stage.right,)
         r = QRect()
         for control in active:
             if control.isVisible():

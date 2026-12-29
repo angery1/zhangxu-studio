@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field, fields
+from operator import attrgetter
 from pathlib import Path
 import re
 import unicodedata
@@ -72,6 +73,12 @@ class Block:
     formula: int = 0
     math_kind: str = ""
     caption_text: str = ""
+    number_text: str = ""
+    number_source: str = ""
+    compact_chapter: int = 0
+    number_note: str = ""
+    number_changes: tuple = ()
+    number_ranges: tuple = ()
     figures: int = 0
     floats: int = 0
     fields: int = 0
@@ -119,6 +126,10 @@ class Block:
         }.get(self.role, LABELS.get(self.role, self.role))
 
     @property
+    def after_display(self):
+        return self.caption_text or self.number_text or self.display
+
+    @property
     def contains_formula(self):
         return self.kind == "paragraph" and bool(
             self.formula or self.role == "equation" or any(a.kind == "math" for a in self.assets)
@@ -144,6 +155,18 @@ class Analysis:
     proof_block: str = ""
 
 
+# 一份长稿可有数万段。依照数据类声明顺序直接读取槽位，
+# 避免每次刷新为每个段落生成所有字段的关键字字典。
+_block_values = attrgetter(*(item.name for item in fields(Block) if item.init))
+
+
+def _copy_block(b, props):
+    clone = Block(*_block_values(b))
+    clone.original = props
+    clone.target = {}
+    return clone
+
+
 class AnalysisCache:
     """将一次识别绑定到不可变原稿。只缓存块信息和结构序号，不长期持有 XML 树。"""
 
@@ -162,7 +185,7 @@ class AnalysisCache:
     @staticmethod
     def _clone(blocks, compact=False):
         if not compact:
-            return [replace(b, original=b.original.copy(), target={}) for b in blocks]
+            return [_copy_block(b, b.original.copy()) for b in blocks]
         # 只让缓存内部共享完全相同的原始属性。交给核对和排版的字典仍各自独立。
         pool = {}
         saved = []
@@ -173,7 +196,7 @@ class AnalysisCache:
                 props = b.original.copy()
                 if len(pool) < 384:
                     pool[key] = props
-            saved.append(replace(b, original=props, target={}))
+            saved.append(_copy_block(b, props))
         return saved
 
     def copy_review(self, key):
@@ -977,6 +1000,7 @@ def _sequence_context(blocks):
             b.hint = b.review = ""
             b.reason = "上下级编号吻合" if child else "Word 多级序号与相邻章节吻合"
             if b.id in compact:
+                b.compact_chapter = seq[0]
                 b.reason = "紧排章号与后续小节吻合"
                 if len(compact) == 1 or after[-1] != 1:
                     b.review = "章号和文字未分隔，请核对是否为一级标题。"

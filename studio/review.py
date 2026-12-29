@@ -7,6 +7,7 @@ from html import escape
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QPlainTextEdit, QTextBrowser, QGridLayout, QFrame, QScrollArea, QWidget
 
+from .themes import skin, theme_css
 from . import NAME, VERSION
 from .visual import button, label, box, Combo, setname, glyph, line, A, ElidedLabel, SP
 from .presets import LABELS, ALIGNS
@@ -51,11 +52,12 @@ def indicators(s):
     )
 
 
-def report_html(source, state, result, proof=None, locations=None, confirmed=()):
+def report_html(source, state, result, proof=None, locations=None, confirmed=(), compared=()):
     """独立离线清单。所有来自文档的字符串只进入转义后的文本节点。"""
     s = result.stats
     locations = locations or {}
     confirmed = set(confirmed)
+    compared = set(compared)
     pages = (
         f"{proof[0]} 分页，原稿 {proof[1]} 页，排版后 {proof[2]} 页。" if proof else "尚无可用的完整分页。"
     )
@@ -87,6 +89,12 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
             loc += f"\n第 {original or '—'} → {page or '—'} 页"
         if page in confirmed:
             loc += "\n已确认该页"
+        if b.id in compared:
+            loc += "\n已核对此项"
+        if b.number_note:
+            if b.number_note not in todo:
+                todo = b.number_note + "  " + todo
+            todo += "  改后摘录  " + b.after_display[:135]
         flags = " ".join(
             x
             for x, on in (
@@ -96,6 +104,10 @@ def report_html(source, state, result, proof=None, locations=None, confirmed=())
                 ("local", b.local),
                 ("lock", b.locked),
                 ("confirmed", page in confirmed),
+                ("checked", b.id in compared),
+                ("number", bool(b.number_changes)),
+                ("typed", "手打引用" in b.number_changes),
+                ("wordref", "交叉引用" in b.number_changes),
             )
             if on
         )
@@ -153,7 +165,7 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
         + f"<header>章序 Studio　/　排版清单</header><h1>{escape(source.title)}</h1><section>"
         f"<p><b>{escape(state.profile.name)}</b>　·　{datetime.now():%Y-%m-%d %H:%M}　·　{escape(pages)}{reviewed}</p>"
         f"<p>{indicators(s)}</p><p>调整 {s['changed']} 项，新增 {s['added']} 处题注，改变 {s['margins']} 个分节的页边距。"
-        f"待核对 {s['review']} 项。{flow}</p><p>{escape(memo)}</p>"
+        f"待核对 {s['review']} 项。聚焦校对已看 {len(compared)} 项。{flow}</p><p>{escape(memo)}</p>"
         f"<small>原稿 SHA-256　<code>{escape(source.fingerprint)}</code><br>已核对正文之外的 {s['parts']} 个文件部件。"
         "位置编号含空段和单元格。页码按原稿 → 排版稿列出，表示预览中的物理页，仅供定位。原稿摘录可能包含旧页码。</small></section>"
         '<nav hidden id="bar"><input id="q" type="search" autocomplete="off" placeholder="搜索摘录、位置或修改项" aria-label="搜索清单">'
@@ -161,7 +173,9 @@ input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid 
         + categories
         + "</select>"
         '<select id="flag" aria-label="按状态筛选"><option value="">全部状态</option><option value="change">已调整</option><option value="local">单独调整</option>'
-        '<option value="warn">待核对</option><option value="keep">已保留</option><option value="lock">受保护</option><option value="confirmed">所在页已确认</option></select>'
+        '<option value="warn">待核对</option><option value="keep">已保留</option><option value="lock">受保护</option><option value="confirmed">所在页已确认</option>'
+        '<option value="checked">本项已核对</option><option value="number">重编号与引用</option>'
+        '<option value="typed">手打引用</option><option value="wordref">Word 交叉引用</option></select>'
         + page_opts
         + '<button id="reset">重置</button><output id="total" aria-live="polite"></output></nav>'
         "<main><table><thead><tr>"
@@ -277,8 +291,15 @@ class AuditDialog(QDialog):
         body.addWidget(line())
         edits = section("版式调整", "changes")
         edits.addWidget(action("changes", f"查看 {s['changed']:,} 项"))
+        if s["changed"]:
+            edits.addWidget(action("compare", "聚焦校对"))
         items = []
         for key, desc in (
+            ("renumbered", "重排 {} 个编号"),
+            ("manual_refs", "同步 {} 处手打引用"),
+            ("seq_preserved", "保护 {} 个独立序号"),
+            ("word_refs", "同步 {} 处交叉引用"),
+            ("numbers_kept", "按确认保留 {} 处编号或引用"),
             ("margins", "调整 {} 个分节的边距"),
             ("pictures_fitted", "等比缩小 {} 个图形"),
             ("tables_fitted", "收窄 {} 张表"),
@@ -447,7 +468,14 @@ class BlockDialog(QDialog):
                 foot.addWidget(reset)
         else:
             foot.addWidget(
-                label("保留域和链接，仅调整版式。" if b.modified else "此处含保护对象，已保留。", "success")
+                label(
+                    "仅按已确认的编号方案更新引用。"
+                    if b.number_changes
+                    else "保留域和链接，仅调整版式。"
+                    if b.modified
+                    else "此处含保护对象，已保留。",
+                    "success",
+                )
             )
         foot.addStretch()
         done = button("关闭", kind="primary")
@@ -602,7 +630,7 @@ class GuideDialog(QDialog):
                 ),
                 (
                     "图1、图1-1、表2-1 和续表",
-                    "在「图表」或新建模板里分别设置图题和表题。例子「表2-1 各站测距误差」使用标签后无空格、题名前半角一格。已存在的编号保留数字，带书签或域时保留连接符。「表2-1中的数据」是正文。Ctrl + 5 对照结果。",
+                    "在「图表」或新建模板里分别设置图题和表题。例子「表2-1 各站测距误差」使用标签后无空格、题名前半角一格。默认保留已有数字，重编号请按 Ctrl + 6。带书签或域时保留连接符。「表2-1中的数据」是正文。Ctrl + 5 对照结果。",
                 ),
                 (
                     "公式与编号",
@@ -632,7 +660,7 @@ class GuideDialog(QDialog):
                 ),
                 (
                     "同步内部引用页码",
-                    "「工程报告」会调整普通自动目录的右侧制表位和行距。「导出时同步引用页码」仅适用于本机 Word 最新分页能确认的内部十进制 PAGEREF。锁定域、罗马页码和没有可靠结果的页码保留原值。页眉页脚、标题文字和题注编号仍在 Word 中核对。",
+                    "「工程报告」会调整普通自动目录的右侧制表位和行距。「导出时同步引用页码」仅适用于本机 Word 最新分页能确认的内部十进制 PAGEREF。锁定域、罗马页码和没有可靠结果的页码保留原值。页眉页脚、标题文字和特殊题注编号请在 Word 复核。",
                 ),
                 (
                     "查阅排版清单",
@@ -645,6 +673,32 @@ class GuideDialog(QDialog):
                 (
                     "在本机留下什么",
                     "可从打开菜单关闭或清空最近记录。偏好可保存最近路径、文件摘要、排版规则和段落序号。导出的 HTML 清单含文稿摘录，请妥善保管。",
+                ),
+            ),
+        ),
+        (
+            "编号与校对",
+            "numbers",
+            (
+                (
+                    "第二章的表1改成表2-1",
+                    "确认全文识别后按 Ctrl + 6。选「按章」，勾选需要的图题、表题或公式。默认从一级标题读取原章号，如「第二章」「二、」「2」。单章报告也可以在「首章号」填 2。章内的图、表、公式分别从 1 开始，支持 2-1、2.1 或全文连续。只重排已有编号，题名不变。",
+                ),
+                (
+                    "同名、手打引用与续表",
+                    "Word REF 按书签定位，手打「见表1」「如图1所示」「式（1）」按类型和原编号匹配。续表沿用主表编号。两章都有表1、缺少对应题注、裸括号或省略标签时，请看原句，选实际目标后点「采用该目标」，也可以保留原文。按 F6 前往下一处。未处理完疑点无法应用。",
+                ),
+                (
+                    "保留原稿和撤销",
+                    "默认不改号。应用后 Ctrl + Z 撤销整次操作，再开 Ctrl + 6 可还原原稿编号。调整标题类别或保护范围会触发重新核对。受保护的域、图片内部数字、修订、文本框、脚注、页眉页脚、目录和特殊编号请在 Word 复核。导出副本后可在 Word 更新域并核对，手打引用仍为普通文字。",
+                ),
+                (
+                    "局部、整页和文字",
+                    "Ctrl + 7 打开聚焦校对，按「仅引用」「编号与引用」「公式」「图表与题注」等筛选。局部按对应段落显示原稿与排版稿的实际分页节选，整页可检查移页。无法可靠定位时只比较文字。Alt + ↑ / ↓ 切换，Ctrl + Enter 核对并继续。定位到文稿用 Ctrl + L。改动核对与整页确认分别统计，改动核对只保留到下一次排版。",
+                ),
+                (
+                    "切换工作台外观",
+                    "按 Ctrl + Shift + T，用数字 1 到 6 预览配色，Esc 取消。保存后下次启动沿用。工作台外观不更改文字颜色、排版方案、预览和导出。",
                 ),
             ),
         ),
@@ -666,7 +720,7 @@ class GuideDialog(QDialog):
                 ),
                 (
                     "页面",
-                    "Ctrl + G  跳页　　 Ctrl + 3  页面缩略图\nCtrl + 4  公式对照　　 Ctrl + 5  图表对照\nCtrl + Enter  确认并继续　　 F7  段尾孤字\nAlt + ← / →  引用跳转历史",
+                    "Ctrl + G  跳页　　 Ctrl + 3  页面缩略图\nCtrl + 4  公式对照　　 Ctrl + 5  图表对照\nCtrl + 6  重排编号　　 Ctrl + 7  聚焦校对\nCtrl + Shift + T  工作台外观\nCtrl + Enter  确认并继续　　 F7  段尾孤字\nAlt + ← / →  引用跳转历史",
                 ),
                 (
                     "界面",
@@ -704,8 +758,9 @@ class GuideDialog(QDialog):
         self.list.setAccessibleName("手册目录")
         self.list.setFixedWidth(168)
         self.list.setFrameShape(QFrame.Shape.NoFrame)
-        self.list.setStyleSheet(
-            "QListWidget{background:#F7F8FA;padding:10px 6px;} QListWidget::item{padding-left:8px;border-radius:7px;margin:2px;} QListWidget::item:selected{background:#DFECFF;color:#0666CF;font-weight:600;} QListWidget::item:hover{background:#ECEEF2;}"
+        skin(
+            self.list,
+            "QListWidget{background:#F7F8FA;padding:10px 6px;} QListWidget::item{padding-left:8px;border-radius:7px;margin:2px;} QListWidget::item:selected{background:#DFECFF;color:#0666CF;font-weight:600;} QListWidget::item:hover{background:#ECEEF2;}",
         )
         for title, symbol, items in self.TOPICS:
             item = QListWidgetItem(icon(symbol, A, 16), title)
@@ -716,7 +771,7 @@ class GuideDialog(QDialog):
         self.content.setFrameShape(QFrame.Shape.NoFrame)
         self.content.setAccessibleName("操作说明")
         self.content.setOpenExternalLinks(False)
-        self.content.setStyleSheet("QTextBrowser{background:white;padding:12px 15px;}")
+        skin(self.content, "QTextBrowser{background:white;padding:12px 15px;}")
         body.addWidget(self.content, 1)
         main.addLayout(body, 1)
         main.addWidget(line())
@@ -755,7 +810,8 @@ class GuideDialog(QDialog):
                 results.append("<h2>" + title + "</h2>" + "".join(rows))
         doc = "<style>h2{font-size:20px;color:#1D1D20;margin:3px 0 16px;} h3{font-size:15px;color:#252729;margin:15px 0 5px;}p{font-size:14px;color:#4B5058;line-height:150%;margin:0 0 10px;}</style>"
         self.content.setHtml(
-            doc + ("".join(results) or "<h3>没有找到相关说明</h3><p>请换一个词，或选择左侧目录。</p>")
+            theme_css(doc)
+            + ("".join(results) or "<h3>没有找到相关说明</h3><p>请换一个词，或选择左侧目录。</p>")
         )
         self.content.verticalScrollBar().setValue(0)
 

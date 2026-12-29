@@ -26,7 +26,18 @@ from scripts.exercise_guide import exercise_guide
 def offline_guide(check):
     html = (ROOT / "scripts" / "guide.html").read_text(encoding="utf8")
     html = html.replace("{{logo}}", (ASSETS / "logo.svg").read_text(encoding="utf8"))
-    field_shots = ("long-pages", "math", "gallery", "caption-settings", "formula-settings")
+    field_shots = (
+        "long-pages",
+        "math",
+        "gallery",
+        "caption-settings",
+        "formula-settings",
+        "symbol",
+        "renumber",
+        "focus-links",
+        "focus-math",
+        "themes",
+    )
     for stem in (
         "styles",
         "workspace",
@@ -89,6 +100,8 @@ def prepare(app, check):
         or not info.get("temporary_files_cleared")
         or not info.get("lossless_cache")
         or digest(check / "sample.docx") != info.get("sha256")
+        or digest(check / "numbered.docx") != info.get("numbered_sha256")
+        or info.get("numbers") != {"renumbered": 9, "word_refs": 2, "manual_refs": 5}
     ):
         raise RuntimeError("未找到匹配且通过的安装自检结果")
     if any(
@@ -128,6 +141,9 @@ def prepare(app, check):
     from scripts.make_layout_report import create
 
     create(examples / "09 题注与公式练习.docx")
+    shutil.copyfile(ASSETS / "renumber.docx", examples / "10 跨章编号与手打引用.docx")
+    shutil.copyfile(check / "numbered.docx", examples / "11 选择第二章后的结果.docx")
+    shutil.copyfile(ROOT / "docs" / "numbering-comparison.pdf", examples / "12 三页编号对照.pdf")
     licenses(app / "第三方许可")
     from studio.installer import make_manifest
 

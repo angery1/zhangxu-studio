@@ -47,7 +47,7 @@ def table(d, head, rows):
     return t
 
 
-def create(path: Path):
+def create(path: Path, *, renumber=False):
     if path.exists():
         raise FileExistsError(path)
     demo = ROOT / "studio" / "resources" / "demo.docx"
@@ -159,8 +159,36 @@ def create(path: Path):
     t = p()
     t._p.append(deepcopy(math[6]))
     t.add_run("(2-3)")
+    if renumber:
+        # 故意让两章各有一个表1。相同的手打引用需要判断，书签引用可以直接定位。
+        d.core_properties.title = "分章编号与引用 · 合成样例"
+        ps = d.paragraphs
+        assert ps[14].text.startswith("表2-1") and ps[26].text.startswith("续表2-1")
+        ps[13].text = "A 站和 B 站使用同一套校正参数，C 站独立估计慢变偏差。"
+        ps[14].runs[0].text = "表1"
+        ps[15].clear()
+        ps[15].add_run("表")
+        ps[15].add_run("1")
+        ps[15].add_run("中的数据只包含测距有效样本。正值表示测量结果大于参考值。")
+        for r in ps[16].runs:
+            if r.text == "表2-1":
+                r.text = "表1"
+        ps[22].text = "表 2   复核记录"
+        ps[26].text = "续表1　各站测距误差统计（按观测窗拆分）"
+        ps[9].runs[-1].text = "（1）"
+        ps[19].runs[0].text = "\t（"
+        for r in ps[19].runs:
+            if r.text == "1":
+                r.text = "2"
+            if (code := r._r.find(W + "instrText")) is not None:
+                code.text = r" SEQ 式 \r 2 \* ARABIC "
+        ps[21].runs[-1].text = "（3）"
+        ps[28].runs[-1].text = "(4)"
+        ps[20].text = "式（2）中的观测矩阵列满秩且协方差矩阵正定时，按下式计算加权最小二乘估计。"
+        ps[27].text = "利用式（3）的估计结果计算均方根误差，表2记录了复核结论。"
+        ps[6].text = "图1中的峰值对应不同观测时刻。接收机工作频率为 1.1 GHz。"
     d.save(path)
 
 
 if __name__ == "__main__":
-    create(Path(sys.argv[1]))
+    create(Path(sys.argv[1]), renumber="--renumber" in sys.argv)

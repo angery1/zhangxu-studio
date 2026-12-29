@@ -57,6 +57,9 @@ def window(app, tmp_path, monkeypatch):
     w.close()
     until(lambda: not w.tasks and not w.proof_pool.hosts)
     QTest.qWait(25)
+    # 各测试共用 QApplication。释放上一个窗口，切换主题时只处理仍在使用的控件。
+    w.deleteLater()
+    QTest.qWait(15)
     assert not errors
 
 
@@ -498,7 +501,9 @@ def test_tour_clicks_keyboard_narrow_restore(window):
     assert t.step == 1
     w.resize(800, 546)
     QTest.qWait(210)
-    for i in range(7):
+    from studio.coach import STEPS
+
+    for i in range(len(STEPS)):
         t.go(i)
         t.reposition()
         assert t.rect().contains(t.card.geometry())
@@ -637,15 +642,15 @@ def test_manual_search_and_return_to_navigation(window):
     d = GuideDialog(window)
     d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
     d.show()
-    assert d.list.count() == 7 and "开始排版" in d.content.toPlainText()
+    assert d.list.count() == 8 and "开始排版" in d.content.toPlainText()
     d.query.setText("公式")
     assert "分式" in d.content.toPlainText()
-    for term in ("表2-1", "自动安装", "单个段落的风格"):
+    for term in ("表2-1", "自动安装", "单个段落的风格", "手打引用", "聚焦校对", "工作台外观"):
         d.query.setText(term)
         assert term in d.content.toPlainText()
     d.query.setText("NoResults555")
     assert "没有找到" in d.content.toPlainText()
-    d.list.setCurrentRow(6)
+    d.list.setCurrentRow(d.list.count() - 1)
     assert not d.query.text() and "Shift + F1" in d.content.toPlainText()
     d.close()
     d.deleteLater()
@@ -1387,9 +1392,11 @@ def test_full_index_handoff_checks_page_bytes_and_blocks(app, tmp_path):
         until(lambda: not view.index_timer.isActive())
         saved = view.completed_index()
         assert saved and saved[1].locations and not saved[1].prefixes
+        assert saved[2:] == (view.widths, view.heights)
         view.clear()
         view.load(copy, blocks, saved)
         assert view.anchor is saved[1] and not view.index_timer.isActive()
+        assert view.widths is saved[2] and view.heights is saved[3]
         view.clear()
         view.load(changed, blocks, saved)
         assert view.anchor is not saved[1]
@@ -1680,9 +1687,7 @@ def test_update_dialog_manual_cancel_and_automatic(window, monkeypatch):
     assert not controller.task
     controller.app = w.cfg.folder
     bundle = releases.Asset("test", 32000000, "x" * 64, "https://example.invalid/")
-    monkeypatch.setattr(
-        releases, "latest", lambda: releases.Release("7.2.0", "", "现有编号靠右", bundle, bundle)
-    )
+    monkeypatch.setattr(releases, "latest", lambda: releases.Release("9.0.0", "", "重编号", bundle, bundle))
     monkeypatch.setattr(
         installer, "prepare", lambda root, release, progress: calls.append("download") or "ticket"
     )
@@ -1719,3 +1724,363 @@ def test_update_dialog_manual_cancel_and_automatic(window, monkeypatch):
     assert panel.status.text() == "已是最新版本"
     panel.close()
     panel.deleteLater()
+
+
+def test_confirm_references_undo_redo_search_and_stale_guard(window, tmp_path, monkeypatch):
+    from studio.number_dialog import NumberDialog
+    from studio.renumber import preview_catalog
+    from scripts.make_layout_report import create
+    from docx import Document
+
+    w = window
+    src = tmp_path / "手打编号.docx"
+    create(src, renumber=True)
+    original = digest(src)
+    w.open_path(src)
+    approve_intake(w)
+    until(lambda: w.source.original == src)
+    wait_result(w)
+    checked = {}
+
+    def interact(d):
+        d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        d.resize(1130, 742)
+        d.show()
+        QTest.qWait(40)
+        checked["opened"] = True
+        checked["blocked"] = not d.submit.isEnabled()
+        checked["quick"] = all(b.isVisible() for b in d.shortcuts)
+        checked["count"] = len(d.plan.pending)
+        d.shortcuts[1].click()
+        checked["label"] = d.transition.text()
+        d.resolve.click()
+        checked["accepted"] = d.submit.isEnabled()
+        d.back.click()
+        checked["undone"] = not d.submit.isEnabled()
+        d.resize(800, 548)
+        QTest.qWait(40)
+        checked["compact"] = not any(b.isVisible() for b in d.shortcuts)
+        choose(d.pick, d.current().options[1])
+        d.resolve.click()
+        d.query.setText("表2-1")
+        checked["found"] = len(d.model.rows)
+        d.submit.click()
+        return d.result()
+
+    monkeypatch.setattr(NumberDialog, "exec", interact)
+    w.numbers_btn.click()
+    until(lambda: "found" in checked)
+    assert checked["opened"] and checked["blocked"] and checked["quick"] and checked["count"] == 1
+    assert "表2-1" in checked["label"]
+    assert checked["accepted"] and checked["undone"] and checked["compact"] and checked["found"] >= 4
+    wait_result(w)
+    assert w.result.stats["manual_refs"] == 5 and w.result.stats["word_refs"] == 2
+    assert w.result.stats["renumbered"] == 9
+    assert len(w.state.numbering["answers"]) == 1
+    target = w.result.path
+    assert Document(target).paragraphs[15].text.startswith("表2-1中的数据")
+    w.undo.click()
+    wait_result(w)
+    assert not w.state.numbering
+    assert Document(w.result.path).paragraphs[15].text.startswith("表1中的数据")
+    w.redo.click()
+    wait_result(w)
+    assert w.state.numbering
+    w.nav.search.setText("表2-1中的数据")
+    QTest.qWait(200)
+    assert len(w.nav.model.rows) == 1
+    dest = tmp_path / "result.docx"
+    w.export_file("word", dest)
+    until(lambda: not w._exporting)
+    assert Document(dest).paragraphs[15].text.startswith("表2-1中的数据")
+    assert digest(src) == original
+    c = preview_catalog(w.source, w.result)
+    w.nav.classify_requested.emit([c.targets[0].block], "body")
+    wait_result(w)
+    assert w.result.stats["numbering_invalid"] and not w.export.isEnabled()
+    w.export_file("word", tmp_path / "stale.docx")
+    assert not (tmp_path / "stale.docx").exists()
+    w._apply_numbering({})
+    wait_result(w)
+    assert not w.state.numbering and w.export.isEnabled()
+
+
+def test_theme_trial_preserves_document_pdf_and_compact_header(window, app):
+    from studio.appearance import Appearance
+    from studio.themes import THEMES, apply_theme, current
+    from PyQt6.QtGui import QPalette
+
+    w = window
+    initial = (w.result, w.result_key, digest(w.result.path), w.stage.views[1].doc)
+    d = Appearance(w)
+    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    d.show()
+    assert len(d.cards) == 6
+    try:
+        for key, t in THEMES.items():
+            d.cards[key].click()
+            QTest.qWait(35)
+            assert t == current()
+            assert not w._processing and not w.calc_timer.isActive()
+            assert initial == (w.result, w.result_key, digest(w.result.path), w.stage.views[1].doc)
+            assert d.status.text().endswith(t.name)
+            assert not d.grab().isNull()
+            assert app.palette().color(QPalette.ColorRole.Window).name().upper() == t.paper
+        d.reject()
+        assert current() == THEMES["porcelain"]
+        for width in (800, 939, 940, 950, 1000, 1079, 1080, 1189, 1190, 1260, 1440):
+            w.resize(width, 688)
+            QTest.qWait(30)
+            assert w.leading.minimumSizeHint().width() <= w.leading.width()
+            assert w.trailing.minimumSizeHint().width() <= w.trailing.width()
+            assert w.filename.x() >= w.leading.geometry().right()
+            assert w.filename.geometry().right() <= w.trailing.x()
+            assert w.trailing.geometry().right() < width
+    finally:
+        d.deleteLater()
+        apply_theme(app, "porcelain")
+
+
+def test_theme_preference_is_local_and_invalid_values_fall_back(window, app, monkeypatch):
+    import json
+    from studio.appearance import Appearance
+    from studio.themes import THEMES, apply_theme, current
+
+    w = window
+
+    def pick(d):
+        d.cards["ocean"].click()
+        d.submit.click()
+        return d.result()
+
+    monkeypatch.setattr(Appearance, "exec", pick)
+    try:
+        w.appearance_btn.click()
+        assert current() == THEMES["ocean"]
+        assert Settings(w.cfg.path.parent).theme == "ocean"
+        assert "theme" not in w.state.recipe()
+        data = json.loads(w.cfg.path.read_text("utf8"))
+        data["theme"] = {"unexpected": 1}
+        w.cfg.path.write_text(json.dumps(data), "utf8")
+        assert Settings(w.cfg.path.parent).theme == "porcelain"
+    finally:
+        w.cfg.theme = "porcelain"
+        apply_theme(app, "porcelain")
+
+
+def test_focus_compare_uses_current_pages_and_tracks_only_current_result(window, monkeypatch):
+    from studio.compare import CompareDialog
+
+    w = window
+    d = CompareDialog(w, w.compared, 2)
+    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    d.show()
+    try:
+        until(lambda: d.halves[0].paper.slice.image is not None)
+        assert d.current().id == 2
+        assert all(h.paper.slice.page == 0 for h in d.halves)
+        assert all(0 < h.paper.slice.image.height() < 600 for h in d.halves)
+        d.mode.buttons["full"].click()
+        assert all(h.paper.slice.note == "整页" for h in d.halves)
+        d.mode.buttons["text"].click()
+        assert d.halves[0].text.isVisible()
+        assert d.current().display in d.halves[0].text.toPlainText()
+        d.done_btn.click()
+        assert 2 in w.compared and d.current().id != 2
+        d.unread.click()
+        assert not any(b.id == 2 for b in d.model.rows)
+        d.query.setText("no-results-here")
+        until(lambda: not d.model.rows)
+        assert not d.done_btn.isEnabled() and not d.return_btn.isEnabled()
+        d.query.clear()
+        choose(d.scope, "headings")
+        assert d.model.rows and all(b.heading for b in d.model.rows)
+        d.mode.buttons["clip"].click()
+        w.stage.stale = True
+        d.show_diff()
+        assert not d.halves[0].paper.isVisible() and "最新分页" in d.help.full_text
+        w.stage.stale = False
+        d.resize(800, 540)
+        QTest.qWait(40)
+        assert d.width() <= 800 and d.height() <= 540
+    finally:
+        d.close()
+        d.deleteLater()
+        w.stage.stale = False
+
+    def choose_first(d):
+        d.queue.setCurrentIndex(d.model.index(0, 0))
+        d.return_btn.click()
+        return d.result()
+
+    monkeypatch.setattr(CompareDialog, "exec", choose_first)
+    w.compare_btn.click()
+    assert w._selection == next(b.id for b in w.result.blocks if b.modified)
+    assert 2 in w.compared
+    w.keep.click()
+    wait_result(w)
+    assert not w.compared
+
+
+def test_page_cache_budget_and_lossless_idle_recall(app):
+    from studio.pagecache import PageImages
+    from PyQt6.QtGui import QImage, QColor
+    from PyQt6.QtCore import QObject
+
+    class Owner(QObject):
+        def visible_pages(self):
+            return [5]
+
+    host = Owner()
+    cache = PageImages(host)
+
+    def sample(n):
+        image = QImage(900, 1024, QImage.Format.Format_ARGB32)
+        image.fill(QColor(250, 245, n))
+        image.setPixel(671, 355, 0x02040506 + n)
+        return image
+
+    for n in range(6):
+        key = (n, 900, 1024)
+        cache.reserve(key, 900 * 1024 * 4)
+        cache.store(key, sample(n))
+        assert len(cache) <= 5 and sum(v.sizeInBytes() for v in cache.values()) <= 16 * 1024**2
+    assert (0, 900, 1024) not in cache
+    before = sum(v.sizeInBytes() for v in cache.values())
+    QTest.qWait(715)
+    assert cache[(5, 900, 1024)] == sample(5)
+    if __import__("importlib").util.find_spec("lz4"):
+        assert sum(v.sizeInBytes() for v in cache.values()) < before / 2
+    assert cache.image((4, 900, 1024)) == sample(4)
+    cache.clear()
+    assert len(cache) == 0 and not cache.timer.isActive()
+
+
+def test_index_compatible_unicode_utf16_and_number_ranges():
+    from studio.anchors import indexed_text, clean_text
+    import unicodedata
+
+    value = "章３.４ 𝑖 𝜈 + 𝕬 需要核对 \t𠀀　Ⅱ e\u0301 表２-１，ﬀ ℉；😃χ𝑎₁ A_2"
+
+    def baseline(s):
+        pos = 0
+        parts = []
+        indexes = []
+        for c in s:
+            for v in unicodedata.normalize("NFKC", c).lower():
+                if v.isalnum():
+                    parts.append(v)
+                    indexes.append(pos)
+            pos += 1 + (ord(c) > 65535)
+        return "".join(parts), indexes + [pos]
+
+    assert indexed_text(value) == baseline(value)
+    assert clean_text(value) == "".join(
+        x for x in unicodedata.normalize("NFKC", value).lower() if x.isalnum()
+    )
+
+
+def test_number_lab_real_word_crops_undo_and_standalone_report(window, tmp_path):
+    from studio.compare import CompareDialog
+    from studio.renumber import preview_catalog, make_plan
+
+    w = window
+    old = w.cfg.recent[:]
+    w.open_number_lab()
+    approve_intake(w)
+    until(lambda: w.stage.fresh and w.source.number_lab)
+    assert w.stage.views[1].path.name == "renumber-layout.pdf" and w.cfg.recent == old
+    plan = make_plan(preview_catalog(w.source, w.result))
+    assert len(plan.pending) == 1
+    row = plan.pending[0]
+    plan.options["answers"][row.token.code] = row.options[1]
+    w._apply_numbering(plan.options)
+    wait_result(w)
+    until(lambda: w.stage.fresh and all(not v.index_timer.isActive() for v in w.stage.views))
+    assert w.stage.views[1].path.name == "renumber-after.pdf"
+    assert w.result.stats["manual_refs"] == 5
+    d = CompareDialog(w, w.compared, row.token.block)
+    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    d.show()
+    try:
+        choose(d.scope, "refs")
+        until(lambda: all(h.paper.slice.rect for h in d.halves))
+        assert all(len(h.paper.slice.rect) == 1 and h.paper.slice.page == 1 for h in d.halves)
+        assert d.current().id == row.token.block
+        d.done_btn.click()
+        until(lambda: all(len(h.paper.slice.rect) == 2 for h in d.halves))
+        assert d.current().number_changes == ("交叉引用",)
+        assert all(h.paper.slice.rect[0].right() < h.paper.slice.rect[1].left() for h in d.halves)
+        from studio.compare import text_excerpt
+
+        formulas = [b for b in w.result.blocks if b.number_changes and b.role == "equation"]
+        assert len(formulas) == 4
+        for b in formulas:
+            assert all(b.id in v.anchor.equation_lines for v in w.stage.views)
+            assert all(v.formula_image(b.id) is not None for v in w.stage.views)
+            assert "〔公式〕" in b.number_source
+            assert "<span " in text_excerpt(b.number_source, b, False)
+            assert "<span " in text_excerpt(b.after_display, b, True)
+        choose(d.scope, "math")
+        d.refresh(initial=formulas[0].id)
+        until(lambda: all(h.paper.slice.note == "独立公式" for h in d.halves))
+    finally:
+        d.close()
+        d.deleteLater()
+    path = tmp_path / "改动清单.html"
+    w.export_file("report", path)
+    until(lambda: not w._exporting)
+    html = path.read_text("utf8")
+    assert "已核对此项" in html and "表1 → 表2-1" in html and "改后摘录" in html
+    assert 'value="typed"' in html and 'value="wordref"' in html
+    w.undo.click()
+    wait_result(w)
+    assert not w.compared and not w.state.numbering
+    assert w.stage.views[1].path.name == "renumber-layout.pdf"
+    plan.options["answers"][row.token.code] = row.options[0]
+    w._apply_numbering(plan.options)
+    wait_result(w)
+    assert not w.stage.fresh and not w._active_proof
+    assert w.cfg.recent == old
+
+
+def test_shared_counter_review_has_explicit_group_and_restart_choices(window, tmp_path):
+    from docx import Document
+    from scripts.make_layout_report import field
+    from studio.renumber import catalog
+    from studio.docxio import read_package
+    from studio.analysis import analyze
+    from studio.number_dialog import NumberDialog
+
+    d = Document()
+    d.add_heading("第二章 测量", 1)
+    p = d.add_paragraph("表")
+    field(p, r"SEQ Point \r 7", "7")
+    p.add_run(" 分组结果")
+    p = d.add_paragraph("另有独立编号 ")
+    field(p, r"SEQ Point \* ARABIC", "8")
+    p.add_run("。")
+    src = tmp_path / "sequence.docx"
+    d.save(src)
+    popup = NumberDialog(window, catalog(analyze(read_package(src))))
+    popup.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    popup.resize(800, 540)
+    popup.show()
+    try:
+        QTest.qWait(95)
+        r = popup.current()
+        assert r.token.kind == "counter" and r.token.old == "8" and r.pending
+        assert popup.keep.text() == "整组保留" and popup.resolve.isVisible()
+        assert not popup.submit.isEnabled()
+        popup.keep.click()
+        assert not popup.plan.pending and not popup.plan.changed and not popup.submit.isEnabled()
+        popup.back.click()
+        assert popup.current().pending and not popup.submit.isEnabled()
+        popup.resolve.click()
+        assert popup.plan.stats()["seq_preserved"] == 1
+        assert popup.submit.isEnabled() and "独立序号" in popup.stat.text()
+        popup.submit.click()
+        assert popup.output["answers"][r.token.code] == "apply"
+    finally:
+        popup.close()
+        popup.deleteLater()

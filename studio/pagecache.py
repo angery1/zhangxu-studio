@@ -1,4 +1,4 @@
-"""只在界面停止翻页后收纳离屏位图。当前页、相邻热页和原始 PDF 保持不变。"""
+"""只在界面停止翻页后收纳离屏位图。当前视口和原始 PDF 保持不变。"""
 
 from __future__ import annotations
 
@@ -66,17 +66,32 @@ class PageImages(OrderedDict):
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self._compact_one)
         self._pending = []
+        self._rush = False
 
     def clear(self):
         self.timer.stop()
         self._pending.clear()
         super().clear()
 
+    def reserve(self, key, amount):
+        """在分配新页面前移除必然超出预算的旧页，避免同时保留第六张大图。"""
+        if key in self:
+            self.move_to_end(key)
+            count = len(self) - 1
+        else:
+            count = len(self)
+        total = amount + sum(v.sizeInBytes() for k, v in self.items() if k != key)
+        while count and (count >= 5 or total > 16 * 1024**2):
+            old = self.popitem(last=False)[1]
+            count -= 1
+            total -= old.sizeInBytes()
+
     def image(self, key):
         entry = self.get(key)
         if entry is None:
             return None
         if isinstance(entry, _Packed):
+            self.reserve(key, entry.width * entry.height * 4)
             restored = entry.unpack()
             if restored is None:
                 del self[key]
@@ -90,26 +105,42 @@ class PageImages(OrderedDict):
         return entry
 
     def store(self, key, image):
+        self.reserve(key, image.sizeInBytes())
         self[key] = image
         self.move_to_end(key)
-        while len(self) > 1 and (len(self) > 5 or sum(v.sizeInBytes() for v in self.values()) > 16 * 1024**2):
-            self.popitem(last=False)
         self._schedule()
 
     def _schedule(self):
-        # 频繁翻页、缩放时只做原有 LRU 淘汰。停下来后才分帧压缩。
-        if len(self) > 2:
-            self._pending = list(self)[:-2]
-            self.timer.start(420)
+        # 小图及两张最近在用的页面优先保留。冷页超过 8 MiB 时，在帧间
+        # 先压一张较远的页面；连续快速滚动会自动延后，空闲后再收纳大图。
+        self.timer.stop()
+        self._pending = []
+        if len(self) < 2:
+            return
+        raw = [k for k, v in self.items() if not isinstance(v, _Packed)]
+        if len(raw) < 2:
+            return
+        amount = sum(self[k].sizeInBytes() for k in raw)
+        self._rush = amount > 8 * 1024**2 and len(raw) >= 3
+        warm = 2 if self._rush or self[raw[-2]].sizeInBytes() <= 1024**2 else 1
+        self._pending = raw[:-warm]
+        if self._pending:
+            self.timer.start(26 if self._rush else 450)
 
     def _compact_one(self):
         if not self._pending:
             return
         key = self._pending.pop(0)
         if self._pending:
-            self.timer.start(24)
+            self.timer.start(32)
+        elif self._rush and len(self) >= 2:
+            self._rush = False
+            tail = list(self)[-2]
+            if self[tail].sizeInBytes() > 1024**2:
+                self._pending = [tail]
+                self.timer.start(450)
         owner = self.owner()
-        if not owner or key not in self or key in list(self)[-2:] or key[0] in owner.visible_pages():
+        if not owner or key not in self or key == next(reversed(self)) or key[0] in owner.visible_pages():
             return
         image = self[key]
         if (
@@ -130,4 +161,6 @@ class PageImages(OrderedDict):
         except (codec.LZ4BlockError, ValueError, MemoryError):
             return
         if len(data) * 4 < image.sizeInBytes() * 3:
-            self[key] = _Packed(data, image.width(), image.height(), image.dotsPerMeterX(), image.dotsPerMeterY())
+            self[key] = _Packed(
+                data, image.width(), image.height(), image.dotsPerMeterX(), image.dotsPerMeterY()
+            )

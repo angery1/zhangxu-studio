@@ -7,7 +7,24 @@ from dataclasses import dataclass
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, QSize, Qt, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen, QFontMetrics
 from PyQt6.QtWidgets import QWidget, QListView, QStyledItemDelegate, QAbstractItemView, QProgressBar
-from .visual import A, INK, SUB, TINT, ALIGN, SP, Combo, box, label, button, ui_font, icon, pixmap, GREEN, line
+from .themes import skin, tone
+from .visual import (
+    A,
+    INK,
+    SUB,
+    TINT,
+    ALIGN,
+    SP,
+    Combo,
+    box,
+    label,
+    button,
+    ui_font,
+    icon,
+    pixmap,
+    GREEN,
+    line,
+)
 
 
 @dataclass
@@ -56,7 +73,11 @@ class Pages(QAbstractListModel):
         info = self.items[index.row()]
         if role == Qt.ItemDataRole.UserRole:
             return info
-        if role in (Qt.ItemDataRole.ToolTipRole, Qt.ItemDataRole.AccessibleTextRole, Qt.ItemDataRole.DisplayRole):
+        if role in (
+            Qt.ItemDataRole.ToolTipRole,
+            Qt.ItemDataRole.AccessibleTextRole,
+            Qt.ItemDataRole.DisplayRole,
+        ):
             return f"{info.title} · {info.detail}\n{info.description}".strip()
         return None
 
@@ -86,7 +107,7 @@ class PageDelegate(QStyledItemDelegate):
         area = QRectF(opt.rect).adjusted(1, 2, -2, -2)
         p.setPen(Qt.PenStyle.NoPen)
         if selected or hovering:
-            p.setBrush(QColor(TINT if selected else "#EBEEF2"))
+            p.setBrush(QColor(tone(TINT if selected else "#EBEEF2", "bg")))
             p.drawRoundedRect(area, 11, 11)
         max_w = min(88, int(area.width() * 0.41))
         factor = min(max_w / v.widths[n], 87 / v.heights[n])
@@ -105,14 +126,17 @@ class PageDelegate(QStyledItemDelegate):
             for i in range(4):
                 p.drawRoundedRect(
                     QRectF(
-                        page.x() + w * 0.16, page.top() + h * (0.21 + 0.1 * i), w * (0.48 if i == 3 else 0.66), 2
+                        page.x() + w * 0.16,
+                        page.top() + h * (0.21 + 0.1 * i),
+                        w * (0.48 if i == 3 else 0.66),
+                        2,
                     ),
                     1,
                     1,
                 )
         if selected:
             p.setBrush(Qt.BrushStyle.NoBrush)
-            p.setPen(QPen(QColor(A), 1.7))
+            p.setPen(QPen(QColor(tone(A)), 1.7))
             p.drawRoundedRect(page.adjusted(-2, -2, 2, 2), 3, 3)
         x = area.x() + max_w + 22
         width = max(12, int(area.right() - x - 8))
@@ -120,7 +144,7 @@ class PageDelegate(QStyledItemDelegate):
         def line(y, text, size, color, weight=400):
             font = ui_font(size, weight)
             p.setFont(font)
-            p.setPen(QColor(color))
+            p.setPen(QColor(tone(color)))
             text = QFontMetrics(font).elidedText(text, Qt.TextElideMode.ElideRight, width)
             p.drawText(QRectF(x, area.y() + y, width, 23), ALIGN.AlignLeft | ALIGN.AlignVCenter, text)
 
@@ -158,7 +182,13 @@ class PageBrowser(QWidget):
         self.summary = label("页面", "captionDark")
         self.summary.setSizePolicy(SP.Ignored, SP.Preferred)
         self.filter = Combo(
-            {"all": "全部页面", "pending": "未确认", "wide": "仅横向页", "change": "有调整", "review": "有提示"}
+            {
+                "all": "全部页面",
+                "pending": "未确认",
+                "wide": "仅横向页",
+                "change": "有调整",
+                "review": "有提示",
+            }
         )
         self.filter.setObjectName("bare")
         self.filter.setAccessibleName("按方向或改动筛选页面")
@@ -206,8 +236,9 @@ class PageBrowser(QWidget):
         self.check = button(
             " 确认并继续", "check", "标记当前排版页并跳到下一张未确认页  Ctrl+Enter", "flat", 15, A
         )
-        self.check.setStyleSheet(
-            "QPushButton{background:#E2EEFF; color:#045FCA; font-weight:550; padding:0px 3px;} QPushButton:hover{background:#DAE8FA;} QPushButton:disabled{color:#818C9D;background:#F0F2F6;}"
+        skin(
+            self.check,
+            "QPushButton{background:#E2EEFF; color:#045FCA; font-weight:550; padding:0px 3px;} QPushButton:hover{background:#DAE8FA;} QPushButton:disabled{color:#818C9D;background:#F0F2F6;}",
         )
         self.check.setSizePolicy(SP.Ignored, SP.Fixed)
         self.check.clicked.connect(self.toggle_check)
@@ -216,7 +247,9 @@ class PageBrowser(QWidget):
         self.advance.clicked.connect(self.next_unchecked)
         actions.addWidget(self.advance)
         foot.addLayout(actions)
-        self.check_panel.setToolTip("当前排版稿的人工确认进度，仅保留在本次会话。刷新分页或更换排版版本会重置。")
+        self.check_panel.setToolTip(
+            "当前排版稿的人工确认进度，仅保留在本次会话。刷新分页或更换排版版本会重置。"
+        )
         layout.addWidget(self.check_panel)
         self.wait_text = label("", "small")
         self.wait_text.setWordWrap(True)
@@ -441,7 +474,9 @@ class PageBrowser(QWidget):
                 continue
             w, h = self.paper.widths[n], self.paper.heights[n]
             ratio = 212 / max(w, h)
-            self.cache[n] = self.paper.doc.render(n, QSize(max(1, round(w * ratio)), max(1, round(h * ratio))))
+            self.cache[n] = self.paper.doc.render(
+                n, QSize(max(1, round(w * ratio)), max(1, round(h * ratio)))
+            )
             while len(self.cache) > 18:
                 self.cache.popitem(last=False)
             self.view.viewport().update(r)

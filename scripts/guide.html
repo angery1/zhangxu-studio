@@ -44,7 +44,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 @media print{nav a,.controls,dialog{display:none!important}.shot{box-shadow:none}section,tr,.step{break-inside:avoid}.intro{padding:20px 0}body{font-size:13px}details p{display:block}}
 </style></head>
 <body id="top">
-<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#captions">图表题注</a><a href="#styles">自定义风格</a><a href="#create">新建模板</a><a href="#long">长报告</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#updates">更新</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
+<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#numbers">重排编号</a><a href="#focus">聚焦校对</a><a href="#captions">图表题注</a><a href="#styles">自定义风格</a><a href="#create">新建模板</a><a href="#long">长报告</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#updates">更新</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
 <main>
 <div class="intro"><div class="eyebrow">使用指南　/　Windows 64 位　·　{{version}}</div>
 <h1>先核对内容，再排版交稿</h1>
@@ -69,6 +69,20 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <div class="step"><div class="n">03</div><div><h3>对照分页与局部细节</h3><p>单击一段可定位两侧。右上链条默认按内容联动，右击可改为按页码联动，单击可解除。按住 Ctrl 滚轮缩放，双击适合宽度，拖动平移。两侧页数可以不同。</p></div></div>
 <div class="step"><div class="n">04</div><div><h3>核对并另存副本</h3><p>点击「检查结果」，查看保护项目与仍待核对的段落。按 <kbd>Ctrl+S</kbd> 另存 DOCX。右上箭头还可导出 PDF、原稿副本或带摘录的 HTML 清单。默认文件名避开已有文件。</p></div></div>
 </div><aside>请在最新一次 Word 分页完成后导出。打开副本抽查目录、题注和交叉引用。若还需在 Word 中更新这些域，请复查分页并从更新后的副本生成最终 PDF。</aside></section>
+<section id="numbers"><div class="eyebrow">练习一　/　两章都有表1</div>
+<h2>把第二章的表1改成表2-1</h2>
+<p>点首页「编号练习」，或在「打开文档」的下拉菜单中选择「练习跨章编号与手打引用」。在全文识别页先核对一级标题和题注。确认进入排版后，按 <kbd>Ctrl+6</kbd>，保留「按章」「短横线」和自动章号。</p>
+<figure><img loading="lazy" class="shot" src="{{renumber}}" alt="第46项的手打引用有两张同名表可选"><figcaption>第 46 项的原句提到测距有效样本。点击第二章「表2-1 各站测距误差统计」，点「采用该目标」。窗口较矮时从下拉框选择。选错后可以重新指定。</figcaption></figure>
+<p>检查全部新旧编号，点「应用重编号」。本例重排 9 个编号，包含续表。同步 5 处手打引用和 2 处 Word 引用。也可以直接查看「示例文稿」中的「11 选择第二章后的结果.docx」和「12 三页编号对照.pdf」。需要从头开始时，在工作台按 <kbd>Ctrl+Z</kbd>。</p>
+<details><summary>如果只有第二章，没有写章号</summary><p>将「首章号」设为 2。后续一级标题依次递增。设置为 0 让软件按原稿识别。若图表不分章计数，选「全文连续」。图、表、公式可分别开启。</p></details>
+<details><summary>正文中的独立序号也在共用计数器</summary><p>如果改表号会影响另一处共用 Word 序列的记录，可以点「整组保留」。只有确定这条记录今后都要从当前值重新计数，才选「保持此值并设置计数起点」。后者会改变此处 SEQ 域的计数开关，显示文字不变。受保护的序列只能整组保留。</p></details>
+<details><summary>哪些编号需要自己检查</summary><p>没有对应题注、原文有多个同号目标、裸括号或省略标签时，请读原句后指定目标或保留原文。锁定域、复杂嵌套、书签只覆盖部分号码等情况需要在 Word 中处理。手打引用改后仍为普通文本。原始稿件不会被覆盖。</p></details>
+<aside>已有题注的间距和连接符由模板控制。需要重排数字并同步正文引用时，单独打开「重排编号与引用」。请补查图片内部、页眉页脚、脚注尾注、修订及文本框中的数字。</aside></section>
+<section id="focus"><div class="eyebrow">练习二　/　对照原稿和排版稿</div>
+<h2>逐个核对改动的位置</h2>
+<p>按 <kbd>Ctrl+7</kbd> 选择「仅引用」。点击第 46 项，对照改前的蓝框和改后的绿框。按 <kbd>Ctrl+Enter</kbd> 标记已核对，跳到下一处。同一句里的图号、表号分别标出。可搜旧号或新号，勾选只看未核对项。</p>
+<figure><img loading="lazy" class="shot" src="{{focus-links}}" alt="一句中两处 Word 书签引用的原稿与排版稿节选"><figcaption>点「整页」检查表题与表格有没有分开。按 Ctrl+L 回到文稿。新一轮排版后重新核对，导出的改动清单可以保留当次进度。</figcaption></figure>
+<figure><img loading="lazy" class="shot" src="{{focus-math}}" alt="根式和求和公式重编号前后的上下对照"><figcaption>选择「公式」，检查根号、上下标、行距和右侧编号。分页未完成或缺少可靠定位时，请先看文字，再按 F5 生成分页复查。</figcaption></figure></section>
 <section id="captions"><div class="eyebrow">三页实操　/　全黑工程报告</div>
 <h2>把表题排成「表2-1 各站测距误差统计」</h2>
 <p>打开「示例文稿」里的「09 题注与公式练习.docx」。在识别页按 <kbd>Ctrl+F</kbd> 搜索 <b>表2-1</b>，对照表题、引用句和续表。进入排版后按 <kbd>Ctrl+T</kbd> 选择「工程图表与公式」。</p>
@@ -76,6 +90,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <p>按 <kbd>Ctrl+5</kbd> 核对第二页。表题在表格上面，「表2-1中的数据」保持正文。连接符只在普通文字编号上调整。带书签、自动编号或交叉引用时，优先保留原编号。按 <kbd>F6</kbd> 检查需要复核的位置。</p>
 <figure><img loading="lazy" class="shot" src="{{formula-settings}}" alt="独立公式字号、对齐、段距及右侧编号"><figcaption>按 <kbd>Ctrl+4</kbd> 核对第 2 页和横向第 3 页的公式。公式居中，已有的简单编号靠右，分式和矩阵采用最小行距。行内变量跟随正文。</figcaption></figure>
 <aside>公式排版面向 Word 原生公式。形如 y = ax + b 的独立文本需要你先确认。图片公式不会转换。复杂公式组、旧式公式、原有特殊制表位和公式布局表需按整页检查。</aside></section>
+<section class="pair" id="appearance"><div><div class="eyebrow">工作台外观</div><h2>挑一个看着舒服的界面</h2><p>按 <kbd>Ctrl+Shift+T</kbd>，用鼠标或数字键 1 到 6 切换。按 Esc 恢复原来的外观。可以减少动画。工作台颜色不会改变导出文稿的字体、颜色和分页。</p></div><figure><img loading="lazy" class="shot" src="{{themes}}" alt="瓷白、青松、暖砂、鸢尾、深海、石墨六种工作台外观"></figure></section>
 <section id="styles"><h2>只改一段，或保存成自己的风格</h2>
 <p>选中目标段落，按 <kbd>Ctrl+J</kbd>。从原段格式或当前方案开始，调整字体、字号、段距和对齐，命名后保存。按住 Ctrl 或 Shift 多选，可应用到选中段落，也可统一同类段落。按 <kbd>Ctrl+Z</kbd> 撤销应用。风格库只保存设置，不含段落文字。</p>
 <figure><img loading="lazy" class="shot" src="{{styles}}" alt="自定义风格窗口和样式预览"><figcaption>风格可单独复制、重命名、导入或导出。需要同时安排页面、正文和分级标题时，用下方的模板向导。</figcaption></figure></section>
@@ -120,6 +135,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <p>右侧「···」可导入或导出 JSON 方案，也支持 v4 模板。单段设置随文稿记忆，通用方案只保存类别规则和页面、图表选项。</p></div>
 <img class="shot" src="{{sampling}}" loading="lazy" alt="样稿提取对话框可单独勾选需要学习的标题和正文样式"></section>
 <section id="objects"><h2>科研论文与工程报告的核对重点</h2>
+<figure><img loading="lazy" class="shot" src="{{symbol}}" alt="希腊字母 alpha 的原始图片、尺寸和句子位置"><figcaption>在「识别练习」里点「所有图形」。第 6 段的两个 PNG 是字母，按行内符号处理。第 8 段是图片公式，请从右侧的上下文确认，避免按插图处理。这里只用本机结构特征，不会把图片识别为可编辑公式。</figcaption></figure>
 <table><thead><tr><th>内容</th><th>软件如何处理</th><th>建议检查</th></tr></thead><tbody>
 <tr><td>标题与编号</td><td>结合内置标题、大纲级别、编号关联和文本特征识别。大纲展示常见自动序号，保留原编号定义。手动更正可同步 Word 大纲级别。</td><td>对无编号小标题、列表、断级、附录和手工目录逐项检查。已有自动编号的段落若改变层级，应在 Word 中核对编号层次。</td></tr>
 <tr><td>Word 公式与 MathType</td><td>保留原有数学对象和公式布局表。可单独设置字号、对齐、段距、最小行距与已有编号位置。行内公式的段落可调整文字，默认将指定的固定行距改为最小值。</td><td>检查上下标、矩阵、分式、右侧编号和跨页位置。识别依赖文档结构，图片公式与行内符号可以分别指定用途。公式图片不会转成可编辑的公式。</td></tr>
@@ -147,6 +163,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <details><summary>最近记录、文稿内容和方案放在哪里？</summary><p>章序在本机处理，程序无需账号和云端模型。最近路径、方案、文件指纹和逐段选择保存在 <code>%LOCALAPPDATA%\ZhangXuStudio\preferences.json</code>，偏好中不保存段落正文。默认记忆最近 10 份文稿的调整，原稿内容改变后不沿用旧定位。打开菜单可关闭或清空最近记录。临时工作副本在正常退出时清理，导出的 HTML 清单包含原稿摘录，请按文稿的保密等级保管。</p></details>
 </section>
 <section id="keys"><h2>常用快捷键</h2><div class="keys">
+<span><kbd>Ctrl+6</kbd>重排编号与引用</span><span><kbd>Ctrl+7</kbd>聚焦校对</span><span><kbd>Ctrl+Shift+T</kbd>工作台外观</span>
 <span><kbd>F1</kbd>搜索手册</span><span><kbd>Shift+F1</kbd>操作教程</span><span><kbd>Ctrl+T</kbd>方案库</span>
 <span><kbd>Alt+↑ / ↓</kbd>上处、下处改动</span><span><kbd>Esc</kbd>退出教程或清除选择</span><span><kbd>Ctrl+滚轮</kbd>缩放分页</span>
 <span><kbd>Ctrl+O</kbd>打开文稿</span><span><kbd>Ctrl+S</kbd>导出 Word 副本</span><span><kbd>Ctrl+Shift+S</kbd>保存新方案</span>

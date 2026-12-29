@@ -139,7 +139,7 @@ def caption_layout(p, b, opts, edits, changes):
         return
     pieces = list(_parts(p))
     text = "".join(n.text for _, _, n, _ in pieces)
-    if text.strip() != b.text:
+    if text.strip() != (b.number_text or b.text):
         return
     # Word 默认会在汉字和数字之间追加四分之一字的间距，需与用户的显式间隔一致。
     if getattr(opts, role + "_label_gap") != "keep":

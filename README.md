@@ -1,292 +1,131 @@
-# 章序 Studio
+<p align="center">
+  <img src="studio/resources/logo.svg" alt="章序图标" width="76">
+</p>
 
-在 Windows 上排版带公式、图表和多级标题的 Word 论文与工程报告。先核对文稿内容，再选择或创建模板，对照 Word 的真实分页，最后另存为可编辑的 DOCX。文件在本机处理，无需登录。
+<h1 align="center">章序 Studio</h1>
 
-[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.1.0/ZhangXu-Studio-7.1.0-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.1.0/ZhangXu-Studio-7.1.0-Example.zip)　·　[7.1.0 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.1.0)　·　[资源实测](docs/resources.md)　·　[验证记录](验证记录.md)
+<p align="center"><b>为写科研论文和工程报告的人，整理一份复杂的 Word 文稿。</b></p>
+<p align="center">简体中文　·　<a href="./README.en.md">English</a></p>
 
-![识别页逐项查看图片公式、环绕方式和原稿上下文](docs/recognition.png)
+<p align="center">
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Windows-x64.zip"><b>下载 Windows x64 便携版</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4">观看 85 秒演示</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip">下载可编辑示例</a>
+</p>
 
-## 用三页练习稿检查表2-1和公式
+[![章序操作演示。识别 PNG 字母和图片公式，选择同名表，核对更新后的手打引用和公式](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Demo.mp4)
 
-完整解压后启动 **章序 Studio.exe**。打开「示例文稿」里的「09 题注与公式练习.docx」，按 **Ctrl+F** 搜索 `表2-1`。核对识别结果，再用 **Ctrl+T** 选择「工程图表与公式」。这份练习完全由模拟数据生成。
+<p align="center"><sub>点击动图下载 1080p 中英字幕演示　·　7.2.0　·　Windows 10 / 11　·　本地处理　·　无需登录</sub></p>
 
-| 位置 | 应看到的结果 |
-| --- | --- |
-| 第 1 页 | 图1 在图片下方，表1 在表格上方。正文里的 3 个数学变量留在行内 |
-| 第 2 页 | **表2-1 各站测距误差统计** 居中，后面的「表2-1中的数据」保持正文。点文中的图号和表号可以跳转 |
-| 第 3 页 | 横向页面保留续表，独立公式按横向版心居中，编号靠右 |
+一篇工程报告里，`α` 可能是一张 PNG，`1.1 GHz` 可能是一整段正文，第二章的「表1」又可能和第一章重号。章序把这些判断放在排版之前。你能看到原图、上下文和判定理由，先处理拿不准的地方，再让模板作用到全文。
 
-在「新建模板 → 图表与公式」分别调整图题和表题。标签间距为「无空格」、题名间距为「半角一格」时，可得到 `图1 总体设计`、`图1-1 模型`、`表2-1 试验条件`。连接符可沿用原稿或选择短横线、圆点、长横线。末尾只有编号、没有题名时不会补空格。
+**先试内置稿**　完整解压，运行 `章序 Studio.exe`，点「识别练习」或「编号练习」。软件附带示例和对应的 Word 分页，可以直接体验。
 
-![模板第五步的表题预览和间距选择](docs/caption-settings.png)
+[图文手册](docs/manual.zh-CN.md)　·　[重编号指南](docs/numbering.md)　·　[性能实测](docs/resources.md)　·　[验证记录](验证记录.md)　·　[版本与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.0)
 
-- 还可识别 `表 2.1`、`续表2-1`、`表2-1（续）`、`图1.2(a)`、`Table 2-1`、`Fig. 1`、全角数字、中文序号、Word 题注样式和 SEQ 域。结合引用用语和相邻对象判断，含糊处留给你确认。
-- 对已有题注只调样式、指定间距和可安全修改的连接符，保留数字、题名和域。带书签或自动编号时优先保留原连接符。新增题注为可选项，避免与同类现有题注混编。
-- 正文中的 Word 公式随文排，独立的原生公式可调字号、段距、对齐、最小行距和段中不分页。常规右侧编号按横竖页实际版心设置制表位。形如 `y = ax + b` 的纯文本候选需先确认。检查公式用 **Ctrl+4**，图表用 **Ctrl+5**。
+## 同样是图片，在文稿里有三种用法
 
-<details><summary>查看原生公式设置</summary>
+<table>
+<tr>
+<td width="50%"><a href="docs/symbol.png"><img src="docs/symbol.png" alt="检查器显示段落中的字母 alpha、尺寸和上下文"></a><br><b>行内字母</b>　0.28 cm 的小图夹在句子里。判为行内符号后，保留它的尺寸和位置，随文字换行。</td>
+<td width="50%"><a href="docs/image-math.png"><img src="docs/image-math.png" alt="检查器显示由图片插入的时间差公式和相邻文字"></a><br><b>图片公式</b>　长条图片可能是表达式。看过原图和所在句子再确认，避免居中、放大或添上图题。</td>
+</tr>
+<tr>
+<td><a href="docs/floating.png"><img src="docs/floating.png" alt="环绕型插图的缩略图与锚点信息"></a><br><b>真正的插图</b>　区分嵌入与环绕。识别 SVG 与备用图之间的关系，保留浮动对象的锚点。</td>
+<td><a href="docs/measurement.png"><img src="docs/measurement.png" alt="1.1 GHz 参考频率在正文分类下，右侧显示判断理由"></a><br><b>数字开头的正文</b>　相同的 `1.1` 开头，后接频率单位和后接章节题名，处理方式不同。</td>
+</tr>
+</table>
 
-![原生公式和右侧编号设置](docs/formula-settings.png)
+图形判断结合位置、尺寸、环绕方式、所在句子、替代文字及题注关系。内嵌 PDF 优先用文稿保存的预览。软件不做 OCR，也不会把图片公式转换为可编辑公式。证据不足时，你可以重新分类，或保留原样。
 
-</details>
+[看完整识别页](docs/mixed.png)　·　[下载两页混排练习稿](studio/resources/exercise.docx)　·　[看原稿](studio/resources/exercise-before.pdf)　·　[看排版后](studio/resources/exercise-after.pdf)
 
-## 保存自己的风格
+## 两章都有「表1」，这句引用指哪张表？
 
-选中一个段落，按 **Ctrl+J**。从原段格式或当前方案开始，调整字体、字号、对齐、缩进和段距，命名保存。支持复制、改名、删除和单独导入导出。可用 Ctrl 或 Shift 多选后应用，也可统一同类段落。按 **Ctrl+Z** 撤销应用。风格文件只保存格式和你设置的名称。完整模板可用 **Ctrl+N** 分步创建。
+按 **Ctrl+6** 打开「重排编号与引用」。图、表、公式可单独勾选，按章重新计数或全文连续计数。先看完整的新旧编号表，再决定是否应用。
 
-![自定义段落风格](docs/custom-styles.png)
+[![同名表1有两个目标，右侧可读原句并选择第一章的观测条件或第二章的测距误差统计](docs/renumber.png)](docs/renumber.png)
 
-## 检查更新和自动安装
-
-按 **Ctrl+U** 查看最新正式版。默认手动检查，文稿识别、排版和预览均可离线使用。可选每 24 小时自动检查并提醒，或后台下载、正常退出后安装。可取消下载与待安装任务。更新只向 GitHub 请求版本及发行文件，不上传本地文档、路径或设置。
-
-- 7.0.1 及更早版本需先完整解压一次 7.1.0。保留 **章序 Studio** 文件夹名和原有目录结构，请把个人文档放在程序目录外。建议解压到当前用户可写的位置。
-- 正式包按 [GitHub Releases](https://docs.github.com/en/rest/releases/releases) 和[发行资产元数据](https://docs.github.com/en/rest/releases/assets)核对发布者、安装包大小、SHA-256、校验表和逐文件清单。替换前验证新程序，目录有额外文件或核验失败时保留本机文件，改用手动下载。程序未做 Windows 代码签名。
-- [下载最新正式版](https://github.com/angery1/zhangxu-studio/releases/latest)。没有网络或仅运行源码时，可继续使用本机排版功能。
-
-## 先试两页混排稿
-
-完整解压 ZIP，保留 `_internal` 文件夹，双击 **章序 Studio.exe**。点首页「识别练习」，或点「打开」旁的箭头，选择「练习全文识别与图形判定」。也可以下载[同一份模拟原稿](studio/resources/exercise.docx)。想先看看效果，可以直接打开便携包里的 **混排识别对照.html**，按左右方向键切换 11 个例子，点击纸面切换局部和整页。
-
-1. 打开「标题与大纲」。正文样式中有 9 个标题，从「一 采样时差与收敛检查」到六级标题，中文章号与 1.1 等小节编号混用。「1.1 GHz 参考频率」留在正文。
-2. 「待判定」共有 6 项。第 8、14 项是图片公式。点击缩略图可放大，按 **Ctrl+P** 可看原稿实际位置。第 19 项为四周型环绕插图，第 22、23 项是列表，第 25 项是带预览的 PDF 嵌入对象，可选「原样」。
-3. 按 **Enter** 逐项确认，**Ctrl+K** 保留原样，**Ctrl+Z** 撤销。按住 Ctrl 或 Shift 可多选同类内容。相同图片重复出现时，可选中列表里用途、尺寸和环绕一致的待判定项再一起确认。
-4. 「图片符号」中的 α、β 随正文排版。「所有图形」可查找 SVG 和 PNG。需要更正自动识别的结果时，打开「全部内容」，用 **Ctrl+F** 查找文字或格式。
-5. 待判定清零后，选择「工程报告」，按 **Ctrl+Enter**。可直接对照[原稿两页](studio/resources/exercise-before.pdf)和[排版后两页](studio/resources/exercise-after.pdf)。在工作台按 **Ctrl+R** 可重新判定。
-
-打开自己的文稿也会先进入识别页。自动分页开启时，识别阶段可以在后台准备只读原稿的分页。关闭自动分页后，仍可按 **Ctrl+P** 单独生成原稿预览。点击确认后才会生成排版稿。直接启动时的内置研究样稿用于熟悉对照操作。
-
-### 同样以 1.1 开头，怎么区分章节和测量值？
-
-在「全部内容」按 **Ctrl+F** 搜索 `GHz`。右侧显示原样式、原稿上下文和本次判定依据。把下列三种情况放在一起看，更容易发现需要手动确认的地方。
-
-| 普通样式的原文 | 本例处理 | 依据 |
+| 原稿 | 选定目标后 | 判断依据 |
 |---|---|---|
-| 1.1 记录窗口 | 二级标题 | 前面有「一 采样时差与收敛检查」，后面有 1.1.1 小节 |
-| 1.1 GHz 参考频率 | 正文 | 数字后紧接频率单位，按测量值处理 |
-| 单独一行「1.1」 | 上下文不足时待判定 | 可能是小节、列表或单独的数值 |
+| 第一章 `表1 统一观测条件` | **表1-1** 统一观测条件 | 第一章第一张表 |
+| 第二章 `表1 各站测距误差统计` | **表2-1** 各站测距误差统计 | 第二章重新计数 |
+| 手打的「表1中的数据只包含测距有效样本」 | **表2-1** 中的数据只包含测距有效样本 | 两个候选，等你确认第二章 |
+| 一句话里的两个 Word 引用 `图1` 和 `表1` | **图1-1** 和 **表2-1** | 按各自的书签解析 |
+| `续表1` 和 `式（2）` | **续表2-1** 和 **式（2-1）** | 续表沿用主表号，公式独立计数 |
 
-识别在本机运行。优先检查 Word 样式、大纲、编号及段落用途，再对短段判断序号、标点、单位和前后层级。全角数字和字母会先规范化，原文保持不变。普通段首的百分号、乘号、日期或中文量词也会参与排除。单位表区分大小写，`ghz` 可能漏判。数字与单位隔得很远时也可能误判，例如「1.1 误差小于 5%」在普通样式下会被当成二级标题。若章节名恰好以 `GHz` 开头，可在右侧选择「二级标题」并确认，已有明确 Word 标题样式的段落会优先采用结构信息。识别结果只决定用途，正文缩进和字号由之后选用的模板决定。
+所有匹配基于原稿，能处理跨多个文字片段的手打编号。保留可支持的 Word 书签、REF 和 SEQ 域。重复旧号、缺失目标、省略标签的连写或没有「式」的括号引用，需要核对。遇到锁定域、复杂嵌套或只覆盖一部分编号的书签，会保留并提示。其他记录与题注共用 Word 计数器时，可以整组保留，也能在确认后为独立记录设置计数起点。**默认关闭重编号，应用后可以撤销。**
 
-<details>
-<summary>查看数值判定界面和实现位置</summary>
+[**三页并排校对 PDF**](docs/numbering-comparison.pdf)　·　[练习稿 DOCX](studio/resources/renumber.docx)　·　[原稿 PDF](studio/resources/renumber-before.pdf)　·　[只排版](studio/resources/renumber-layout.pdf)　·　[同步编号后](studio/resources/renumber-after.pdf)
 
-![「1.1 GHz 参考频率」在正文与列表中，右栏显示单位判定依据](docs/number-unit.png)
+## 把同一句放到一起校对
 
-[识别规则](studio/analysis.py)中的 `UNIT_PREFIX` 列出常见工程单位，`_heading_text` 检查编号候选，`_classify` 处理不同段落用途，`_sequence_context` 核对相邻编号。[自动测试](tests/test_efficiency.py)覆盖同号标题、全角写法、带单位的正文和 Word 显式标题。
+按 **Ctrl+7** 打开「聚焦校对」。按编号、引用、标题、图表或公式筛选，搜旧号或新号。原稿在上，排版稿在下。蓝框和绿框分别标出改前、改后的位置。
 
-</details>
+[![在真实 Word 分页上分别框出一句中两处交叉引用](docs/focus-links.png)](docs/focus-links.png)
 
-## 七步创建自己的模板
+<table>
+<tr>
+<td width="50%"><a href="docs/focus.png"><img src="docs/focus.png" alt="手打的表1更新为表2-1"></a><br><b>校对一个词</b>　确认改的是目标引用。按 <kbd>Ctrl+Enter</kbd> 记录进度并看下一项。</td>
+<td width="50%"><a href="docs/focus-math.png"><img src="docs/focus-math.png" alt="带根号和求和的公式在排版前后的局部对比"></a><br><b>再看公式</b>　上下对照根号、上下标和编号，切到整页检查分页与行距。</td>
+</tr>
+</table>
 
-在识别页、方案库或工作台点「新建模板」，或按 **Ctrl+N**。从当前设置、内置或已保存的方案起步。设置页面与保护范围、正文和文题、分级标题、图表与公式、摘要与文献，最后预览并取名。可跳步、回退或将标题格式复制到下一级，取消不会覆盖原有模板。按 **Ctrl+P** 放大合成示例。真实排版以工作台的分页为准。
+[深色工作台中的引用校对](docs/ocean-links.png)　·　[整页校对](docs/focus-page.png)
 
-模板保存在本机的「方案库 → 我的」。可用方案标题旁的菜单导入、导出 JSON。模板包含格式参数，不含段落内容、图像或逐段决定。已有规范样稿时，可从工作台「提取样式」另建一套。
+全文双栏支持联动翻页和独立滚动。遇到页面重排，按内容寻找对应位置。尚未生成分页或定位证据不足时，聚焦校对会显示文字。可以导出离线 HTML 清单，区分手打引用、Word 引用和已核对项。
 
-可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.1.0/ZhangXu-Studio-7.1.0-Engineering-Tables.json)，或[查看完整参数](docs/engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
+[![长篇 Word 稿的双栏分页、标题导航和右侧排版设置](docs/studio.png)](docs/studio.png)
 
-![设置六级标题，右侧查看对应的合成示例](docs/wizard.png)
+## 排版方案和工作台外观分开设置
 
-## 练习双栏对照
+**工程报告用黑字。** 「工程图表与公式」方案分别设置图题和表题，支持 `图1 标题`、`图1-1 标题`、`表2-1 标题`。原生独立公式可以居中，已有的简单编号可排到右侧。行内公式随正文。横向页保留分节，公式布局表单独保护。
 
-![原稿与排版稿按内容联动](docs/workspace.png)
+<table>
+<tr>
+<td width="50%"><a href="docs/wizard.png"><img src="docs/wizard.png" alt="分步设置排版模板"></a><br><b>定义整份文稿</b>　按 <kbd>Ctrl+N</kbd> 从页面、正文、标题一路设到图表与公式。也能从一份合格样稿提取样式。</td>
+<td width="50%"><a href="docs/custom-styles.png"><img src="docs/custom-styles.png" alt="命名、保存和预览段落风格"></a><br><b>只调整选中段落</b>　按 <kbd>Ctrl+J</kbd> 建立可复用风格，可多选应用、导入或导出。</td>
+</tr>
+</table>
 
-点「打开」旁的箭头，选择「打开内置研究样稿」。点右上角的 **操作教程**，或按 **F1** 搜索使用手册。便携版附带离线图文指南和四份可编辑示例文稿。
+[工程图表与公式模板](docs/engineering-math.json)　·　[下载工程三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Engineering-Tables.json)　·　[六级标题与横向长表实操包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.0/ZhangXu-Studio-7.2.0-Example.zip)
 
-1. 按 **Ctrl+T** 打开方案库。选择「工程报告」，比较标题、正文、图题和页边距，再应用。
-2. 展开「多星观测与参数估计」，点击六级标题「缺测标记」。两侧定位到第 2 页。
-3. 在右侧选「仅此段」，把字号改成小三。点「逐处查看」检查这次修改，用 **Alt+↑ / ↓** 在改动间跳转。按 **Ctrl+Z** 回退，**Ctrl+Y** 重做。
-4. 按 **F6** 检查有疑问的标题或题注，按 **Ctrl+S** 另存副本。正式交付前，在 Word 中更新并核对目录、编号和交叉引用。
+**工作台有六套外观。** 按 **Ctrl+Shift+T** 实时预览，可减少动画。点击下面的名称看同一份稿件在各主题下的效果。
 
-也可以直接查看[示例原稿](studio/resources/demo.docx)、[原稿分页](studio/resources/original.pdf)、[科研论文版](studio/resources/typeset.pdf)和[工程报告版](studio/resources/engineering.pdf)。示例为专门生成的模拟数据。
+[外观设置](docs/themes.png)　·　[瓷白](docs/workspace-porcelain.png)　·　[青松](docs/workspace-pine.png)　·　[暖砂](docs/workspace-sand.png)　·　[鸢尾](docs/workspace-iris.png)　·　[深海](docs/workspace-ocean.png)　·　[石墨](docs/workspace-graphite.png)
 
-<details>
-<summary>展开查看界面内的七步操作教程</summary>
+[![深海主题下的工程稿，文档本身保留白纸黑字](docs/studio-dark.png)](docs/studio-dark.png)
 
-![引导直接指向实际控件](docs/tutorial.png)
+## 使用前了解这几件事
 
-</details>
-
-## 试排一份含横向长表的工程报告
-
-[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.1.0/ZhangXu-Studio-7.1.0-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
-
-想自己试排时，拖入 **01 原稿.docx**，核对识别结果，选择「工程报告」并确认。本机 Word 2021 将原稿的 23 页排成 28 页。按 F7 选中检查到的 5 段、将字距各收紧 0.2 磅后得到 27 页。字距微调由使用者决定，字体、Word 版本及本机设置都会影响分页。旧版记忆的方案保留原有设置，重新应用内置方案即可使用新选项。
-
-| 要检查的内容 | 操作 |
-|---|---|
-| 公式与编号 | **Ctrl+4** 查看能定位的编号公式，双击跳到整页。示例第 7 页同时有矩阵、分式、制表位编号和公式布局表 |
-| 插图和表格 | **Ctrl+5** 对照图题上方和表格开头的实际节选，查看插图缩放前后的尺寸。点右侧「图表」可设置三线表和跨页重复表头 |
-| 横竖页和漏看的页面 | **Ctrl+3** 展开缩略图，选「仅横向页」。在排版后或对照视图按 **Ctrl+Enter** 确认当前页并继续，选「未确认」检查剩余页面 |
-| 目录和交叉引用 | 点击分页中的内部链接跳转，按 **Alt+← / →** 返回或前进。按 **Ctrl+G** 输入页码 |
-| 段尾孤字 | 最新分页定位完成后按 **F7**，只调整勾选正文段的普通文字。按 **Ctrl+Z** 撤销 |
-| 交稿前复查 | 底栏「检查结果」区分结构校验与人工确认。导出的 HTML 清单可按页码、类别和关键词筛选，确认进度只对应当前会话和当前版式 |
-
-![含六级标题的工程报告中矩阵、分式和编号的实际分页对照](docs/math.png)
+- **运行环境**　Windows 10 / 11 x64。便携版完整解压后直接运行。自有文稿的精确分页优先使用已安装的桌面版 Word。没有 Word 时可尝试 LibreOffice，版面可能不同。两者都没有时仍可逐段校对和导出 DOCX。
+- **处理范围**　面向可编辑的常规 DOCX。对正文中可可靠定位的已有编号和引用生效。页眉页脚、文本框、脚注、尾注、修订内容及图片像素内的编号请在 Word 中检查。交稿前更新相关域并检查分页。
+- **本地数据**　打开原稿时创建工作副本。识别和排版在本机完成。可以关闭最近记录，导出的清单包含文稿摘录，请按原稿的保密要求保存。
+- **更新**　按 **Ctrl+U** 检查正式版，可选每日提醒或退出后安装。默认手动检查。自动安装会核对发行资产、SHA-256 和逐文件清单。程序没有 Windows 代码签名。7.0.1 及更早版本需先手动完整解压新版。
+- **帮助**　按 **F1** 搜索手册，**Shift+F1** 打开操作教程，**F5** 生成分页，**Ctrl+S** 导出 Word 副本。
 
 <details>
-<summary>查看横向长表、原生图表和逐页确认</summary>
+<summary><b>从源码运行和复现演示</b></summary>
 
-![在横向分节间按实际版心适配长表](docs/long-pages.png)
-
-![排版前后核对表格开头和原生图表](docs/gallery.png)
-
-![区分文档结构校验和人工确认进度](docs/audit.png)
-
-</details>
-
-## 选择排版范围
-
-| 方案 | 适合的文稿 | 主要处理 |
-|---|---|---|
-| 科研论文 | 含公式、图表和参考文献的论文 | 黑字，标题分级，正文小四宋体，保留原稿分节和页边距 |
-| 工程报告 | 需要统一黑字和页面边距的技术文档 | 正文首行缩进两字符，图表题注居中，横向页自动交换边距 |
-| 工程图表与公式 | 需要统一题注和独立公式布局的工程报告 | 全黑，题注如「表2-1 试验条件」，原生公式居中，已有简单编号靠右。[查看参数](docs/engineering-math.json) |
-| 仅规范标题 | 正文和图表已经排好的长稿 | 只处理一至九级标题和大纲级别 |
-| 按需排版 | 已按单位模板定稿，需要局部修整 | 从保留原稿开始，按类别启用所需规则 |
-
-### 工程报告的内置设置
-
-| 部位 | 字体和段落 |
-|---|---|
-| 正文 | 宋体、Times New Roman，小四 12 磅，两端对齐，1.5 倍行距，首行两字符 |
-| 一级标题 | 黑体四号加粗，段前和段后各 0.5 行，Word 行距值为 578/240 行 |
-| 二、三级标题 | 黑体四号加粗，行距值为 415/240 行 |
-| 四至九级标题 | 延用小四宋体加粗、1.5 倍行距，按项目规范自行调整 |
-| 图题、表题 | 黑体小四，居中，固定行距 30 磅 |
-| 普通表格文字 | 宋体小四，居中，1.5 倍行距 |
-| 竖向分节 | 上下各 2.54 厘米，左右各 3.175 厘米。横向分节默认交换长短边的边距 |
-
-这是一套可调的起始值。工程报告的普通文字显式使用黑色。已排好的编号、超链接、域、图形内部配色、页眉页脚及受保护内容可能保留原来的显示。采用其他方案时，可点击「统一黑字」。
-
-![工程报告方案预览和参数](docs/library.png)
-
-## 处理自己的文稿
-
-- **打开**　按 Ctrl+O 或将已保存的 DOCX 拖入窗口。只打开可信的文件。旧版 .doc 会先提示在本机转换副本。
-- **全文识别**　核对标题与对象。图形可以逐个指定为插图、图片公式、行内符号或保留原样。图文同段时，只要其中一张选了「插图」或「原样」，软件就保留整段原布局。普通数据表也可标记为公式布局表，避免改变原有对齐和编号。
-- **提取样式**　如有校方或单位样稿，点击「提取样式」。选择需要的类别、统一黑字和页边距。应用只保存方案名称与格式参数，默认名为「样稿方案」，不会把取样文件名、路径或内容写入方案。
-- **局部调整**　单击页面或大纲条目，在底部更正段落类别，右侧选择「同类段落」或「仅此段」。Ctrl、Shift 可多选，右击后批量调整。若之前保存过旧版设置，可在方案库重新应用新版方案。
-- **对照**　「逐段」按最新结果比较原稿与排版稿。「本次改动」只筛出最近一步涉及的段落。「对照」查看本机分页，链条图标控制联动，右击切换按内容或按页码。Ctrl+滚轮缩放，双击适合宽度，F11 专注预览，F5 查看或生成最新分页，Ctrl+F5 强制重新生成。
-- **等待分页**　底部显示当前阶段和已用时间。取消勾选「完成后打开对照」可继续留在逐段视图。还在显示「上次分页」时请先刷新，再核对最新效果。
-- **减少动态效果**　点击「打开文档」旁的箭头，勾选同名选项。淡出高亮和页边提示只出现在界面里。
-- **导出**　可另存 Word、PDF、原稿副本和带摘录的 HTML 清单。若原稿已从外部更新，请先重新读取。清单应与原稿同等保管。
-
-<details>
-<summary>查看逐段对照与样式提取</summary>
-
-![标出本次改动并定位正文](docs/revision.png)
-
-![逐段比较字号和行距](docs/comparison.png)
-
-![按类别选择格式](docs/sampling.png)
-
-</details>
-
-## 使用边界
-
-- 识别使用本地 Word 结构、样式继承、编号定义及中英文文本特征。可识别一至九级标题和部分附录编号。对「一绪论」「2测量方法」等无分隔的章号，结合后续小节判断。弱证据短段、列表或跳级会提示核对。缺题注等版式问题会在排版后另行提示。特殊编号或重启规则以 Word 中实际显示为准。
-- 直接修改工作副本的正文 XML 版式属性。已有自动编号定义不改写。若主动把内置标题改为别的层级，必要时会切换该段的样式引用并保留原编号层次。请在 Word 中核对更正过的段落。
-- 图片识别使用排版位置、大小、周围文字、替代文字、编号、图题和文档部件关系。未使用 OCR。扫描页、文本框、复杂组合图和无法安全显示的旧图元对象需要人工检查。内嵌 PDF 对象只用现成预览，直接作为图片插入的 PDF 仅预览第一页。SVG 的备用 PNG 与其矢量图按同一对象计。
-- 原生公式保留数学结构，可显式调整其显示格式。EQ 域、MathType/OLE、公式布局表、目录域、嵌入图表数据、文本框、修订和浮动锚点采用保护策略。图片形式的公式不会自动转为可编辑公式。行内公式的固定行距默认改用最小值，以降低裁切风险。
-- 「工程报告」按各节的实际版心收窄过宽的普通表格，按比例缩小独立嵌入图和图表，并尽量将短表排在同页。原图、图表数据、嵌入工作簿保留在文件中。浮动、裁剪、旋转或图文混排等复杂对象会跳过部分调整。分栏、合并单元格和跨页表仍需复查。
-- 三线表、跨页重复首行和新增题注需要主动启用。工程报告方案默认开启统一页边距，可在「页面」关闭。新增 SEQ 题注只生成编号，已有同类题注时避免混排。
-- 「页面」可让现有目录的右制表位适应版心，导出时按当前 Word 分页同步能确认的内部十进制 PAGEREF 页码。程序不执行通用域更新。没有当前 Word 分页、目标不明确或使用锁定域、复杂域、非十进制编号时，请在 Word 中核对。页码同步不会重建目录条目或改写题名。
-- 逐段的公式、图表节选来自当前 PDF。无法可靠定位的对象回到整页检查。重复段落、单元格和跨页图片可能只能定位到邻近位置。离线清单只标出直接定位到的物理页。
-- 屏幕上的“内容校验通过”表示受保护的文档结构、文字和包部件通过了比对。请在输出的 Word 中检查图文位置、公式、分页、引用、页眉页脚及封面，更新目录与相关域后再交付。如果更新导致分页变化，请从最终 Word 稿生成正式 PDF。
-- 只处理可编辑的常规 DOCX，不直接处理数字签名、宏、加密、启用编辑保护的文件或严格版 OOXML。为避免加载外部对象，部分带外链模板、外部数据域、ActiveX 和外部正文块的稿件只能逐段对照。
-
-## 性能与存储
-
-测试的 201 页压力稿中，Studio 的峰值工作集从 205.52 MiB 降至 154.70 MiB，下降 24.7%。含五次重开的整套操作，Studio 累计 CPU 时间从 23.44 秒降至 9.25 秒，下降 60.5%。首次 Word 分页、连续翻页和重开分别计时。7.0.1 的实测记录见[Studio 和 Word 各占多少内存](docs/resources.md)。其中分开记录首次分页、静置阅读、双栏翻页和原稿不变时重开，附同机复测命令。
-
-7.0.0 与 6.0.0 的历史对比在同一台 Windows 电脑上使用 Word 2021，每个版本各测三轮，取中位数。23 页工程稿在同一会话重开从 34.72 秒降到 0.75 秒，201 页压力稿从 75.41 秒降到 1.25 秒。首次生成两侧分页，工程稿从 35.02 秒降至 31.72 秒，压力稿从 71.95 秒降至 69.95 秒。工程稿更改实际使用的二级标题字号从 15.42 秒降至 8.91 秒。可复用相同分页的操作超过十倍，首次打开和实际改版未达到十倍。详见[原始记录与逐页验证](验证记录.md)。
-
-- 首次等待主要花在本机 Office 启动、打开文档和两份 PDF 的生成。先用「逐段」检查最新参数。页数先于完整预览出现时，仍需等到真实 PDF 就绪。
-- 每栏最多缓存 5 张页面渲染图，总计至多 16 MiB。停止翻页约 420 毫秒后，分批尝试无损压缩不可见的旧页，保留可见页和最近两张的原图。压缩数据只在内存里使用。单段高亮动画仅刷新对应区域。
-- 同一会话重新打开当前文稿时仍需先确认内容。原稿、模板、手动判定和局部设置全部匹配，且排版副本摘要通过校验，才会复用已有结果。PDF 内容、对象对应关系和完整性也满足条件时，可复用长稿已有的定位坐标。
-- 本次会话按完整 DOCX 的 SHA-256 复用已核验的分页，检查 PDF 与引用页码记录。缓存最多 16 份、合计 96 MiB。时间等动态域跳过跨任务复用。正常退出时清理工作目录，也可以从打开菜单清除历史分页。若系统字体、Word 设置或打印机发生变化，按 **Ctrl+F5**。
-- Windows 64 位独立桌面程序，界面使用 PyQt6 和 Qt PDF。无需账号，排版无需大模型或网络。内置样稿默认预览来自同一 DOCX 的 Word 输出，只有原稿及实际排版 XML 校验一致时才复用。
-- 自有文稿优先调用本机 Microsoft Word 生成分页，Windows 下创建独立不可见实例，关闭宏执行，不回写原稿。没有 Word 时尝试 LibreOffice，可能与 Word 的版面有差异。没有可用分页引擎仍能排版 DOCX 并使用逐段预览。
-- 连续调整短暂复用同一份文稿的独立分页进程。空闲约 8 秒后请求退出，Office 加载项可能额外占用几秒。大文件建议在“打开文档”右侧菜单关闭“自动生成本机分页预览”，调完后按 F5 集中刷新。只渲染当前可见页。文字坐标按页批量读取，偏移或页面不匹配时回到 Qt 逐段定位。
-- 设置默认保存在 `%LOCALAPPDATA%\ZhangXuStudio\preferences.json`。最近路径和最多 10 份文稿的调节记录可在打开菜单中关闭或清空。记录包括原文件 SHA-256、方案参数和段落序号，不存原稿正文。文件内容变动会阻止套用旧定位。每份文稿基于只读快照处理，正常退出时清理临时文件。
-- 现场复测可设置当前进程的 `ZHANGXU_HOME` 指向独立的设置目录，无需修改真实偏好。
-
-## 源码与验证
-
-建议使用与已测试环境相同的 CPython 3.12 x64。以下命令从本项目根目录在 PowerShell 中运行。已打包的版本日常使用无需 Python。
+在项目根目录使用 Windows PowerShell 和 64 位 CPython 3.12。
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe main.py
 .\.venv\Scripts\python.exe -m pytest -q tests
-.\.venv\Scripts\python.exe main.py --self-check .\build\qa
-.\.venv\Scripts\python.exe main.py --office-check .\build\qa
-.\.venv\Scripts\python.exe scripts\benchmark.py --office --engineering --chapters 25
-.\.venv\Scripts\python.exe scripts\measure_pagination.py --resources
-.\.venv\Scripts\python.exe scripts\make_mixed_report.py ".\build\混排练习.docx"
 ```
 
-- `--self-check` 使用隔离偏好和内置稿，不启动 Word，生成全新的 `studio-check-*` 文件夹，包含结果、截图和导出副本。
-- `--office-check` 只用内置稿的新副本，绕开示例分页缓存，调用本机 Office 实测改行距、重新分页、导出、撤销及关闭清理。不要把个人文件作为检查目录传入。
-- `scripts/measure_pagination.py` 通过 Qt 模拟打开、F5 和重开。追加 `--example ".\工程报告示例\01 原稿.docx"` 还会测量两种字号调整。需要本机 Microsoft Word。跨版本操作与三轮原始数据见[验证记录](验证记录.md)。
-- `scripts/benchmark.py --chapters 25` 生成 3,025 段压力稿，报告识别、首次分页、F5、未使用样式修改、重新打开和内存用量，并检查三份文件是否完全相同。省略 `--office` 只测本地引擎，可用 `--chapters 5` 快速测试。
-- `measure_pagination.py --resources` 仅用合成压力稿或校验过的示例，在隔离设置中运行真实的双栏界面和本机 Word，分别采集各进程的工作集、CPU 时间和复用结果。测量工具不随便携版常驻运行。
-- 引擎、打印版式与交互回归位于 `tests/`。合成文稿在测试时临时生成，不依赖本机旧项目。维护者已有旧版三份回归稿时，可额外指定 `--legacy-dir .\test`。
-
-### 复现长报告
-
-安装上面的开发依赖和 Microsoft Word。以下命令从零生成测试信号、图表、公式和交叉引用，目标目录需为新目录。首次生成只对新建的模拟稿计算域。也可以使用发布页的工程报告示例包，跳过生成步骤。
+场景拍摄只使用内置模拟数据与隔离配置。以下命令请指定尚未存在的输出路径。
 
 ```powershell
-$py = ".\.venv\Scripts\python.exe"
-& $py scripts\make_field_report.py ".\build\模拟工程报告"
+.\.venv\Scripts\python.exe scripts/capture_studio.py .\tour-frames
+.\.venv\Scripts\python.exe -m pip install imageio-ffmpeg
+.\.venv\Scripts\python.exe scripts/render_tour.py .\tour-frames .\tour.mp4
 ```
 
-在 Studio 中对生成的原稿应用「工程报告」，等待 Word 分页完成，另存 DOCX 和 PDF。以下命令示范用示例包中的文件比对文字、对象、六级大纲、页码链接和 48 行长表。仅在安装了开发依赖的环境中运行。校验器针对这份测试稿，参数和数量约束不适用于其他文稿。
+[项目结构与构建方法](docs/manual.zh-CN.md)　·　[重编号引擎](studio/renumber.py)　·　[回归用例](tests/test_renumber.py)　·　[发布校验](验证记录.md)
 
-```powershell
-$demo = ".\工程报告示例"
-& $py scripts\verify_field_report.py "$demo\01 原稿.docx" "$demo\05 试排稿.docx" "$demo\06 试排稿.pdf"
-```
+</details>
 
-可追加 `--reopened "从试排稿重新生成的分页.pdf"` 做逐页文字、跳转与像素比较。请使用相同的 Word、字体和打印选项。PyMuPDF 只用于离线示例制作和开发验证，便携版程序使用 Qt PDF，并用 pypdfium2 加速文字坐标读取。
-
-### 重新构建便携版
-
-```powershell
-$py = ".\.venv\Scripts\python.exe"
-& $py -m PyInstaller --clean --workpath .\build\studio-v7 --distpath .\build\release-v7 .\build_exe.spec
-$app = ".\build\release-v7\章序 Studio"
-$qa = ".\build\qa"
-Start-Process -FilePath "$app\章序 Studio.exe" -ArgumentList "--self-check",$qa -WindowStyle Hidden -Wait
-$check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.1.0-Windows-x64.zip
-```
-
-打包脚本要求 ZIP 路径尚不存在，会核验应用资源和自检输出，并附上离线指南、示例和随包第三方许可。Windows 便携版未进行代码签名，下载后可与发布页的 SHA-256 比对。
-
-图标和内置示例资源已随源码提供。仅修改相应资源时才运行 `scripts/prepare_assets.py` 或 `scripts/make_demo.py <新建的练习稿目录>`。后者会写入示例文件并替换内置样稿，需要本机 Microsoft Word、Office 的 MML2OMML.XSL 及开发依赖。不要把私人文稿目录作为目标。
-
-### 代码位置
-
-| 模块 | 用途 |
-|---|---|
-| `studio/docxio.py`、`formatter.py` | 工作副本、XML 局部调整、内容校验和原子导出 |
-| `studio/analysis.py`、`numbering.py`、`presets.py` | 段落识别、自动序号、样稿分析和 v4 模板迁移 |
-| `studio/recognition.py`、`intake.py`、`media.py`、`assetview.py` | 全文识别、对象级决定、独立图片和安全预览 |
-| `studio/wizard.py`、`inspector.py` | 分步设置模板与工作台样式控件 |
-| `studio/proof.py`、`proofstore.py`、`session.py` | Word 子进程、分页队列、历史记录和用户偏好 |
-| `studio/flow.py`、`wordattrs.py`、`references.py` | 分节版心、图表尺寸、目录和页码同步 |
-| `studio/paper.py`、`sheet.py`、`pagecache.py`、`anchors.py`、`coordinates.py`、`linking.py`、`stage.py` | 混排翻页、文字定位、双侧联动和逐段对照 |
-| `studio/thumbnails.py`、`fragments.py`、`polish.py`、`specimens.py` | 缩略图、公式与图表节选、孤字试排和格式预览 |
-| `studio/app.py`、`navigation.py`、`inspector.py`、`sampling.py`、`review.py`、`visual.py` | 桌面工作台、样式面板、样稿选择、核对和视觉组件 |
-| `studio/coach.py`、`library.py`、`changes.py` | 操作引导、方案预览和相邻两次排版的改动定位 |
-| `studio/captions.py`、`layout_edits.py`、`equations.py`、`mathlayout.py` | 图题、表题、原生公式识别，格式变更与还原检查 |
-| `studio/styles.py`、`updates.py`、`releases.py`、`installer.py` | 风格库、软件更新、发行包核验和退出后安装 |
-| `studio/diagnostics.py`、`scripts/` | 应用自检、真实 Office 验证、压力测试和打包 |
-
-## 发布范围
-
-仓库公开提供当前桌面版源码、自制示例、自动化测试和构建脚本。旧版程序、个人设置、实际测试稿和工作目录不随仓库发布。项目未另行指定开源许可证。第三方组件适用各自的许可，便携包内附第三方许可文本。
+公开仓库收录桌面版源码、模拟示例、测试与构建脚本。项目未另行指定开源许可证。第三方组件各自的许可文本随便携版提供。

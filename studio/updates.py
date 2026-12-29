@@ -9,6 +9,7 @@ from PyQt6.QtCore import QObject, QTimer, QUrl, pyqtSignal
 from PyQt6.QtGui import QDesktopServices
 from PyQt6.QtWidgets import QDialog, QProgressBar, QPlainTextEdit, QMessageBox
 
+from .themes import skin
 from . import VERSION
 from . import installer, releases
 from .visual import box, button, label, line, glyph, Combo, A, GREEN, ORANGE
@@ -226,17 +227,16 @@ class UpdatePanel(QDialog):
         self.bar = QProgressBar()
         self.bar.setFixedHeight(6)
         self.bar.setTextVisible(False)
-        self.bar.setStyleSheet(
-            "QProgressBar{border:none;background:#E7EAF0;border-radius:3px} QProgressBar::chunk{background:#1877ED;border-radius:3px}"
+        skin(
+            self.bar,
+            "QProgressBar{border:none;background:#E7EAF0;border-radius:3px} QProgressBar::chunk{background:#1877ED;border-radius:3px}",
         )
         status.addWidget(self.bar)
         self.notes = QPlainTextEdit()
         self.notes.setReadOnly(True)
         self.notes.setAccessibleName("新版本发布说明")
         self.notes.setFixedHeight(112)
-        self.notes.setStyleSheet(
-            "border:none;background:#F5F6F9;border-radius:9px;padding:7px;font-size:13px;"
-        )
+        skin(self.notes, "border:none;background:#F5F6F9;border-radius:9px;padding:7px;font-size:13px;")
         status.addWidget(self.notes)
         main.addLayout(status)
         main.addWidget(line())
@@ -285,8 +285,9 @@ class UpdatePanel(QDialog):
             "clearing": ("正在取消", "请稍候"),
         }[state]
         self.status.setText(title)
-        self.status.setStyleSheet(
-            "color:" + (ORANGE if state == "failed" else GREEN if state in ("ready", "latest") else A)
+        skin(
+            self.status,
+            "color:" + (ORANGE if state == "failed" else GREEN if state in ("ready", "latest") else A),
         )
         details = u.details
         if state == "latest":

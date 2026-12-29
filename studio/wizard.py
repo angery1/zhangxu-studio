@@ -18,6 +18,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
     QButtonGroup,
 )
+from .themes import skin
 from .visual import (
     box,
     line,
@@ -338,8 +339,9 @@ class TemplateWizard(QDialog):
             item = button("", tip=title)
             item.setFixedSize(149, 41)
             item.setCheckable(True)
-            item.setStyleSheet(
-                "QPushButton{padding:0px;min-height:38px;max-height:38px;border:0;background:transparent;border-radius:10px;} QPushButton:hover{background:#E9EDF3;}QPushButton:checked{background:#E1EEFF;}QPushButton:focus{border:1px solid #7DB7F8;}"
+            skin(
+                item,
+                "QPushButton{padding:0px;min-height:38px;max-height:38px;border:0;background:transparent;border-radius:10px;} QPushButton:hover{background:#E9EDF3;}QPushButton:checked{background:#E1EEFF;}QPushButton:focus{border:1px solid #7DB7F8;}",
             )
             row = box(item, margin=(10, 0, 7, 0), gap=10)
             n = label(str(i + 1))
@@ -362,7 +364,7 @@ class TemplateWizard(QDialog):
         area.addLayout(center, 5)
         heading = box(vertical=True, margin=(16, 0, 16, 2), gap=6)
         self.title = label("", "title")
-        self.title.setStyleSheet("font-weight:650;font-size:22px;")
+        skin(self.title, "font-weight:650;font-size:22px;")
         heading.addWidget(self.title)
         self.desc = note("")
         heading.addWidget(self.desc)
@@ -404,8 +406,9 @@ class TemplateWizard(QDialog):
             card.setSizePolicy(SP.Ignored, SP.Fixed)
             card.setFixedHeight(78)
             card.setCheckable(True)
-            card.setStyleSheet(
-                "QPushButton{padding:0px;min-height:76px;max-height:76px;background:#F5F6F8;border:1px solid transparent;border-radius:12px;}QPushButton:hover{background:#EFF1F5;}QPushButton:checked{background:#F0F6FF;border:1px solid #408FF6;} QPushButton:focus{border:1px solid #408FF6;}"
+            skin(
+                card,
+                "QPushButton{padding:0px;min-height:76px;max-height:76px;background:#F5F6F8;border:1px solid transparent;border-radius:12px;}QPushButton:hover{background:#EFF1F5;}QPushButton:checked{background:#F0F6FF;border:1px solid #408FF6;} QPushButton:focus{border:1px solid #408FF6;}",
             )
             row = box(card, margin=(16, 10, 16, 10), gap=11)
             content = box(vertical=True, gap=3)
@@ -601,10 +604,11 @@ class TemplateWizard(QDialog):
             else:
                 n.setText(str(j + 1))
             color = A if num == j else SUB
-            n.setStyleSheet(
-                f"background:{A if num == j else '#E2F4EC' if visited else '#E8EBEF'};color:{'white' if num == j else SUB};border-radius:11px;font-size:12px;font-weight:600;"
+            skin(
+                n,
+                f"background:{A if num == j else '#E2F4EC' if visited else '#E8EBEF'};color:{'white' if num == j else SUB};border-radius:11px;font-size:12px;font-weight:600;",
             )
-            txt.setStyleSheet(f"color:{color};font-weight:{600 if num == j else 400};font-size:13px")
+            skin(txt, f"color:{color};font-weight:{600 if num == j else 400};font-size:13px")
         self.back.setVisible(num > 0)
         last = num == len(STEPS) - 1
         self.next.setText("保存并选用 " if last else "下一步 ")
@@ -772,7 +776,7 @@ class TemplateWizard(QDialog):
         elif name.casefold() in {n.casefold() for n in self.cfg.profiles}:
             issue = "方案库已有同名模板，请换一个名称。"
         self.error.setText(issue or "模板仅保存在本机，不会覆盖已有方案。")
-        self.error.setStyleSheet("color:" + ("#B55B00" if issue else SUB))
+        skin(self.error, "color:" + ("#B55B00" if issue else SUB))
         self.next.setEnabled(not issue)
         return not issue
 
@@ -789,7 +793,7 @@ class TemplateWizard(QDialog):
             self.profile = from_data(replace(self.draft, name=self.name.text().strip()).data())
         except ValueError as exc:
             self.error.setText(str(exc))
-            self.error.setStyleSheet("color:#B55B00")
+            skin(self.error, "color:#B55B00")
             return
         self.accept()
 

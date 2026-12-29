@@ -81,7 +81,7 @@ def run(folder):
     def tick():
         nonlocal step
         try:
-            if time.perf_counter() - begin > 25:
+            if time.perf_counter() - begin > 45:
                 finish("自检超时，请检查安装目录。")
                 return
             if step == 0 and window.stage.fresh and window.result and not window.tasks:
@@ -351,6 +351,89 @@ def run(folder):
                 ):
                     raise ValueError("练习稿图形或标题统计异常")
                 log["tested"].append("练习稿真实排版")
+                window.open_number_lab()
+                step = 33
+            elif step == 33 and window.intake and not window.tasks:
+                if (
+                    not window.intake.source.number_lab
+                    or window.intake.book.pending
+                    or not window.intake.source.before_pdf
+                ):
+                    raise ValueError("跨章编号练习稿无法打开")
+                window.intake.continue_btn.click()
+                step = 34
+            elif step == 34 and not window._opening and not window.tasks:
+                if not window.source.number_lab or window._proof_info() != ("Word", 3, 3):
+                    raise ValueError("练习稿分页校验失败")
+                from .renumber import preview_catalog
+                from .number_dialog import NumberDialog
+
+                dlg = NumberDialog(window, preview_catalog(window.source, window.result))
+                dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dlg.resize(1100, 720)
+                dlg.show()
+                app.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+                if dlg.submit.isEnabled() or len(dlg.plan.pending) != 1:
+                    raise ValueError("同号表题未要求确认")
+                dlg.grab().save(str(out / "renumber.png"))
+                dlg.shortcuts[1].click()
+                dlg.resolve.click()
+                if not dlg.submit.isEnabled():
+                    raise ValueError("手工指定书签目标失败")
+                dlg.submit.click()
+                window._apply_numbering(dlg.output)
+                dlg.deleteLater()
+                step = 35
+            elif (
+                step == 35
+                and not window._processing
+                and not window.calc_timer.isActive()
+                and window.result_key == window.state.key()
+                and not window.tasks
+                and all(not v.index_timer.isActive() for v in window.stage.views)
+            ):
+                s = window.result.stats
+                log["numbers"] = {k: s[k] for k in ("renumbered", "word_refs", "manual_refs")}
+                if (
+                    list(log["numbers"].values()) != [9, 2, 5]
+                    or not window.stage.fresh
+                    or window.stage.views[1].path.name != "renumber-after.pdf"
+                ):
+                    raise ValueError("原稿与重编号稿不匹配")
+                from shutil import copyfile
+
+                copyfile(window.result.path, out / "numbered.docx")
+                log["numbered_sha256"] = digest(out / "numbered.docx")
+                log["tested"].extend(["跨章同号消歧", "手打引用与书签引用同步"])
+                from .compare import CompareDialog
+
+                idx = next(b.id for b in window.result.blocks if b.number_changes == ("交叉引用",))
+                dlg = CompareDialog(window, window.compared, idx)
+                dlg.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dlg.show()
+                app.sendPostedEvents(None, QEvent.Type.LayoutRequest)
+                dlg.show_diff()
+                if not all(len(h.paper.slice.rect or ()) == 2 for h in dlg.halves):
+                    raise ValueError("引用未准确定位到 PDF")
+                dlg.grab().save(str(out / "focus.png"))
+                dlg.close()
+                dlg.deleteLater()
+                log["tested"].append("聚焦校对与多处编号定位")
+                from .appearance import Appearance
+                from .themes import THEMES, current
+
+                dialog = Appearance(window)
+                dialog.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+                dialog.show()
+                for k in THEMES:
+                    dialog.cards[k].click()
+                    if current() != THEMES[k] or not window.stage.fresh:
+                        raise ValueError("主题切换干扰分页")
+                dialog.reject()
+                dialog.deleteLater()
+                if current() != THEMES[window.cfg.theme]:
+                    raise ValueError("外观取消失败")
+                log["tested"].append("六套工作台外观与撤销")
                 finish()
         except Exception:
             finish(traceback.format_exc())

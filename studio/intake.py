@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 from dataclasses import replace
+from collections import OrderedDict
+from zipfile import ZipFile, BadZipFile
+from time import perf_counter
 from PyQt6.QtCore import Qt, QAbstractListModel, QModelIndex, QTimer, QSize, QRect, pyqtSignal
 from PyQt6.QtGui import QShortcut, QKeySequence, QColor, QPainter
 from PyQt6.QtWidgets import (
@@ -17,6 +20,8 @@ from PyQt6.QtWidgets import (
     QPushButton,
     QStackedWidget,
 )
+from .themes import skin, tone
+from .visual import set_glyph
 from .visual import (
     Segment,
     box,
@@ -93,9 +98,79 @@ class Items(QAbstractListModel):
 
 
 class RowPainter(QStyledItemDelegate):
-    def __init__(self, parent, book):
+    def __init__(self, parent, book, path):
         super().__init__(parent)
         self.book = book
+        self.path = path
+        self.icons = OrderedDict()
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self._visible_icons)
+        self.failed = False
+        parent.verticalScrollBar().valueChanged.connect(self._defer_icons)
+
+    def _defer_icons(self):
+        if self.timer.isActive():
+            self.timer.start(84)
+
+    @staticmethod
+    def _key(asset):
+        return (asset.member, asset.fallback) if asset and (asset.member or asset.fallback) else None
+
+    def _visible_icons(self):
+        # 只在停下滚动后读可见行。每批只打开一次 ZIP，退出本帧即释放。
+        view = self.parent()
+        if not view or not view.isVisible() or not view.model() or self.failed:
+            return
+        data = view.model().entries
+        start = view.indexAt(view.viewport().rect().topLeft()).row()
+        if start < 0:
+            start = 0
+        missing = {}
+        visible = view.viewport().height() // 64 + 2
+        capacity = max(48, visible)
+        for e in data[start : start + visible]:
+            key = self._key(e.asset)
+            if key and key not in self.icons:
+                missing[key] = e.asset
+        if not missing:
+            return
+        try:
+            with ZipFile(self.path) as package:
+                until = perf_counter() + 0.006
+                for key, asset in missing.items():
+                    self.icons[key] = thumbnail(package, asset, QSize(152, 74), small=True)
+                    while len(self.icons) > capacity:
+                        self.icons.popitem(last=False)
+                    if perf_counter() > until:
+                        break
+        except (OSError, BadZipFile, ValueError):
+            self.failed = True
+        view.viewport().update()
+
+    def _draw_icon(self, p, asset, x, y):
+        key = self._key(asset)
+        if not key or self.failed:
+            return
+        image = self.icons.get(key)
+        if image is None:
+            if not self.timer.isActive():
+                self.timer.start(52)
+            return
+        self.icons.move_to_end(key)
+        if image.isNull():
+            p.setPen(QColor(tone(SUB)))
+            p.drawText(QRect(x, y + 10, 82, 43), Qt.AlignmentFlag.AlignCenter, "查看详情")
+            return
+        p.setPen(QColor(tone("#DDE2EB", "line")))
+        p.setBrush(QColor("white"))
+        p.drawRoundedRect(QRect(x, y + 10, 82, 43), 7, 7)
+        size = image.size().scaled(QSize(74, 34), Qt.AspectRatioMode.KeepAspectRatio)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        p.drawPixmap(
+            QRect(x + (82 - size.width()) // 2, y + (64 - size.height()) // 2, size.width(), size.height()),
+            image,
+        )
 
     def sizeHint(self, option, index):
         return QSize(100, 64)
@@ -112,16 +187,16 @@ class RowPainter(QStyledItemDelegate):
         p.setClipRect(r)
         p.setPen(Qt.PenStyle.NoPen)
         if selected or hover:
-            p.setBrush(QColor("#E8F1FF" if selected else "#F5F7F9"))
+            p.setBrush(QColor(tone("#E8F1FF" if selected else "#F5F7F9", "bg")))
             p.drawRoundedRect(r.adjusted(3, 2, -3, -2), 10, 10)
         else:
-            p.fillRect(r.x() + 59, r.bottom(), max(1, r.width() - 76), 1, QColor("#EFF0F3"))
+            p.fillRect(r.x() + 59, r.bottom(), max(1, r.width() - 76), 1, QColor(tone("#EFF0F3", "line")))
         left = r.x() + 14
 
         def text(x, y, width, txt, px=13, color=INK, bold=False, align=Qt.AlignmentFlag.AlignLeft):
             if width < 5:
                 return
-            p.setPen(QColor(color))
+            p.setPen(QColor(tone(color)))
             p.setFont(ui_font(px, 600 if bold else 400))
             p.drawText(
                 QRect(x, r.y() + y, width, 22),
@@ -151,8 +226,12 @@ class RowPainter(QStyledItemDelegate):
         if index.model().group == "heads" and role in HEADINGS:
             n += (int(role[1]) - 1) * min(15, max(6, (r.width() - 235) // 8))
         width = r.width() - n - 17 + r.x()
+        if e.asset and self._key(e.asset) and width >= 344:
+            self._draw_icon(p, e.asset, n, r.y())
+            n += 94
+            width -= 94
         text(n, 8, width, title, 14, A if selected else INK, role in HEADINGS or selected)
-        bar = QColor(ORANGE if todo else A if selected else GREEN if done else SUB)
+        bar = QColor(tone(ORANGE if todo else A if selected else GREEN if done else SUB))
         verdict = (
             field
             + "   ·   "
@@ -247,8 +326,9 @@ class Intake(QWidget):
             b.setMaximumWidth(10000)
             b.setFixedHeight(36)
             b.setCheckable(True)
-            b.setStyleSheet(
-                "QPushButton{background:transparent;border:none;border-radius:8px;} QPushButton:hover{background:#ECEFF3;}QPushButton:checked{background:#E1EDFF;}QPushButton:focus{border:1px solid #75B0F8;}"
+            skin(
+                b,
+                "QPushButton{background:transparent;border:none;border-radius:8px;} QPushButton:hover{background:#ECEFF3;}QPushButton:checked{background:#E1EDFF;}QPushButton:focus{border:1px solid #75B0F8;}",
             )
             l = box(b, False, (10, 0, 10, 0), 8)
             ic = glyph(img, SUB, 16)
@@ -277,7 +357,7 @@ class Intake(QWidget):
         row.addLayout(mid, 1)
         heading = box(margin=(8, 0, 6, 0), gap=6)
         self.heading = label("全文识别", "title")
-        self.heading.setStyleSheet("font-size:20px;font-weight:650")
+        skin(self.heading, "font-size:20px;font-weight:650")
         heading.addWidget(self.heading)
         self.number = label("", "caption")
         heading.addWidget(self.number)
@@ -310,7 +390,7 @@ class Intake(QWidget):
         self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.model = Items(self.book)
         self.view.setModel(self.model)
-        self.delegate = RowPainter(self.view, self.book)
+        self.delegate = RowPainter(self.view, self.book, self.source.snapshot)
         self.view.setItemDelegate(self.delegate)
         self.empty = wrapped("没有找到匹配内容")
         self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -354,7 +434,7 @@ class Intake(QWidget):
             " 确认并进入排版", "arrow", "确认全文并进入排版  Ctrl+Enter", "primary", 17
         )
         self.continue_btn.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-        self.continue_btn.setStyleSheet("min-height:36px; padding:0px 15px")
+        skin(self.continue_btn, "min-height:36px; padding:0px 15px")
         footer.addWidget(self.profile)
         footer.addWidget(self.new)
         footer.addWidget(self.continue_btn)
@@ -717,11 +797,9 @@ class Intake(QWidget):
             ct.setText(f"{book.counts[k]:,}")
             b.setAccessibleName(f"{FILTERS[k][0]}  {ct.text()}")
             c = A if checked else ORANGE if k == "pending" and left else SUB
-            ic.setPixmap(icon(FILTERS[k][1], c, 16).pixmap(16, 16))
-            nm.setStyleSheet(
-                f"color:{A if checked else INK};font-weight:{600 if checked else 400};font-size:13px"
-            )
-            ct.setStyleSheet(f"color:{c};font-size:12px;")
+            set_glyph(ic, FILTERS[k][1], c, 16)
+            skin(nm, f"color:{A if checked else INK};font-weight:{600 if checked else 400};font-size:13px")
+            skin(ct, f"color:{c};font-size:12px;")
         self.undo.setEnabled(bool(book.undo))
         self.redo.setEnabled(bool(book.redo))
         self.previous.setEnabled(bool(left))
@@ -743,9 +821,7 @@ class Intake(QWidget):
         self.note.setText(
             f"{s['paragraphs']:,} 段  ·  {book.counts['levels']} 个分级标题  ·  {book.counts['media']} 个图形   ·   确认后才套用方案"
         )
-        self.state_icon.setPixmap(
-            icon("alert" if left else "check", ORANGE if left else GREEN, 18).pixmap(18, 18)
-        )
+        set_glyph(self.state_icon, "alert" if left else "check", ORANGE if left else GREEN, 18)
         if rows:
             target = next(
                 (i for i, e in enumerate(rows) if e.code == focus), min(max(0, nearest), len(rows) - 1)
@@ -850,8 +926,10 @@ class Intake(QWidget):
             if not e.editable
             else "自动识别"
         )
-        self.verdict.setStyleSheet(
-            "font-size:13px;font-weight:600;color:" + (ORANGE if pending else GREEN if book.decided(e) else A)
+        skin(
+            self.verdict,
+            "font-size:13px;font-weight:600;color:"
+            + (ORANGE if pending else GREEN if book.decided(e) else A),
         )
         self.reason.setText(e.question if pending else obj.reason if obj else b.reason)
         if obj:

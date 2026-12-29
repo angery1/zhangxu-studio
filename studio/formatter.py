@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from copy import deepcopy
+from contextlib import nullcontext
 from dataclasses import dataclass, asdict, replace
 from hashlib import sha256
 from pathlib import Path
@@ -615,6 +616,8 @@ def format_document(
     accepted: set[int] | None = None,
     cache=None,
     parts=None,
+    numbering=None,
+    allow_stale_preview=False,
 ) -> Result:
     """source 是快照，target 必须是新路径。每次预览从同一个原稿开始。"""
     start = time.perf_counter()
@@ -646,9 +649,7 @@ def format_document(
     templates = {}
     deltas = {}
     first_count = 0
-    for i, (b, node) in enumerate(zip(analysis.blocks, analysis.nodes)):
-        if i % 250 == 0:
-            report(35 + int(42 * i / max(1, len(analysis.nodes))), "按规则排版")
+    for b in analysis.blocks:
         if b.kind == "paragraph" and b.table < 0:
             first_count += 1
         if accepted and b.id in accepted:
@@ -685,6 +686,29 @@ def format_document(
             b.review = ""
             if b.kind == "table":
                 skip_tables.add(b.id)
+    numbers = None
+    caption_opts = opts
+    if numbering:
+        from .renumber import execute, StaleNumbering
+
+        report(32, "核对编号与引用目标")
+        try:
+            numbers, summary = execute(analysis, numbering)
+        except StaleNumbering as error:
+            if not allow_stale_preview:
+                raise DocumentError(str(error)) from error
+            summary = {"numbering_invalid": True}
+            analysis.notices.append(str(error))
+        except ValueError as error:
+            raise DocumentError(str(error)) from error
+        analysis.stats.update(summary)
+        for role in ("tabcap", "figcap"):
+            if role in numbering.get("roles", ("tabcap", "figcap")):
+                caption_opts = replace(caption_opts, **{role + "_join": "keep"})
+    for i, (b, node) in enumerate(zip(analysis.blocks, analysis.nodes)):
+        manual = overrides.get(b.id)
+        if i % 250 == 0:
+            report(35 + int(42 * i / max(1, len(analysis.nodes))), "按规则排版")
         if b.skipped or b.locked:
             if b.role == "equation":
                 if b.assets:
@@ -730,7 +754,7 @@ def format_document(
             standard = rule is profile.rules[b.role]
             changes = apply_paragraph(node, b, rule, opts, protected_styles, templates if standard else None)
             if b.role in ("figcap", "tabcap"):
-                caption_layout(node, b, opts, layout_edits, changes)
+                caption_layout(node, b, caption_opts, layout_edits, changes)
             if updated_style:
                 changes.add("段落样式")
                 if b.role not in HEADINGS:
@@ -747,6 +771,18 @@ def format_document(
                 and not b.inline_objects
             ):
                 b.review = b.review or "固定行距不大于字号，文字可能被裁切。"
+    if numbers is not None:
+        for b in analysis.blocks:
+            if b.number_changes:
+                b.modified = (*b.modified, *b.number_changes)
+                b.outcome = (b.number_note + "  " + b.outcome).strip()
+        if summary.get("seq_preserved"):
+            analysis.notices.append(
+                f"按确认调整了 {summary['seq_preserved']} 个独立 SEQ 计数起点，保留原显示值。请在 Word 更新域后复核。"
+            )
+        analysis.notices.append(
+            f"已重排 {summary['renumbered']} 个编号，同步 {summary['word_refs']} 处交叉引用与 {summary['manual_refs']} 处手打引用。已按确认保留 {summary['numbers_kept']} 处。"
+        )
     if opts.widow:
         _pair_last_references(analysis)
     report(78, "核对域和嵌入对象")
@@ -769,7 +805,7 @@ def format_document(
     page_state = tuple(
         tuple(sec.get(W + k) for k in ("top", "bottom", "left", "right")) for sec in root.iter(W + "pgMar")
     )
-    with layout_edits.restored():
+    with layout_edits.restored(), numbers.restored() if numbers is not None else nullcontext():
         after = sizes.check(fingerprint, root, added | inherited_numbering)
     if before != after:
         raise DocumentError("内容保护校验失败，已取消本次输出。原文件未改动。")
@@ -801,7 +837,7 @@ def format_document(
     if added:
         analysis.notices.append(f"已添加 {len(added)} 处 SEQ 题注。请补写题名并在 Word 中核对编号。")
     if stats["fields"]:
-        analysis.notices.append("已保留已有域。定稿前请在 Word 中更新并核对目录、题注和交叉引用。")
+        analysis.notices.append("定稿前请在 Word 中更新并核对目录、题注和交叉引用。")
     report(88, "核对文件部件")
     changed = bool(stats["changed"] or margins or added)
     if parts is not None and changed:

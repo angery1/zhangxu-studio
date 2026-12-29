@@ -28,7 +28,8 @@ class _Boxes:
 class TextCoordinates:
     """限制同时打开的文字页为一页。缺库、旋转、非标准坐标或文字差异回退到 Qt。"""
 
-    def __init__(self, qt, path):
+    def __init__(self, qt, path, sizes=None):
+        self.sizes = sizes
         self.qt = qt
         self.doc = self.page = self.text = None
         self.number = -1
@@ -59,6 +60,8 @@ class TextCoordinates:
             self.doc = None
 
     def pagePointSize(self, page):
+        if self.sizes is not None:
+            return self.sizes[page]
         return self.size if page == self.number else self.qt.pagePointSize(page)
 
     def getAllText(self, page):
@@ -68,9 +71,13 @@ class TextCoordinates:
             return raw
         try:
             self.page = self.doc[page]
-            self.size = self.qt.pagePointSize(page)
+            self.size = self.pagePointSize(page)
             w, h = self.page.get_size()
-            if self.page.get_rotation() or abs(w - self.size.width()) > 0.01 or abs(h - self.size.height()) > 0.01:
+            if (
+                self.page.get_rotation()
+                or abs(w - self.size.width()) > 0.01
+                or abs(h - self.size.height()) > 0.01
+            ):
                 return raw
             self.text = self.page.get_textpage()
             value = raw.text()
@@ -83,6 +90,37 @@ class TextCoordinates:
         except Exception:
             self.close()
         return raw
+
+    def textArea(self, page, start, length):
+        """定位正文只要外框。轴对齐时先合并 PDF 矩形，再转换两个角。
+        表格仍逐格读边界。过小或倒置的框交回原路径，避免整数取整时改变合并结果。
+        """
+        if page == self.number and length > 0:
+            try:
+                count = self.text.count_rects(start, length)
+                if count:
+                    read = self.text.get_rect
+                    left, bottom, right, top = read(0)
+                    if right - left < 1.5 and top - bottom < 1.5 or right < left or top < bottom:
+                        return self.getSelectionAtIndex(page, start, length).boundingRectangle()
+                    for i in range(1, count):
+                        x0, y0, x1, y1 = read(i)
+                        if x1 - x0 < 1.5 and y1 - y0 < 1.5 or x1 < x0 or y1 < y0:
+                            return self.getSelectionAtIndex(page, start, length).boundingRectangle()
+                        if x0 < left:
+                            left = x0
+                        if x1 > right:
+                            right = x1
+                        if y0 < bottom:
+                            bottom = y0
+                        if y1 > top:
+                            top = y1
+                    x, y = self.convert(left, top)
+                    end_x, end_y = self.convert(right, bottom)
+                    return QRectF(x, y, end_x - x, end_y - y)
+            except Exception:
+                self._release()
+        return self.qt.getSelectionAtIndex(page, start, length).boundingRectangle()
 
     def getSelectionAtIndex(self, page, start, length):
         if page == self.number and length > 0:

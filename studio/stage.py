@@ -18,6 +18,8 @@ from PyQt6.QtWidgets import (
     QAbstractSpinBox,
 )
 
+from .themes import skin, tone
+from .visual import set_glyph
 from .changes import compute_target, readable_delta, Revision
 from .navigation import Blocks, draw_text, fill_round
 from .paper import Paper
@@ -34,7 +36,6 @@ from .visual import (
     CheckRow,
     glyph,
     icon,
-    pixmap,
     line,
     setname,
     A,
@@ -194,7 +195,7 @@ class ComparisonDelegate(QStyledItemDelegate):
             p.setPen(Qt.PenStyle.NoPen)
             p.drawRoundedRect(r.adjusted(w // 2 + 3, 39, -6, -34), 7, 7)
         if selected or hover:
-            p.setPen(QPen(QColor(A if selected else "#C1D4EA"), 1.6 if selected else 1))
+            p.setPen(QPen(QColor(tone(A if selected else "#C1D4EA")), 1.6 if selected else 1))
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawRoundedRect(r, 12, 12)
         status, tint, surface = (
@@ -225,7 +226,7 @@ class ComparisonDelegate(QStyledItemDelegate):
         pill = QRect(x + w - 77, y + 9, 61, 21)
         fill_round(p, pill, surface, 10)
         draw_text(p, pill, status, 11, tint, 600, ALIGN.AlignHCenter)
-        p.setPen(QPen(QColor("#EAECF0"), 1))
+        p.setPen(QPen(QColor(tone("#EAECF0", "line")), 1))
         p.drawLine(x + 15, y + 38, x + w - 15, y + 38)
         p.drawLine(x + w // 2, y + 46, x + w // 2, y + r.height() - 40)
         if gallery:
@@ -282,17 +283,17 @@ class ComparisonDelegate(QStyledItemDelegate):
                 values.get("align"), ALIGN.AlignLeft
             )
             color = values.get("color") or "auto"
-            tone = (
+            sample_tone = (
                 "#" + color if len(color) == 6 and all(c in "0123456789ABCDEFabcdef" for c in color) else INK
             )
-            if QColor(tone).lightness() > 216:
-                tone = SUB
+            if QColor(sample_tone).lightness() > 216:
+                sample_tone = SUB
             draw_text(
                 p,
                 QRect(left, y + 62, cell, 30),
-                b.caption_text if i and b.caption_text else sample,
+                b.after_display if i and (b.number_text or b.caption_text) else sample,
                 14,
-                tone,
+                sample_tone,
                 align=align,
                 font=f,
             )
@@ -619,6 +620,7 @@ class CompareStage(QWidget):
             bar.addWidget(num)
             col.addLayout(bar)
             view = Paper()
+            view.formatted = bool(i)
             view.scrolled.connect(lambda pg, y, x, side=i: self._scroll(side, pg, y, x))
             view.selected.connect(lambda idx, side=i: self._page_click(side, idx))
             view.zoomed.connect(self.change_zoom)
@@ -683,8 +685,9 @@ class CompareStage(QWidget):
         self.page.setFixedWidth(44)
         self.page.setAlignment(ALIGN.AlignCenter)
         self.page.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self.page.setStyleSheet(
-            "min-height:25px;max-height:25px;padding:0 3px;background:#FAFAFD;border:1px solid #DDE1E9;"
+        skin(
+            self.page,
+            "min-height:25px;max-height:25px;padding:0 3px;background:#FAFAFD;border:1px solid #DDE1E9;",
         )
         self.page.setAccessibleName("跳至页码")
         self.page.valueChanged.connect(lambda n: self.go(n - 1))
@@ -724,7 +727,7 @@ class CompareStage(QWidget):
         self.intro = QWidget()
         wrapper = box(self.intro, margin=(12, 0, 12, 10))
         card = setname(QFrame(), "lesson")
-        card.setStyleSheet("QFrame#lesson {background:#F8FBFF;border:1px solid #CEDEF2;border-radius:10px;}")
+        skin(card, "QFrame#lesson {background:#F8FBFF;border:1px solid #CEDEF2;border-radius:10px;}")
         row = box(card, margin=(12, 5, 5, 5), gap=8)
         row.addWidget(glyph("read", A, 18))
         row.addWidget(label("用示例学排版", "captionDark"))
@@ -733,6 +736,8 @@ class CompareStage(QWidget):
         row.addStretch(1)
         self.practice = button("识别练习", "file", "打开混排示例，练习六级标题和图片公式核对", "link", 15, A)
         row.addWidget(self.practice)
+        self.practice_numbers = button("编号练习", "numbers", "第二章的表1如何改成表2-1", "link", 15, A)
+        row.addWidget(self.practice_numbers)
         self.start_intro = button("开始引导", "arrow", "查看七步操作教程  Shift+F1", "link", 15, A)
         self.start_intro.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.start_intro.clicked.connect(self.begin_tour)
@@ -748,7 +753,7 @@ class CompareStage(QWidget):
         self.recent_bar = QWidget()
         pad = box(self.recent_bar, margin=(11, 2, 11, 6))
         card = setname(QFrame(), "revision")
-        card.setStyleSheet("QFrame#revision{background:#FFFFFF;border:1px solid #C6DDF6;border-radius:10px;}")
+        skin(card, "QFrame#revision{background:#FFFFFF;border:1px solid #C6DDF6;border-radius:10px;}")
         row = box(card, margin=(11, 3, 5, 3), gap=4)
         row.addWidget(glyph("changes", A, 16))
         self.recent_label = ElidedLabel("", "captionDark")
@@ -886,15 +891,13 @@ class CompareStage(QWidget):
         self.details.view.viewport().update()
         title = self.titles[1]
         title.setText("上次分页" if self.stale else "排版后")
-        title.setStyleSheet("color:" + ORANGE + ";" if self.stale else "")
+        skin(title, "color:" + ORANGE + ";" if self.stale else "")
         tip = (
             "当前页仍显示上一次生成的结果。逐段视图可先检查本次修改。" if self.stale else "当前排版副本的分页"
         )
         title.setToolTip(tip)
         self.after_symbol.setToolTip(tip)
-        self.after_symbol.setPixmap(
-            pixmap("alert" if self.stale else "check", ORANGE if self.stale else GREEN, 15)
-        )
+        set_glyph(self.after_symbol, "alert" if self.stale else "check", ORANGE if self.stale else GREEN, 15)
 
     def invalidate(self):
         self.stop_pulse()
@@ -958,7 +961,7 @@ class CompareStage(QWidget):
             "loading": ("refresh", A),
             "ok": ("check", GREEN),
         }.get(kind, ("info", SUB))
-        self.status_icon.setPixmap(pixmap(glyph_name, color, 15))
+        set_glyph(self.status_icon, glyph_name, color, 15)
         self.proof.setText(
             "取消分页"
             if self.busy
@@ -1039,7 +1042,8 @@ class CompareStage(QWidget):
         self.sync.setFixedWidth(63 if self.width() >= 748 else 29)
         self.marks.setText(" 标记改动" if self.width() >= 748 else "")
         self.marks.setFixedWidth(86 if self.width() >= 748 else 29)
-        self.intro_note.setVisible(self.width() >= 675)
+        self.intro_note.setVisible(self.width() >= 757)
+        self.practice_numbers.setVisible(self.width() >= 525)
         self.recent_detail.setVisible(self.width() >= 495)
         self.segment.setMinimumWidth(178 if tiny else 212)
         self.segment.buttons["split"].setIcon(

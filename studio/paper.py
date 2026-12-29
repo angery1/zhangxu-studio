@@ -11,6 +11,7 @@ from PyQt6.QtGui import QColor, QPainter, QPalette
 from PyQt6.QtPdf import QPdfDocument, QPdfLinkModel
 from PyQt6.QtWidgets import QAbstractScrollArea, QFrame
 
+from .themes import skin, tone
 from .visual import A, ALIGN, CANVAS, MUTE, ui_font
 
 
@@ -39,20 +40,22 @@ class Paper(QAbstractScrollArea):
     def __init__(self):
         super().__init__()
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setStyleSheet("QAbstractScrollArea {background:#EBEDF0;} QScrollBar {background:#EBEDF0;}")
+        skin(self, "QAbstractScrollArea {background:#EBEDF0;} QScrollBar {background:#EBEDF0;}")
         self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.setSizeAdjustPolicy(QAbstractScrollArea.SizeAdjustPolicy.AdjustIgnored)
         self.setMinimumWidth(120)
         self.viewport().setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         pal = self.viewport().palette()
-        pal.setColor(QPalette.ColorRole.Window, QColor(CANVAS))
+        self.viewport()._studio_canvas = True
+        pal.setColor(QPalette.ColorRole.Window, QColor(tone(CANVAS, "bg")))
         self.viewport().setPalette(pal)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.doc = None
         self.path = None
         self.current = -1
+        self.formatted = False
         self.mark = False
         self.flashes = frozenset()
         self.strength = 0.0
@@ -119,7 +122,7 @@ class Paper(QAbstractScrollArea):
     def completed_index(self):
         # 只交接已经完整建立、未换过识别结果的索引，不在后台另存历史文稿。
         if self._index_stamp and self.doc and self._index_page == self.num_pages:
-            return self._index_stamp, self.anchor
+            return self._index_stamp, self.anchor, self.widths, self.heights
 
     def load(self, path, blocks, completed=None):
         if path == self.path and self.doc:
@@ -136,9 +139,6 @@ class Paper(QAbstractScrollArea):
             raise ValueError("无法读取分页文件。请刷新预览。")
         self.path = path
         self.link_model.setDocument(self.doc)
-        sizes = [self.doc.pagePointSize(i) for i in range(self.num_pages)]
-        self.widths = [max(1, v.width()) for v in sizes]
-        self.heights = [max(1, v.height()) for v in sizes]
         # 相同路径和相同页数都不足以复用坐标。只在本次确认产生了同一组块、
         # PDF 字节逐一相符、旧索引完整时交接坐标，仍正常加载本次的 PDF 和链接。
         try:
@@ -150,18 +150,23 @@ class Paper(QAbstractScrollArea):
             and self._index_stamp
             and completed[0] == self._index_stamp
             and completed[1].blocks is blocks
-            and len(completed[1].pages) == self.num_pages
+            and len(completed) == 4
+            and len(completed[1].pages) == len(completed[2]) == len(completed[3]) == self.num_pages
         ):
             self.anchor = completed[1]
+            self.widths, self.heights = completed[2:]
             self._index_page = self.num_pages
             self.relayout(old)
             self.indexed.emit()
             return
-        self.anchor = AnchorMap(blocks, self.doc)
+        sizes = [self.doc.pagePointSize(i) for i in range(self.num_pages)]
+        self.widths = [max(1, v.width()) for v in sizes]
+        self.heights = [max(1, v.height()) for v in sizes]
+        self.anchor = AnchorMap(blocks, self.doc, formatted=self.formatted)
         self._index_page = 0
         self.relayout(old)
         if self.num_pages >= 8:
-            self._coordinates = TextCoordinates(self.doc, path)
+            self._coordinates = TextCoordinates(self.doc, path, sizes)
         if not self.index_paused:
             self.index_timer.start()
         self._index()
@@ -267,7 +272,9 @@ class Paper(QAbstractScrollArea):
             self.canvas_width = max(self.canvas_width, pw * scale + self.PAD * 2)
             top += advance
         # 尾页为横页时也应能输入它的页码并让它完整停靠。
-        total = max(self.page_tops[-1] + self.heights[-1] * self.page_scales[-1] + self.PAD, self.slots[-1] + h)
+        total = max(
+            self.page_tops[-1] + self.heights[-1] * self.page_scales[-1] + self.PAD, self.slots[-1] + h
+        )
         self.verticalScrollBar().setPageStep(max(1, h if self.mode == "fit" else h - 10))
         self.verticalScrollBar().setRange(0, max(0, round(total) - h))
         self.horizontalScrollBar().setRange(0, max(0, round(self.canvas_width) - w))
@@ -308,6 +315,7 @@ class Paper(QAbstractScrollArea):
         key = (page, output.width(), output.height())
         img = self.cache.image(key)
         if img is None:
+            self.cache.reserve(key, output.width() * output.height() * 4)
             img = self.doc.render(page, output)
             self.cache.store(key, img)
         return img
@@ -338,10 +346,10 @@ class Paper(QAbstractScrollArea):
 
     def paintEvent(self, event):
         p = QPainter(self.viewport())
-        p.fillRect(self.viewport().rect(), QColor(CANVAS))
+        p.fillRect(self.viewport().rect(), QColor(tone(CANVAS, "bg")))
         if not self.num_pages:
             p.setFont(ui_font(13))
-            p.setPen(QColor(MUTE))
+            p.setPen(QColor(tone(MUTE)))
             p.drawText(self.viewport().rect(), ALIGN.AlignCenter, "暂未生成页面")
             return
         p.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
@@ -360,18 +368,18 @@ class Paper(QAbstractScrollArea):
             if not img.isNull():
                 p.drawImage(r, img)
             else:
-                p.setPen(QColor(MUTE))
+                p.setPen(QColor(tone(MUTE)))
                 p.drawText(r, ALIGN.AlignCenter, "此页无法渲染")
             p.setPen(Qt.PenStyle.NoPen)
             scale = self.page_scales[page]
             if self.hover_link and self.hover_link[0] == page:
                 rect = self.hover_link[1]
                 target = QRectF(r.topLeft() + rect.topLeft() * scale, rect.size() * scale)
-                tint = QColor(A)
+                tint = QColor(tone(A))
                 tint.setAlpha(32)
                 p.setBrush(tint)
                 p.drawRoundedRect(target.adjusted(-1, -1, 1, 1), 3, 3)
-                p.fillRect(QRectF(target.left(), target.bottom(), target.width(), 1.0), QColor(A))
+                p.fillRect(QRectF(target.left(), target.bottom(), target.width(), 1.0), QColor(tone(A)))
             for idx, bbox in self.anchor.pages.get(page, {}).items():
                 is_sel = idx == self.current
                 flash = self.strength if idx in self.flashes else 0.0
@@ -384,12 +392,16 @@ class Paper(QAbstractScrollArea):
                 if is_sel or flash:
                     p.setBrush(QColor(0, 122, 245, int((34 if is_sel else 0) + 62 * flash)))
                     spread = 1.8 * flash
-                    p.drawRoundedRect(target.adjusted(-3 - spread, -2 - spread, 3 + spread, 2 + spread), 3.0, 3.0)
-                marker = QColor(A if is_sel or flash else "#35A588")
+                    p.drawRoundedRect(
+                        target.adjusted(-3 - spread, -2 - spread, 3 + spread, 2 + spread), 3.0, 3.0
+                    )
+                marker = QColor(tone(A if is_sel or flash else "#35A588"))
                 if not is_sel and not self.mark:
                     marker.setAlphaF(flash)
                 p.setBrush(marker)
-                p.drawRoundedRect(QRectF(r.left() + 6, target.top() - 1, 3, max(7, target.height() + 2)), 1.4, 1.4)
+                p.drawRoundedRect(
+                    QRectF(r.left() + 6, target.top() - 1, 3, max(7, target.height() + 2)), 1.4, 1.4
+                )
 
     def go_block(self, idx, nearest=False):
         self.current = idx
@@ -552,7 +564,12 @@ class Paper(QAbstractScrollArea):
                     tip = f"跳到第 {link[2] + 1} 页 · Alt+← 返回"
                 elif changed >= 0:
                     b = self.anchor.blocks[changed]
-                    tip = LABELS[b.role] + "  ·  " + (b.outcome or "、".join(b.modified)) + "\n单击查看这段的设置"
+                    tip = (
+                        LABELS[b.role]
+                        + "  ·  "
+                        + (b.outcome or "、".join(b.modified))
+                        + "\n单击查看这段的设置"
+                    )
                 self.viewport().setToolTip(tip)
                 self.viewport().update()
             self.viewport().setCursor(

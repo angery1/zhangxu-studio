@@ -25,6 +25,8 @@ from PyQt6.QtWidgets import (
     QCheckBox,
 )
 
+from .themes import tone, apply_theme, current, mix
+
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "resources"
 A = "#086ADB"
@@ -43,6 +45,8 @@ SP = QSizePolicy.Policy
 
 # Stroke paths are drawn on a 24-unit grid and rasterised at the device scale.
 PATHS = {
+    "numbers": "M9 3 5 21M19 3l-4 18M3 9h18M2 15h18",
+    "palette": "M12 3a9 9 0 1 0 0 18h1.2c2 0 2.5-1.9 1.3-3.3-1.1-1.3-.2-3.2 1.5-3.2h2.4A2.6 2.6 0 0 0 21 12a9 9 0 0 0-9-9ZM6.4 11a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0M10.3 7.6a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0M15.3 9a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0",
     "download": "M12 3V15 M7 10L12 15L17 10 M4 15V19Q4 21 6 21H18Q20 21 20 19V15",
     "read": "M12 6Q7 2 2 5V19Q7 16 12 20Q17 16 22 19V5Q17 2 12 6V20 M5.3 9Q7.2 8 9 9 M15 9Q17 8 18.7 9",
     "library": "M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z",
@@ -139,7 +143,7 @@ def svg_bytes(name, color=SUB, stroke=1.8):
 
 @lru_cache(maxsize=170)
 def pixmap(name, color=SUB, size=18, scale=2):
-    renderer = QSvgRenderer(QByteArray(svg_bytes(name, color)))
+    renderer = QSvgRenderer(QByteArray(svg_bytes(name, tone(color))))
     pix = QPixmap(size * scale, size * scale)
     pix.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pix)
@@ -150,12 +154,16 @@ def pixmap(name, color=SUB, size=18, scale=2):
     return pix
 
 
+_icon_specs = {}
+
+
 @lru_cache(maxsize=120)
 def icon(name, color=SUB, size=18):
     v = QIcon(pixmap(name, color, size))
     if name != "logo":
         v.addPixmap(pixmap(name, A, size), QIcon.Mode.Normal, QIcon.State.On)
         v.addPixmap(pixmap(name, "#B8BCC4", size), QIcon.Mode.Disabled)
+    _icon_specs[v.cacheKey()] = (name, color, size)
     return v
 
 
@@ -198,9 +206,14 @@ def label(text="", kind="regular", tip=None):
     return w
 
 
+def set_glyph(w, name, color=SUB, size=18):
+    w._studio_glyph = (name, color, size)
+    w.setPixmap(pixmap(name, color, size))
+
+
 def glyph(name, color=SUB, size=18):
     w = QLabel()
-    w.setPixmap(pixmap(name, color, size))
+    set_glyph(w, name, color, size)
     w.setFixedSize(size, size)
     return w
 
@@ -304,8 +317,8 @@ class Segment(QFrame):
         p.drawRoundedRect(r.adjusted(-0.6, 0.7, 0.6, 2), 8, 8)
         p.setBrush(QColor(28, 36, 49, 8))
         p.drawRoundedRect(r.adjusted(-1, -0.5, 1, 1.5), 8, 8)
-        p.setPen(QColor("#F9FAFC"))
-        p.setBrush(QColor("#FFFFFF"))
+        p.setPen(QColor(tone("#F9FAFC", "line")))
+        p.setBrush(QColor(mix(current().control, current().quiet, 26) if current().dark else current().paper))
         p.drawRoundedRect(r, 7, 7)
 
     def set(self, key):
@@ -358,9 +371,9 @@ class Switch(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
         if self.hasFocus():
-            p.setBrush(QColor("#C5DEFF"))
+            p.setBrush(QColor(tone("#C5DEFF", "bg")))
             p.drawRoundedRect(QRectF(0, 0, 34, 22), 11, 11)
-        p.setBrush(QColor(A if self.isChecked() else "#BFC3CB"))
+        p.setBrush(QColor(current().action if self.isChecked() else tone("#BFC3CB", "bg")))
         p.drawRoundedRect(QRectF(1, 2, 32, 18), 9, 9)
         p.setBrush(QColor(0, 0, 0, 27))
         p.drawEllipse(QRectF(2.3 + self._position * 14, 4.4, 15.4, 15.4))
@@ -469,25 +482,7 @@ def init_ui(app: QApplication):
     )
     app.setFont(ui_font(14))
     app.setWindowIcon(icon("logo", size=48))
-    from PyQt6.QtGui import QPalette
-
-    pal = app.palette()
-    for key, color in [
-        ("Window", SURFACE),
-        ("WindowText", INK),
-        ("Base", SURFACE),
-        ("Text", INK),
-        ("ButtonText", INK),
-        ("Button", SURFACE),
-        ("Highlight", A),
-        ("HighlightedText", SURFACE),
-        ("ToolTipBase", SURFACE),
-        ("ToolTipText", INK),
-        ("PlaceholderText", MUTE),
-    ]:
-        pal.setColor(getattr(QPalette.ColorRole, key), QColor(color))
-    app.setPalette(pal)
-    app.setStyleSheet(STYLE.replace("@FONT@", FAMILY).replace("@ASSETS@", ASSETS.as_posix()))
+    apply_theme(app, force=True)
 
 
 STYLE = """
@@ -544,6 +539,9 @@ QPushButton::menu-indicator {width:0px;height:0px;}
 QFrame#segment {background:#F0F1F3;border-radius:10px;}
 QWidget#left QFrame#segment {background:#E8EAEF;}
 QFrame#stageSegment {background:#DFE2E7;border-radius:10px;}
+QPushButton#candidate {background:#FFFFFF; border:1px solid #E1E5EB; border-radius:8px; padding:0 10px; text-align:left; font-size:12px; color:#333946;}
+QPushButton#candidate:hover {background:#EFF6FF; border-color:#ADCDF5;}
+QPushButton#candidate:checked {background:#E2EFFF; border-color:#087BFF; color:#0457B4;}
 QPushButton#choice {font-size:13px;font-weight:500;color:#525862;background:transparent;border-radius:7px;
  padding:0 4px;min-height:26px;max-height:26px;}
 QPushButton#choice:hover {background:rgba(255,255,255,105);color:#222528;}

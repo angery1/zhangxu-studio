@@ -14,6 +14,7 @@ import tempfile
 import time
 from zipfile import ZipFile
 
+from PyQt6 import sip
 from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal, QProcess
 
 from .docxio import snapshot, atomic_output, digest, DocumentError
@@ -64,6 +65,7 @@ class Settings:
         self.maximized = True
         self.show_intro = True
         self.reduce_motion = False
+        self.theme = "porcelain"
         self._load_legacy()
         if self.path.exists():
             try:
@@ -78,6 +80,9 @@ class Settings:
                 self.sizes = d.get("sizes", [])
                 self.show_intro = bool(d.get("show_intro", True))
                 self.reduce_motion = bool(d.get("reduce_motion", False))
+                from .themes import valid_theme
+
+                self.theme = valid_theme(d.get("theme"))
                 if d.get("update_mode") in ("notify", "install"):
                     self.update_mode = d["update_mode"]
                 if isinstance(d.get("update_checked"), int) and 0 < d["update_checked"] <= time.time():
@@ -177,6 +182,7 @@ class Settings:
             "maximized": self.maximized,
             "show_intro": self.show_intro,
             "reduce_motion": self.reduce_motion,
+            "theme": self.theme,
             "sizes": self.sizes,
             "custom": [v.data() for v in self.custom.values()],
             "styles": [style_data(name, *definition) for name, definition in self.styles.items()],
@@ -196,6 +202,7 @@ class State:
     local: dict = field(default_factory=dict)
     media: dict = field(default_factory=dict)
     accepted: set = field(default_factory=set)
+    numbering: dict = field(default_factory=dict)
 
     def recipe(self):
         return {
@@ -205,6 +212,7 @@ class State:
             "local": deepcopy(self.local),
             "media": self.media.copy(),
             "accepted": sorted(self.accepted),
+            "numbering": deepcopy(self.numbering),
         }
 
     @classmethod
@@ -237,7 +245,15 @@ class State:
             i, _, j = str(key).partition(":")
             if value in CHOICES:
                 media[f"{idx(i)}:{idx(j)}"] = value
-        return cls(profile, overrides, kept, local, media, {idx(i) for i in raw.get("accepted", [])})
+        state = cls(profile, overrides, kept, local, media, {idx(i) for i in raw.get("accepted", [])})
+        if raw.get("numbering"):
+            from .renumber import settings
+
+            cfg = raw["numbering"]
+            if not isinstance(cfg, dict) or not cfg.get("stamp"):
+                raise ValueError("缺少编号表标识")
+            state.numbering = settings(**cfg)
+        return state
 
     def key(self):
         # JSON 的 12 和 12.0 表示同一个 Word 字号。统一后，读取旧方案不会使预览缓存失效。
@@ -256,6 +272,8 @@ class State:
             self.media,
             sorted(self.accepted),
         ]
+        if self.numbering:
+            obj.append(self.numbering)
         return sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode("utf8")).hexdigest()
 
 
@@ -322,11 +340,17 @@ class Source:
     revision: int = 0
 
     @property
+    def number_lab(self):
+        return self.demo and self.original == ASSETS / "renumber.docx"
+
+    @property
     def exercise(self):
-        return self.demo and self.original == ASSETS / "exercise.docx"
+        return self.number_lab or (self.demo and self.original == ASSETS / "exercise.docx")
 
     @property
     def title(self):
+        if self.number_lab:
+            return "跨章编号与手打引用.docx"
         if self.exercise:
             return "混合图形与无样式标题.docx"
         return "低轨星座协同观测方法研究.docx" if self.demo else self.original.name
@@ -365,12 +389,18 @@ def exercise_pdf(source, output_digest=None):
     if not source.exercise:
         return
     try:
-        values = json.loads((ASSETS / "exercise.json").read_text(encoding="utf8"))
-        if source.fingerprint != values["exercise.docx"]:
+        sample = "renumber" if source.number_lab else "exercise"
+        values = json.loads((ASSETS / (sample + ".json")).read_text(encoding="utf8"))
+        if source.fingerprint != values[sample + ".docx"]:
             return
-        if output_digest is not None and values["output"] != output_digest:
+        if output_digest is None:
+            key = sample + "-before.pdf"
+        elif output_digest == values["output"]:
+            key = sample + "-after.pdf"
+        elif source.number_lab and output_digest == values.get("layout"):
+            key = sample + "-layout.pdf"
+        else:
             return
-        key = "exercise-after.pdf" if output_digest is not None else "exercise-before.pdf"
         pdf = ASSETS / key
         if digest(pdf) == values[key]:
             return pdf
@@ -423,6 +453,8 @@ def calculate(source, target, state, progress, *, previous=None):
         accepted=state.accepted,
         cache=source.plan,
         parts=source.parts,
+        numbering=state.numbering,
+        allow_stale_preview=True,
     )
     if not result.proof_key:
         result.proof_key = digest(target)
@@ -533,11 +565,13 @@ class ProofPool(QObject):
             self._ended(proc, 1)
 
     def _ended(self, proc, code):
-        if proc not in self.hosts:
+        if sip.isdeleted(self) or proc not in self.hosts:
             return
         if self.idle and self.idle[0] is proc:
             self.idle = None
         request = self.hosts.pop(proc)
+        if sip.isdeleted(proc):
+            return
         proc.deleteLater()
         if request and not request.done:
             request.read_events(exiting=True)
@@ -557,10 +591,26 @@ class ProofPool(QObject):
                 (root / "stop").touch()
             except OSError:
                 pass
-            QTimer.singleShot(20000, lambda: self._stop_if_running(proc))
+            self._schedule_stop(proc)
+
+    def _schedule_stop(self, proc, *, exporting=False):
+        # QProcess 退出时一起销毁看门计时器，不让每次切换文稿留下一个长寿命闭包。
+        # Word 正在同步生成 PDF 时无法在方法中途响应 stop，给它正常关闭文档的时间。
+        if proc not in self.hosts or sip.isdeleted(proc):
+            return
+        if getattr(proc, "_stop_deadline", None) is not None:
+            return
+        timer = proc._stop_deadline = QTimer(proc)
+        timer.setSingleShot(True)
+        timer.timeout.connect(lambda: self._stop_if_running(proc))
+        timer.start(90000 if exporting else 20000)
 
     def _stop_if_running(self, proc):
-        if proc in self.hosts and proc.state() != QProcess.ProcessState.NotRunning:
+        if (
+            proc in self.hosts
+            and not sip.isdeleted(proc)
+            and proc.state() != QProcess.ProcessState.NotRunning
+        ):
             proc.kill()
 
     def shutdown(self):
@@ -588,6 +638,7 @@ class ProofProcess(QObject):
         self.engine = ""
         self.error = ""
         self.cancelled = False
+        self.word_running = False
         self.complete = set()
         self.line_no = 0
         self.done = False
@@ -615,6 +666,8 @@ class ProofProcess(QObject):
             for s in lines[self.line_no :]:
                 event = json.loads(s)
                 self.line_no += 1
+                if "owned_pid" in event:
+                    self.word_running = True
                 if "phase" in event:
                     self.phase.emit(event["phase"])
                 if "error" in event:
@@ -660,5 +713,4 @@ class ProofProcess(QObject):
         except OSError:
             pass
         self.deadline.stop()
-        pool, proc = self.pool, self.proc
-        QTimer.singleShot(20000, lambda: pool._stop_if_running(proc))
+        self.pool._schedule_stop(self.proc, exporting=self.word_running)

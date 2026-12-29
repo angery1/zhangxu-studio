@@ -172,7 +172,8 @@ def test_unexpected_members_never_extracted(tmp_path, name):
 def package(tmp_path, monkeypatch):
     app = tmp_path / NAME
     stamp = tiny_tree(app, VERSION)
-    payload, store = data(binary=fake_zip(tmp_path))
+    future = f"{int(VERSION.split('.')[0]) + 1}.0.0"
+    payload, store = data(v=future, binary=fake_zip(tmp_path, number=future))
     release = rel.parse(payload, VERSION)
     monkeypatch.setattr(rel, "_open", lambda url: BytesIO(store[url]))
     return app, release, stamp

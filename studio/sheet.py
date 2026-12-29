@@ -6,6 +6,7 @@ from math import ceil
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QImage, QPainter
 
+from .themes import tone
 from .visual import CANVAS
 
 
@@ -34,7 +35,7 @@ def _edges(w, h, dx, dy, ratio):
         strip = QImage(a, b, QImage.Format.Format_RGB32)
         if strip.isNull():
             return ()
-        strip.fill(QColor(CANVAS))
+        strip.fill(QColor(tone(CANVAS, "bg")))
         painter = QPainter(strip)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.translate(-x, -y)

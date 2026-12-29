@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
     QStyle,
     QWidget,
 )
+from .themes import skin, tone
 from .presets import (
     LABELS,
     HEADINGS,
@@ -102,7 +103,7 @@ class RuleRow(QWidget):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         w = self.width()
         p.fillRect(self.rect(), QColor("#F7F8FC" if self.underMouse() else "#FFFFFF"))
-        p.setPen(QPen(QColor("#E9ECF2"), 1))
+        p.setPen(QPen(QColor(tone("#E9ECF2", "line")), 1))
         p.drawLine(8, 59, w - 8, 59)
         rule = self.rule
         left = 90 if w > 435 else 82
@@ -262,16 +263,17 @@ class StyleFact(QWidget):
         if not r:
             return
         p = QPainter(self)
+        p.fillRect(self.rect(), QColor("white"))
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing)
         typeset_text(
             p, QRectF(0, 5, self.width(), 19), LABELS[self.key], ui_font(12, 500), SUB, ALIGN.AlignLeft
         )
         if r.enabled:
-            tone = "#" + r.color if r.color not in ("auto", "keep") else INK
+            ink = "#" + r.color if r.color not in ("auto", "keep") else INK
             font = typeface(
                 r.cn, r.en, int(max(16, min(25, r.size * 1.38))), r.bold == "on", r.italic == "on"
             )
-            typeset_text(p, QRectF(0, 22, self.width(), 34), SAMPLES[self.key], font, tone, ALIGN.AlignLeft)
+            typeset_text(p, QRectF(0, 22, self.width(), 34), SAMPLES[self.key], font, ink, ALIGN.AlignLeft)
             parts = rule_info(r)
             desc = f"{r.cn or '原字体'}  ·  {pretty_size(r.size)}  ·  {parts[1].split('  ·  ')[1]}"
             typeset_text(p, QRectF(0, 55, self.width(), 21), desc, ui_font(12), SUB, ALIGN.AlignLeft)
@@ -279,7 +281,7 @@ class StyleFact(QWidget):
             typeset_text(
                 p, QRectF(0, 32, self.width(), 30), "沿用原稿", ui_font(16, 500), INK, ALIGN.AlignLeft
             )
-        p.setPen(QColor("#EBEDF1"))
+        p.setPen(QColor(tone("#EBEDF1", "line")))
         p.drawLine(0, 88, self.width(), 88)
 
 
@@ -308,7 +310,7 @@ class ProfileLibrary(QDialog):
         layout.addWidget(line())
         body = box()
         side = setname(QFrame(), "profileSide")
-        side.setStyleSheet("QFrame#profileSide{background:#F7F8FA;border-right:1px solid #E4E6EA;}")
+        skin(side, "QFrame#profileSide{background:#F7F8FA;border-right:1px solid #E4E6EA;}")
         side.setFixedWidth(235 if self.width() > 806 else 197)
         column = box(side, True, (12, 16, 12, 12), 11)
         self.groups = Segment([("builtin", "内置"), ("my", "我的"), ("old", "旧版")])
@@ -377,7 +379,7 @@ class ProfileLibrary(QDialog):
         self.panel.setWidgetResizable(True)
         self.panel.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.panel.setFrameShape(QFrame.Shape.NoFrame)
-        self.panel.setStyleSheet("QScrollArea {background:white;border:none;}")
+        skin(self.panel, "QScrollArea {background:white;border:none;}")
         self.views.addWidget(self.panel)
         self.empty = setname(QFrame(), "well")
         empty = box(self.empty, True, margin=16, gap=12)

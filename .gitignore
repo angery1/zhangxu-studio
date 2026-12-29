@@ -3,6 +3,7 @@
 !/.gitattributes
 !/.gitignore
 !/README.md
+!/README.en.md
 !/验证记录.md
 !/requirements.txt
 !/requirements-dev.txt
@@ -37,7 +38,12 @@ preferences.json
 style_config.json
 templates.json
 last_template.txt
-# 仅公开由 make_demo / make_mixed_report 生成的内置样稿及分页。
+# 仅公开由仓库生成器制作的内置样稿、核验过的分页及编号对照。
+!/docs/numbering-comparison.pdf
+!/studio/resources/renumber.docx
+!/studio/resources/renumber-before.pdf
+!/studio/resources/renumber-layout.pdf
+!/studio/resources/renumber-after.pdf
 !/studio/resources/exercise.docx
 !/studio/resources/exercise-before.pdf
 !/studio/resources/exercise-after.pdf

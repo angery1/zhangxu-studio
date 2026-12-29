@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
     QComboBox,
 )
 
+from .themes import skin, apply_theme, THEMES
 from . import NAME, VERSION
 from .coach import Tour
 from .polish import EndingDialog
@@ -43,7 +44,7 @@ from .recognition import inspect_source
 from .intake import Intake
 from .sampling import SampleDialog
 from .docxio import DocumentError, digest, atomic_output, same_file
-from .presets import LABELS, HEADINGS, DEFAULT, ENGINEERING, preset, read_templates
+from .presets import LABELS, HEADINGS, DEFAULT, ENGINEERING, ENGINEERING_MATH, preset, read_templates
 from .session import (
     Settings,
     State,
@@ -82,7 +83,9 @@ class Studio(QMainWindow):
     def __init__(self, initial=None, settings=None):
         super().__init__()
         self.cfg = settings or Settings()
+        apply_theme(QApplication.instance(), self.cfg.theme)
         self.updates = None
+        self._reading_numbers = False
         QApplication.instance().setProperty("reduceMotion", self.cfg.reduce_motion)
         self.setWindowTitle(NAME + "  ·  Word 智能排版")
         self.setAcceptDrops(True)
@@ -96,6 +99,7 @@ class Studio(QMainWindow):
         self.source = None
         self.result = None
         self.result_key = ""
+        self.compared = set()
         self.applied_profile = ""
         self.state = State(deepcopy(self.cfg.profiles[self.cfg.last]))
         self.history = History()
@@ -158,7 +162,7 @@ class Studio(QMainWindow):
     def _update_indicator(self, phase):
         fresh = phase in ("available", "ready", "loading")
         self.update_btn.setIcon(icon("download", A if fresh else "#626771", 17))
-        self.update_btn.setStyleSheet("background:#E5F0FF;color:#0769DB;padding:0 3px;" if fresh else "")
+        skin(self.update_btn, "background:#E5F0FF;color:#0769DB;padding:0 3px;" if fresh else "")
         self.update_btn.setToolTip(
             "新版已就绪，退出后安装"
             if phase == "ready"
@@ -208,7 +212,10 @@ class Studio(QMainWindow):
             right = 296 if self.width() >= 1300 else 269
             left = 264 if self.width() >= 1330 else 232
             self.splitter.setSizes([left, max(425, self.width() - left - right - 2), right])
-        self.open_path(self.initial, self.initial in (ASSETS / "demo.docx", ASSETS / "exercise.docx"))
+        self.open_path(
+            self.initial,
+            self.initial in (ASSETS / "demo.docx", ASSETS / "exercise.docx", ASSETS / "renumber.docx"),
+        )
         if self.cfg.warnings:
             QTimer.singleShot(800, lambda: self.message(self.cfg.warnings[0]))
 
@@ -242,6 +249,11 @@ class Studio(QMainWindow):
         self.redo = button("", "redo", "重做  Ctrl+Y", width=28)
         dock.addWidget(self.undo)
         dock.addWidget(self.redo)
+        self.numbers_btn = button(
+            " 重排编号", "numbers", "重排图、表与公式编号，同步引用    Ctrl+6", "ghost", 17, A
+        )
+        self.numbers_btn.clicked.connect(self._numbers)
+        dock.addWidget(self.numbers_btn)
         dock.addStretch()
         hd.addWidget(self.leading)
         document_title = box(vertical=True, gap=3)
@@ -256,8 +268,8 @@ class Studio(QMainWindow):
         sub.addWidget(self.doc_glyph)
         self.demo_badge = label("内置示例", "small", "这是可操作的练习稿。打开文件或将文稿拖入窗口即可替换。")
         sub.addWidget(self.demo_badge)
-        self.subtitle = label("正在分析…", "small")
-        self.subtitle.setSizePolicy(SP.Preferred, SP.Preferred)
+        self.subtitle = ElidedLabel("正在分析…", "small")
+        self.subtitle.setFixedWidth(70)
         sub.addWidget(self.subtitle)
         sub.addStretch()
         document_title.addLayout(sub)
@@ -267,13 +279,16 @@ class Studio(QMainWindow):
         commands = box(self.trailing, gap=14)
         commands.addStretch()
         self.help = button(" 操作教程", "read", "逐步操作教程  Shift+F1，使用手册  F1", "ghost", 17)
-        self.help.setStyleSheet("QPushButton{padding:0 7px;color:#3E444E;}")
+        skin(self.help, "QPushButton{padding:0 7px;color:#3E444E;}")
         self.analyze_button = button(
             " 全文识别", "spark", "回到全文识别，核对标题和图形用途  Ctrl+R", "ghost", 16, A
         )
         self.analyze_button.clicked.connect(self.revisit)
         commands.addWidget(self.analyze_button)
         commands.addWidget(self.help)
+        self.appearance_btn = button("", "palette", "工作台外观    Ctrl+Shift+T", "ghost", 18, width=29)
+        self.appearance_btn.clicked.connect(self._appearance)
+        commands.addWidget(self.appearance_btn)
         self.update_btn = button(" 检查更新", "download", "检查更新与自动更新设置    Ctrl+U", "ghost", 17)
         self.update_btn.clicked.connect(self._check_update)
         commands.addWidget(self.update_btn)
@@ -333,6 +348,10 @@ class Studio(QMainWindow):
             selection.addWidget(c)
         self.selection_bar.hide()
         foot.addWidget(self.selection_bar)
+        self.compare_btn = button(
+            "聚焦校对", "compare", "按改动核对局部、整页或文字    Ctrl+7", "link", 16, A
+        )
+        self.compare_btn.clicked.connect(self._compare)
         self.changes = button("调整 0 项", "changes", "逐段核对所有改动", "link", 16, A)
         self.review = button("待核对 0 项", "alert", "下一项 F6，上一项 Shift+F6", "type", 15, ORANGE)
         self.audit = button("检查结果", "shield", "检查文件结构和排版结果", "type", 15, GREEN)
@@ -341,6 +360,7 @@ class Studio(QMainWindow):
         self.ending_button.clicked.connect(self._short_lines)
         self.ending_button.hide()
         foot.addWidget(self.ending_button)
+        foot.addWidget(self.compare_btn)
         foot.addWidget(self.changes)
         foot.addWidget(self.review)
         foot.addWidget(self.check_sep)
@@ -378,6 +398,7 @@ class Studio(QMainWindow):
         self.stage.jump_requested.connect(lambda idx: self._choose(idx, "revision"))
         self.stage.begin_tour.connect(self.tour.start)
         self.stage.practice.clicked.connect(self.open_practice)
+        self.stage.practice_numbers.clicked.connect(self.open_number_lab)
         self.stage.dismiss_intro.connect(self._dismiss_intro)
         self.changes.clicked.connect(lambda: self.stage.show_changes("changes"))
         self.review.clicked.connect(self._review)
@@ -433,6 +454,9 @@ class Studio(QMainWindow):
             ("Ctrl+3", self._pages),
             ("Ctrl+4", lambda: self._compare_objects("math")),
             ("Ctrl+5", lambda: self._compare_objects("gallery")),
+            ("Ctrl+6", self._numbers),
+            ("Ctrl+7", self._compare),
+            ("Ctrl+Shift+T", self._appearance),
             ("Ctrl+Return", self._confirm_page),
             ("Ctrl+Enter", self._confirm_page),
             ("Alt+Left", self.stage.go_back),
@@ -485,13 +509,32 @@ class Studio(QMainWindow):
                 self._toast_position()
 
     def _size_header(self):
+        flag = bool(self.updates and self.updates.phase in ("loading", "ready", "available"))
+        expanded = self.width() >= 1190 or 940 <= self.width() < 1080
         wide = self.width() >= 1080
+        full = self.width() >= 1260
+        side = (
+            472
+            if full
+            else 457
+            if expanded and wide
+            else 411
+            if wide
+            else 354
+            if self.width() >= 940
+            else 295
+        )
+        self._header_room = max(64, self.width() - side * 2 - 60)
+        self._subtitle()
+        signature = (wide, full, expanded, self.width() >= 950, flag, bool(self.state.numbering))
+        if signature == getattr(self, "_header_layout", None):
+            return
+        self._header_layout = signature
         self.wordmark.setVisible(wide)
         self.analyze_button.setText(" 全文识别" if wide else "")
         self.analyze_button.setFixedWidth(85 if wide else 29)
         self.help.setText(" 操作教程" if self.width() >= 950 else "")
         self.help.setFixedWidth(92 if self.width() >= 950 else 30)
-        full = self.width() >= 1260
         self.update_btn.setText(
             (
                 " 软件更新"
@@ -502,8 +545,9 @@ class Studio(QMainWindow):
             else ""
         )
         self.update_btn.setFixedWidth(84 if full else 27)
-        self.trailing.layout().setSpacing(10 if wide else 7)
-        side = 438 if full else 385 if wide else 335 if self.width() >= 950 else 271
+        self.trailing.layout().setSpacing(8 if wide else 6)
+        self.numbers_btn.setText((" 核对编号" if self.state.numbering else " 重排编号") if expanded else "")
+        self.numbers_btn.setFixedWidth(87 if expanded else 28)
         self.leading.setFixedWidth(side)
         self.trailing.setFixedWidth(side)
 
@@ -517,10 +561,27 @@ class Studio(QMainWindow):
             info = "版式已修改  ·  等待分页"
         else:
             info = f"{self.result.stats['paragraphs']:,} 段   ·   {self.result.stats['headings']} 个标题"
-        if self.source.demo or self.source.converted:
-            info = "  /  " + info
-        if self.subtitle.text() != info:
-            self.subtitle.setText(info)
+        room = self._header_room
+        badge = (self.source.demo or self.source.converted) and room >= 191
+        self.demo_badge.setVisible(badge)
+        room -= 33 + (self.demo_badge.sizeHint().width() + 6 if badge else 0)
+        metrics = self.subtitle.fontMetrics()
+        prefix = "  /  " if badge else ""
+        full = prefix + info
+        if metrics.horizontalAdvance(full) > room:
+            if self.stage.fresh:
+                info = f"{before.num_pages} → {after.num_pages} 页"
+            elif self.stage.stale:
+                info = "待分页"
+            else:
+                info = f"{self.result.stats['paragraphs']:,} 段"
+        text = prefix + info
+        width = max(25, min(room, metrics.horizontalAdvance(text) + 3))
+        if self.subtitle.width() != width:
+            self.subtitle.setFixedWidth(width)
+        if self.subtitle.full_text != text:
+            self.subtitle.setText(text)
+        self.subtitle.setToolTip(full)
 
     def _footer_width(self):
         compact = self.width() < 1170 and self._selection >= 0
@@ -528,6 +589,7 @@ class Studio(QMainWindow):
         self.audit.setVisible(not compact and self.width() >= 930)
         self.check_sep.setVisible(not compact and self.width() >= 930)
         self.changes.setVisible(self.width() >= 965 or self._selection < 0)
+        self.compare_btn.setVisible(self.width() >= (1220 if self._selection >= 0 else 890))
 
     def _toggle_panel(self, side, show=None):
         pane = self.inspector if side else self.nav
@@ -701,8 +763,22 @@ class Studio(QMainWindow):
     def _buttons(self):
         ready = self.result is not None and not self._opening
         current = ready and self.result_key == self.state.key() and not self._processing
-        self.export.setEnabled(current and not self._exporting)
-        self.export_arrow.setEnabled(current and not self._exporting)
+        stale = bool(ready and self.result.stats.get("numbering_invalid"))
+        self.export.setEnabled(current and not stale and not self._exporting)
+        self.export_arrow.setEnabled(current and not stale and not self._exporting)
+        self.numbers_btn.setEnabled(current and not self._exporting and not self._reading_numbers)
+        self.numbers_btn.setToolTip(
+            "请重新核对已有编号方案    Ctrl+6" if stale else "重排图、表与公式编号，同步引用    Ctrl+6"
+        )
+        skin(
+            self.numbers_btn,
+            "background:#FFF1D9;color:#995514;"
+            if stale
+            else "background:#E5F0FF;color:#0769DB;"
+            if self.state.numbering
+            else "",
+        )
+        self._size_header()
         self.undo.setEnabled(bool(self.history.undo) and not self._opening)
         self.redo.setEnabled(bool(self.history.redo) and not self._opening)
         self.open.setEnabled(not self._opening)
@@ -712,6 +788,7 @@ class Studio(QMainWindow):
         self.review.setVisible(bool(self.result and self.result.stats["review"]))
         self.review.setEnabled(ready and self.result.stats["review"] > 0)
         self.audit.setEnabled(current)
+        self.compare_btn.setEnabled(bool(current and self.result.stats["changed"] and not stale))
         self.changes.setEnabled(ready)
         self.inspector.setEnabled(not self._opening)
         self.stage.proof.setEnabled(ready)
@@ -795,6 +872,9 @@ class Studio(QMainWindow):
         for view in self.stage.views:
             view.pause_index(paused)
 
+    def open_number_lab(self):
+        self.open_path(ASSETS / "renumber.docx", True)
+
     def open_practice(self):
         self.open_path(ASSETS / "exercise.docx", True)
 
@@ -863,7 +943,7 @@ class Studio(QMainWindow):
             if len(self._drafts) > 12:
                 self._drafts.pop(next(iter(self._drafts)))
         if source.exercise:
-            state = State(preset(ENGINEERING))
+            state = State(preset(ENGINEERING_MATH if source.number_lab else ENGINEERING))
             source.before_pdf = exercise_pdf(source)
             if source.before_pdf:
                 source.before_engine = "Word"
@@ -1185,6 +1265,8 @@ class Studio(QMainWindow):
             bool(self.cfg.show_intro and source.demo and not source.exercise and self.width() >= 880)
         )
         self._apply_result(pair, first=True, indexes=indexes)
+        if source.number_lab:
+            self.message("按 Ctrl+6。两章都有「表1」，请核对第二章的测距数据。")
         if not source.demo:
             self.cfg.add_recent(source.original)
             self._save_settings()
@@ -1287,10 +1369,13 @@ class Studio(QMainWindow):
         old = self.result
         self.result, baked = pair
         self.result_key = self.state.key()
+        self.compared.clear()
         self.progress.setValue(0)
         if not first and not self.source.demo:
             self.draft_timer.start()
         s = self.result.stats
+        if s.get("numbering_invalid"):
+            self.message("文稿类别或保护范围已变。编号已暂停，请按 Ctrl+6 重新核对后导出。")
         self.nav.assign(self.result, first)
         self.inspector.set_counts(self.result.blocks, s.get("section_sizes", ()))
         revision = compare_results(old, self.result, self.applied_profile, self.state.profile.name)
@@ -1380,7 +1465,7 @@ class Studio(QMainWindow):
             force = self._force_once = True
         if self.stage.fresh and not force:
             self.stage.change_mode(self.stage.layout_mode)
-            self.message("当前已是最新分页。按 Ctrl+F5 可重新调用 Word。", True)
+            self.message("当前已是最新分页。按 Ctrl+F5 可重新调用 Word。")
             return
         if force:
             self.stage.invalidate()
@@ -1537,7 +1622,7 @@ class Studio(QMainWindow):
     def _clear_proofs(self):
         self.proof_store.clear()
         self._release_cached_links()
-        self.message("已清除本次会话的历史分页，当前对照仍可查看。", True)
+        self.message("已清除本次会话的历史分页，当前对照仍可查看。")
 
     def _purge_proofs(self, source, old):
         retired = [old] if old else []
@@ -1656,6 +1741,86 @@ class Studio(QMainWindow):
         self._scheme(name)
         if save:
             self._save_settings()
+
+    def _compare(self):
+        if self._closing or self.intake or self._opening:
+            return
+        if not self.compare_btn.isEnabled() or not self.result or self.result_key != self.state.key():
+            self.message("暂无可核对的改动。请等待排版完成，或先确认编号。")
+            return
+        from .compare import CompareDialog
+
+        target = self._selection
+        if target < 0 and self.stage.revision.ids:
+            target = min(self.stage.revision.ids)
+        dialog = CompareDialog(self, self.compared, target)
+        try:
+            if (
+                dialog.exec() == QDialog.DialogCode.Accepted
+                and dialog.jump_to >= 0
+                and self.result is dialog.report
+            ):
+                self.stage.change_mode("split" if self.stage.fresh else "details")
+                self._choose(dialog.jump_to)
+        finally:
+            dialog.deleteLater()
+
+    def _numbers(self):
+        if self._opening or self.intake or self._closing or self._reading_numbers or self._exporting:
+            return
+        if not self.result or not self.source or self.result_key != self.state.key() or self._processing:
+            self.message("排版完成后，即可核对图表和公式编号。")
+            return
+        from .renumber import preview_catalog
+
+        source, result, stamp = self.source, self.result, self.result_key
+        self._reading_numbers = True
+        self._buttons()
+
+        def finish(data=None, error=""):
+            self._reading_numbers = False
+            if self._closing:
+                return
+            self.progress.setValue(0)
+            self._buttons()
+            if (
+                self.source is not source
+                or self.result is not result
+                or self.state.key() != stamp
+                or self._opening
+            ):
+                self.message("文稿已切换，请按 Ctrl+6 重新检查编号。")
+                return
+            self._set_status("已核对编号与引用" if not error else "无法读取编号")
+            if error:
+                self.message(error)
+                return
+            from .number_dialog import NumberDialog
+
+            dialog = NumberDialog(self, data, self.state.numbering)
+            try:
+                if (
+                    dialog.exec() == QDialog.DialogCode.Accepted
+                    and dialog.output is not None
+                    and self.source is source
+                    and self.state.key() == stamp
+                    and not self._closing
+                ):
+                    self._apply_numbering(dialog.output)
+            finally:
+                dialog.deleteLater()
+
+        self._task(
+            lambda progress: preview_catalog(source, result, progress), finish, lambda e: finish(error=e)
+        )
+
+    def _apply_numbering(self, config):
+        if config == self.state.numbering:
+            return
+        self.history.checkpoint(self.state)
+        self.state.numbering = deepcopy(config)
+        self._update()
+        self.message(("已应用编号方案" if config else "已还原原稿编号") + "。按 Ctrl+Z 可撤销。")
 
     def _styles(self, ids=None):
         if self._opening or self._closing or self.intake:
@@ -2063,6 +2228,8 @@ class Studio(QMainWindow):
             self._review()
         elif action == "changes":
             self.stage.show_changes("changes")
+        elif action == "compare":
+            self._compare()
         elif action == "proof":
             self.manual_proof()
         elif action == "ends":
@@ -2108,6 +2275,22 @@ class Studio(QMainWindow):
         self.stage.intro.hide()
         self._save_settings()
 
+    def _appearance(self):
+        if self.intake or self._closing:
+            return
+        from .appearance import Appearance
+
+        dialog = Appearance(self)
+        try:
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.cfg.theme = dialog.key
+                self._motion_changed(dialog.motion.isChecked())
+                self.message("已保存「" + THEMES[dialog.key].name + "」外观")
+            else:
+                apply_theme(QApplication.instance(), self.cfg.theme)
+        finally:
+            dialog.deleteLater()
+
     def _motion_changed(self, on):
         self.cfg.reduce_motion = on
         QApplication.instance().setProperty("reduceMotion", on)
@@ -2122,8 +2305,12 @@ class Studio(QMainWindow):
             m.addAction("重新读取原稿").triggered.connect(lambda: self.open_path(self.source.original))
             m.addAction("重置调整并重新识别…").triggered.connect(self._reset_document)
         m.addAction("练习全文识别与图形判定", self.open_practice)
+        m.addAction("练习跨章编号与手打引用", self.open_number_lab)
         m.addAction("打开内置研究样稿").triggered.connect(lambda: self.open_path(ASSETS / "demo.docx", True))
         m.addAction("回到全文识别…     Ctrl+R", self.revisit)
+        m.addAction("重排编号与引用…     Ctrl+6", self._numbers)
+        m.addAction("聚焦校对…     Ctrl+7", self._compare)
+        m.addAction("工作台外观…     Ctrl+Shift+T", self._appearance)
         if self.cfg.recent_enabled and self.cfg.recent:
             m.addSeparator()
             m.addAction("最近打开").setEnabled(False)
@@ -2215,6 +2402,9 @@ class Studio(QMainWindow):
     def export_file(self, kind="word", dest=None):
         if not self.result or not self.source or self._exporting or self._closing or self._opening:
             return
+        if kind != "before" and self.result.stats.get("numbering_invalid"):
+            self.message("请先按 Ctrl+6 核对编号，或还原原稿编号。")
+            return
         # Enter/Tab commits editable combos and spin boxes before comparing the state.
         focus = QApplication.focusWidget()
         if isinstance(focus, (QLineEdit, QComboBox, QAbstractSpinBox)):
@@ -2292,6 +2482,7 @@ class Studio(QMainWindow):
         self._exporting = True
         self._buttons()
         self._set_status("正在核对原稿并导出…")
+        compared = frozenset(self.compared) if kind == "report" else ()
 
         def work(progress):
             if not source.demo:
@@ -2304,7 +2495,9 @@ class Studio(QMainWindow):
                     raise DocumentError("找不到原稿，无法确认当前版本。请恢复文件路径后再导出。") from None
             nonlocal checked, updated
             payload = (
-                report_html(source, state, result, proof, locations, confirmed) if kind == "report" else data
+                report_html(source, state, result, proof, locations, confirmed, compared)
+                if kind == "report"
+                else data
             )
             if page_proof:
                 with tempfile.TemporaryDirectory(dir=source.folder) as workdir:

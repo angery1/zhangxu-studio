@@ -27,6 +27,7 @@ from PyQt6.QtWidgets import (
     QMenu,
 )
 
+from .themes import tone
 from .presets import LABELS, HEADINGS
 from .thumbnails import PageBrowser
 from .visual import (
@@ -75,7 +76,12 @@ class Blocks(QAbstractListModel):
         if role == Qt.ItemDataRole.UserRole:
             return b
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
-            return LABELS[b.role] + "  " + b.display[:160]
+            return (
+                LABELS[b.role]
+                + "  "
+                + b.after_display[:160]
+                + ("\n" + b.number_note if b.number_note else "")
+            )
         if role == Qt.ItemDataRole.ToolTipRole:
             return "\n".join(
                 x
@@ -94,7 +100,7 @@ class Blocks(QAbstractListModel):
 def draw_text(p, rect, text, px=13, color=INK, weight=400, align=ALIGN.AlignLeft, font=None):
     f = font or ui_font(px, weight)
     p.setFont(f)
-    p.setPen(QColor(color))
+    p.setPen(QColor(tone(color)))
     s = QFontMetrics(f).elidedText(
         text.replace("\t", "  ").replace("\n", " "), Qt.TextElideMode.ElideRight, max(1, int(rect.width()))
     )
@@ -103,7 +109,7 @@ def draw_text(p, rect, text, px=13, color=INK, weight=400, align=ALIGN.AlignLeft
 
 def fill_round(p, rect, color, radius=6):
     p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(color))
+    p.setBrush(QColor(tone(color, "bg")))
     p.drawRoundedRect(QRectF(rect), radius, radius)
 
 
@@ -224,7 +230,7 @@ class NavDelegate(QStyledItemDelegate):
                     400,
                     ALIGN.AlignRight,
                 )
-            draw_text(p, QRect(x, y + 24, w, 23), b.display, 13, color, 500 if selected else 400)
+            draw_text(p, QRect(x, y + 24, w, 23), b.after_display, 13, color, 500 if selected else 400)
         if b.review:
             p.drawPixmap(
                 x + w - 16, y + (h - 14) // 2 if self.compact else y + 6, pixmap("alert", ORANGE, 14)
@@ -663,7 +669,21 @@ class Navigation(QWidget):
             if (
                 keyword
                 and keyword
-                not in (b.display + " " + b.text + " " + LABELS[b.role] + " " + b.style).casefold()
+                not in (
+                    b.display
+                    + " "
+                    + b.text
+                    + " "
+                    + b.number_text
+                    + " "
+                    + b.caption_text
+                    + " "
+                    + b.number_note
+                    + " "
+                    + LABELS[b.role]
+                    + " "
+                    + b.style
+                ).casefold()
             ):
                 continue
             ids.append(b.id)

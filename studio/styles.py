@@ -17,6 +17,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from .themes import skin
 from .docxio import atomic_output
 from .inspector import Inspector
 from .presets import LABELS, describe, preset
@@ -95,7 +96,7 @@ class StyleStudio(QDialog):
         row = box()
         main.addLayout(row, 1)
         left = setname(QWidget(), "styleRail")
-        left.setStyleSheet("#styleRail{background:#F5F6F8;}")
+        skin(left, "#styleRail{background:#F5F6F8;}")
         left.setFixedWidth(250)
         side = box(left, True, (15, 16, 15, 16), gap=10)
         side.addWidget(label("我的风格", "bold"))
@@ -103,12 +104,15 @@ class StyleStudio(QDialog):
         self.list.setAccessibleName("已保存的风格")
         self.list.setWordWrap(False)
         self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.list.setStyleSheet("""
+        skin(
+            self.list,
+            """
             QListWidget {border:0;background:transparent;outline:none;font-size:13px;}
             QListWidget::item {border-radius:9px;padding:0 10px;color:#454E5E}
             QListWidget::item:hover {background:#ECEEF1}
             QListWidget::item:selected {color:#095EB7;background:#DFECFF}
-        """)
+        """,
+        )
         side.addWidget(self.list, 1)
         self.new = button(" 从当前格式新建", "new", "使用工作台正在编辑的版式", "flat", 15, A)
         self.new.clicked.connect(self.fresh)
