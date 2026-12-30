@@ -2263,3 +2263,35 @@ def test_table_note_option_is_off_and_undo_restores_preview(window):
     assert not notes.isChecked() and w.state.key() == initial
     assert digest(w.result.path) == original
     assert w.stage.fresh and w.stage.views[1].path == before and not w.state.numbering
+
+
+def test_float_keep_or_use_confirmed_side_space(window, tmp_path):
+    from docx import Document
+    from docx.shared import Mm
+    from scripts.make_mixed_report import floating
+    from studio.docxio import read_package, WP
+
+    path = tmp_path / "side-space.docx"
+    d = Document()
+    p = d.add_paragraph("通道间的记录使用相同时间戳。" * 8)
+    p.paragraph_format.right_indent = Mm(57)
+    floating(p, "wrapNone")
+    d.save(path)
+    original = digest(path)
+    w = window
+    w.open_path(path)
+    until(lambda: w.intake is not None)
+    page = w.intake
+    assert page.focus_code == "0:0" and page.role.isVisible()
+    assert page.role.currentData() == "picture" and not page.purpose.isVisible()
+    assert "右侧留白" in page.reason.text()
+    page.role.choose("aside")
+    assert "右侧" in page.explanation.text()
+    page.apply.click()
+    assert page.continue_btn.isEnabled() and not page.book.pending
+    page.continue_btn.click()
+    until(lambda: w.intake is None and not w._opening)
+    wait_result(w)
+    assert w.result.stats["side_aligned"] == 1
+    assert next(read_package(w.result.path).document.iter(WP + "positionH")).get("relativeFrom") == "margin"
+    assert digest(path) == original

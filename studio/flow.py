@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from dataclasses import replace
 from math import ceil
 import re
 import unicodedata
@@ -82,8 +83,82 @@ def _mark(b, *labels):
     b.modified = tuple(sorted(set(b.modified).union(labels)))
 
 
+def _side_position(node, b, width):
+    """仅接受单栏内，已为一张图明确预留同侧缩进的普通段落。"""
+    if (
+        b.role != "picture"
+        or b.front
+        or b.table >= 0
+        or b.fields
+        or b.formula
+        or b.numbered
+        or b.figures != 1
+        or len(b.assets) != 1
+        or not b.text
+    ):
+        return
+    asset = b.assets[0]
+    if (
+        asset.wrap not in ("front", "behind")
+        or asset.kind != "picture"
+        or asset.fixed
+        or asset.fmt == "PDF"
+        or not asset.member
+    ):
+        return
+    anchor = node.find(f"{W}r/{W}drawing/{WP}anchor")
+    if (
+        anchor is None
+        or anchor.get("locked", "0") not in ("0", "false")
+        or anchor.get("simplePos", "0") not in ("0", "false")
+        or anchor.find(WP + "wrapNone") is None
+        or anchor.find(".//" + PIC + "pic") is None
+        or any(_num(x, "rot") for x in anchor.iter(A + "xfrm"))
+        or any(link.get(R + "link") for link in anchor.iter(A + "blip"))
+    ):
+        return
+    h, v = anchor.find(WP + "positionH"), anchor.find(WP + "positionV")
+    if (
+        h is None
+        or v is None
+        or h.get("relativeFrom") != "column"
+        or v.get("relativeFrom") != "paragraph"
+        or v.findtext(WP + "posOffset") != "0"
+        or len(h) != 1
+        or len(v) != 1
+    ):
+        return
+    side = h.findtext(WP + "align")
+    ind = node.find(f"{W}pPr/{W}ind")
+    if side not in ("left", "right") or ind is None or set(ind.attrib) != {W + side}:
+        return
+    if any(True for _ in node.iter(W + "bidi", W + "textDirection", W + "sectPr", W + "framePr", W + "br")):
+        return
+    reserved = _num(ind, W + side)
+    extent = anchor.find(WP + "extent")
+    x, y = (_num(extent, k) for k in ("cx", "cy"))
+    if min(x, y) <= 0 or reserved * 635 < x + 63500 or width - reserved < 1440:
+        return
+    return h, side
+
+
+def offer_side_space(root, candidates):
+    """只为有前后衬排图片的文稿检查所在节，普通文稿不建立额外索引。"""
+    pending = {p: b for b, p in candidates if b.assets[0].wrap in ("front", "behind")}
+    if not pending:
+        return
+    for node, (width, _) in _limits(root):
+        b = pending.pop(node, None)
+        if b is not None and (found := _side_position(node, b, width)):
+            side = "右" if found[1] == "right" else "左"
+            note = f"图形可能与文字重叠。可保留原位，或移到段落{side}侧留白。"
+            b.assets = (replace(b.assets[0], side=side, reason=note, ask=True),)
+        if not pending:
+            break
+
+
 class SizeEdits:
-    """只接受已有的内嵌对象长宽和目录制表位数值，校验时逐一还原。"""
+    """只登记白名单内的版面属性，校验前还原并核对原始对象。"""
 
     def __init__(self):
         self.items = []
@@ -101,6 +176,20 @@ class SizeEdits:
         if value != int(old):
             self.items.append((node, key, old, str(value)))
             node.set(key, str(value))
+
+    def align_side(self, node, b, width):
+        # 按最终页边距再次核对。用户曾确认的选择不允许越过新模板的版心限制。
+        found = _side_position(node, b, width)
+        if not found:
+            return False
+        h, side = found
+        if not b.assets[0].use_side or b.assets[0].side != ("右" if side == "right" else "左"):
+            return False
+        self.items.append((h, "relativeFrom", "column", "margin"))
+        h.set("relativeFrom", "margin")
+        _mark(b, "浮图移至留白")
+        b.outcome = f"已将插图移至段落{b.assets[0].side}侧留白，保持环绕和尺寸。"
+        return True
 
     def check(self, fingerprint, root, ignore):
         if not self.items:
@@ -468,13 +557,16 @@ def adapt_sections(analysis, root, profile):
     opts = profile.settings
     edits = SizeEdits()
     stats = Counter()
+    positioned = False
     for b, node in zip(analysis.blocks, analysis.nodes):
+        if b.floats and b.assets and b.assets[0].use_side and not b.skipped:
+            positioned = True
         if b.role == "picture" and b.figures == 1 and not (b.floats or b.text or b.fields or b.table >= 0):
             frame = node.find(f"{W}r/{W}drawing/{WP}inline/{WP}extent")
             x, y = (_num(frame, k) for k in ("cx", "cy"))
             if 0 < min(x, y) <= max(x, y) < 100_000_000:
                 b.figure_sizes = ((x / 12700, y / 12700),) * 2
-    if not (opts.fit_objects or opts.keep_small or opts.fit_toc):
+    if not (opts.fit_objects or opts.keep_small or opts.fit_toc or positioned):
         return edits, stats
     spaces = dict(_limits(root))
     by_node = {n: b for n, b in zip(analysis.nodes, analysis.blocks) if b.table < 0}
@@ -489,6 +581,11 @@ def adapt_sections(analysis, root, profile):
         if b.role == "toc" and opts.fit_toc and b.kind == "paragraph":
             if _toc(node, b, width, edits):
                 stats["toc_fitted"] += 1
+        if b.floats and b.assets and b.assets[0].use_side:
+            if edits.align_side(node, b, width):
+                stats["side_aligned"] += 1
+            else:
+                b.review = "当前版心没有足够的侧边留白，浮图保留原位。"
         if b.locked:
             continue
         if b.role == "picture" and opts.fit_objects:

@@ -34,6 +34,7 @@ NAMES = {
     "chart": "原生图表",
     "native": "原生公式",
     "other": "嵌入对象",
+    "aside": "插图移至侧边留白",
 }
 CHOICES = ("picture", "math", "symbol", "keep")
 MATH_DESC = re.compile(
@@ -59,6 +60,8 @@ FAMILIES = {
     "ico": "ICO",
     "eps": "EPS",
     "bin": "OLE",
+    "vsd": "VSD",
+    "vsdx": "VSDX",
 }
 
 
@@ -98,6 +101,8 @@ class Asset:
     manual: bool = False
     mixed: bool = False
     offset: int = 0
+    side: str = ""
+    use_side: bool = False
 
     @property
     def label(self):
@@ -117,6 +122,8 @@ class Asset:
 
     @property
     def handling(self):
+        if self.side and (self.kind == "aside" or self.use_side):
+            return f"移到段落{self.side}侧已有的留白。保留锚定段、环绕方式和尺寸，请在分页预览中核对。"
         if self.fmt == "PDF":
             return "仅预览 PDF 图形的第一页。保留原始文件、尺寸与位置。"
         if self.wrap == "ole" and self.fmt.startswith("PDF"):
@@ -266,7 +273,20 @@ def inspect_assets(p, idx, text, style, font, links):
             if re.search(r"Equation|MathType|DSMT", prog, re.I):
                 kind, why, fmt, fixed = "native", "数学对象，保留可编辑结构", "MathType / OLE", True
             elif re.search(r"AcroExch|PDF", prog, re.I) or ext == "PDF":
-                kind, why, fmt, ask = "keep", "内嵌 PDF，只展示文档保存的预览。请核对用途。", "PDF / OLE", True
+                kind, why, fmt, ask = (
+                    "keep",
+                    "内嵌 PDF，只展示文档保存的预览。请核对用途。",
+                    "PDF / OLE",
+                    True,
+                )
+            elif re.fullmatch(r"Visio\.Drawing(?:\.\d+)?", prog, re.I) or ext in ("VSD", "VSDX"):
+                subtype = ext if ext in ("VSD", "VSDX") else "OLE"
+                kind, why, fmt, fixed = (
+                    "other",
+                    "Visio 图形，保留可编辑对象和预览",
+                    f"Visio / {subtype}",
+                    True,
+                )
             else:
                 kind, why, fmt, fixed = "other", "未激活的嵌入对象，保留其原始数据", ext or "OLE", True
         elif chart:
@@ -317,6 +337,33 @@ def holds_text(keys, choices):
     return any(choices.get(key) in ("keep", "picture") for key in keys)
 
 
+def _formula_context(b, blocks, asset):
+    """仅用于识别页的待确认建议。明确的图题与作者已选的用途优先。"""
+    if (
+        b.role != "picture"
+        or b.locked
+        or b.table >= 0
+        or b.front
+        or b.text
+        or len(b.assets) != 1
+        or b.fields
+        or b.numbered
+        or b.formula
+        or b.original.get("align") != "center"
+        or asset.wrap != "inline"
+        or asset.fmt == "PDF"
+        or not (asset.width >= 36 and 0 < asset.height <= asset.width / 2)
+        or b.id + 1 >= len(blocks)
+    ):
+        return False
+    following = blocks[b.id + 1]
+    return (
+        following.role == "body"
+        and not (following.locked or following.assets or following.table >= 0)
+        and re.match(r"^(?:上式(?!样)|式中[，,：:\s])", following.text.lstrip())
+    )
+
+
 def resolve_assets(blocks, choices, *, review=False):
     """将对象级决定映射到段落排版，绝不解除原有的结构性保护。"""
     provisional = False
@@ -360,7 +407,42 @@ def resolve_assets(blocks, choices, *, review=False):
             ):
                 asset = replace(asset, kind="picture", reason="相邻段为图题，按独立插图处理", ask=False)
             manual = choices.get(asset.key)
-            if manual in CHOICES and not asset.fixed:
+            if (
+                review
+                and not manual
+                and asset.ask
+                and asset.kind == "picture"
+                and _formula_context(b, blocks, asset)
+            ):
+                # 不将暂定结论缓存为排版决定，直接排版的默认行为保持不变。
+                provisional = True
+                asset = replace(asset, kind="math", reason="紧接的正文在解释公式，请确认独立图片的用途。")
+            # 段中只剩短括注时，应让作者选择图形的用途。确认图片公式后整个原段受保护。
+            if (
+                asset.mixed
+                and (asset.ask or asset.kind == "math")
+                and asset.wrap == "inline"
+                and asset.fmt != "PDF"
+                and asset.offset == 0
+                and asset.width >= 36
+                and len(b.assets) == 1
+                and b.table < 0
+                and not (b.locked or b.fields or b.formula or b.numbered)
+                and b.role in ("ref", "body")
+                and b.original.get("align") == "center"
+                and re.fullmatch(
+                    r"(?:\[[^][\n]{1,16}\]|［[^［］\n]{1,16}］|（[^（）\n]{1,16}）|\([^()\n]{1,16}\))", b.text
+                )
+            ):
+                if manual == "math" or (not manual and not asset.ask and asset.kind == "math"):
+                    asset = replace(asset, mixed=False)
+                elif not manual:
+                    asset = replace(asset, kind="math", reason="独立图片后仅有短括注，请确认是否为图片公式。")
+            if manual == "aside" and asset.side and not asset.fixed:
+                asset = replace(
+                    asset, kind="picture", reason="已确认移到侧边留白", ask=False, manual=True, use_side=True
+                )
+            elif manual in CHOICES and not asset.fixed:
                 asset = replace(asset, kind=manual, reason="已手动判定", ask=False, manual=True)
             new.append(asset)
         b.assets = tuple(new)

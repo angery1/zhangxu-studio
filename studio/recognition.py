@@ -79,7 +79,7 @@ class Entry:
         if not self.editable:
             return ()
         if self.asset:
-            return CHOICES
+            return ("picture", "aside", *CHOICES[1:]) if self.asset.side else CHOICES
         if self.block.locked:
             return ("equation", "keep")
         if self.block.kind == "table":
@@ -174,7 +174,7 @@ class ReviewBook:
                 yield "math"
             if v == "symbol":
                 yield "symbol"
-            if v in ("picture", "chart"):
+            if v in ("picture", "chart", "aside"):
                 yield "figure"
         else:
             if v in HEADINGS:
@@ -218,6 +218,7 @@ class ReviewBook:
                 obj.member,
                 obj.fallback,
                 obj.wrap,
+                obj.side,
                 obj.width,
                 obj.height,
                 obj.mixed,

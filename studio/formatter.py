@@ -300,7 +300,51 @@ def _border(parent, edge, points):
     return changed
 
 
-def apply_table(tbl, b, opts):
+def _compact_header(rows):
+    """合并前每格各有一个段落时，重复表头常留下与列跨度一一对应的尾空行。"""
+    if (
+        len(rows) < 3
+        or not all(flag(row, f"{W}trPr/{W}tblHeader") for row in rows[:2])
+        or rows[0].find(f"{W}trPr/{W}trHeight") is not None
+        or any(True for _ in rows[0].iter(W + "vMerge", W + "hMerge", W + "textDirection"))
+    ):
+        return False
+    blanks = []
+    spans = []
+    for cell in rows[0].iterchildren(W + "tc"):
+        paras = cell.findall(W + "p")
+        span = val(cell, f"{W}tcPr/{W}gridSpan", "1")
+        if span != str(len(paras)) or not paras or not any(t.text for t in paras[0].iter(W + "t")):
+            return False
+        spans.append(len(paras))
+        for p in paras[1:]:
+            # 保留作者主动插入的空格、换行、域、书签、修订及指定行高的空段。
+            if any(n.tag not in (W + "pPr", W + "r") for n in p):
+                return False
+            if any(n.tag != W + "rPr" for r in p.iterchildren(W + "r") for n in r):
+                return False
+            pp = p.find(W + "pPr")
+            if pp is not None and any(
+                n.tag not in (W + "pStyle", W + "spacing", W + "jc", W + "rPr") for n in pp
+            ):
+                return False
+            spacing = p.find(f"{W}pPr/{W}spacing")
+            if spacing is not None and (
+                spacing.get(W + "lineRule", "auto") != "auto"
+                or any(W + key in spacing.attrib for key in ("beforeLines", "afterLines"))
+            ):
+                return False
+            blanks.append(p)
+    if len(blanks) < 3 or sum(k > 1 for k in spans) < 2 or sum(spans) != len(rows[1].findall(W + "tc")):
+        return False
+    for p in blanks:
+        spacing = ensure(ensure(p, "pPr"), "spacing")
+        for k, v in (("before", 0), ("after", 0), ("line", 20), ("lineRule", "exact")):
+            attr(spacing, k, v)
+    return True
+
+
+def apply_table(tbl, b, opts, *, fit_header=False):
     changes = set()
     rows = tbl.findall(W + "tr")
     complex_table = any(
@@ -324,6 +368,14 @@ def apply_table(tbl, b, opts):
                 changes.add("行内不分页")
     if (opts.repeat_header or opts.three_line) and complex_table:
         b.review = "有合并单元格、浮动定位或行级特例，未自动改变表头和边框。"
+        if (
+            fit_header
+            and opts.repeat_header
+            and tbl.find(f"{W}tblPr/{W}tblpPr") is None
+            and _compact_header(rows)
+        ):
+            b.review = "已收紧合并表头末尾的空行，保留重复行范围和边框。请核对跨页效果。"
+            changes.add("合并表头空行")
     elif rows:
         if opts.repeat_header and put(ensure(rows[0], "trPr"), "tblHeader"):
             changes.add("跨页表头")
@@ -641,6 +693,7 @@ def format_document(
     layout_edits = LayoutEdits()
     widths = {p: area[0] for p, area in _limits(root)} if opts.equation_number_right else {}
     skip_tables = set()
+    keep_headers = set()
     styles = Styles(pkg.styles, pkg.numbering)
     style_roles = styles.paragraph_styles()
     protected_styles = protected_char_styles(styles)
@@ -680,6 +733,8 @@ def format_document(
             )
             or (opts.protect_front and b.front and not manual)
         )
+        if b.table >= 0 and b.row == 0 and (keep or manual or local and b.id in local):
+            keep_headers.add(b.table)
         if keep:
             b.skipped = True
             b.outcome = "手动保留原样" if b.id in skip else "位于保留范围"
@@ -717,7 +772,8 @@ def format_document(
                     format_math(node, b, opts, widths.get(node), layout_edits)
             continue
         if b.role == "table":
-            b.modified = tuple(sorted(apply_table(node, b, opts)))
+            fit_header = b.id not in keep_headers and profile.rules["cell"].enabled
+            b.modified = tuple(sorted(apply_table(node, b, opts, fit_header=fit_header)))
         elif b.role == "picture":
             if opts.picture_align != "keep" and put(ensure(node, "pPr"), "jc", opts.picture_align):
                 b.modified = ("图片对齐",)

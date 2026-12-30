@@ -612,7 +612,7 @@ class Inspector(QWidget):
         self._pair(layout, "表格", self._opt("table_align", Combo(aligns)))
         for k, txt, tip in (
             ("three_line", "转换为三线表", "顶、底线 1.5 磅，表头下线 0.75 磅。"),
-            ("repeat_header", "跨页重复首行表头", "仅应用到简单数据表格。"),
+            ("repeat_header", "跨页重复首行表头", "普通表重复首行。已有两行重复表头时，可收紧横向合并留下的空段。"),
             (
                 "keep_small",
                 "短表尽量同页",
@@ -626,7 +626,7 @@ class Inspector(QWidget):
             ("no_split", "尽量避免跨页断行", "相当于关闭允许跨页断行。"),
         ):
             layout.addWidget(self._opt(k, TableOption(txt) if k == "three_line" else CheckRow(txt), tip))
-        self._note(layout, "公式布局表受保护。有合并单元格的表格将跳过三线表和重复表头。")
+        self._note(layout, "公式布局表受保护。合并表格保留原边框和已有表头范围。")
         layout.addWidget(line())
         self._heading(layout, "补充缺失题注", "仅新增标签和编号，需在 Word 中补全题名。")
         for k, text in (

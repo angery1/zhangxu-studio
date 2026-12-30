@@ -8,14 +8,14 @@
 <p align="center"><a href="./README.md">简体中文</a>　·　English</p>
 
 <p align="center">
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4">Watch the 85-second tour</a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip">Get the sample reports</a>
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4">Watch the 85-second tour</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip">Get the sample reports</a>
 </p>
 
-[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
+[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
 
-<p align="center"><sub>7.2 series video · 1080p with English and Chinese captions　·　Current release 7.2.1　·　Windows 10 / 11　·　Runs locally</sub></p>
+<p align="center"><sub>7.2 series video · 1080p with English and Chinese captions　·　Current release 7.2.2　·　Windows 10 / 11　·　Runs locally</sub></p>
 
 The letter `α` in a sentence might be a PNG. A paragraph starting with `1.1 GHz` might be a measurement. And when two chapters both have a Table 1, a reference typed by hand can point to either one.
 
@@ -23,7 +23,9 @@ ZhangXu shows you the original object, the surrounding text and the reason behin
 
 **Try it first**　Extract the complete ZIP and run `章序 Studio.exe`. Choose 识别练习 for the mixed graphics example or 编号练习 for the numbering exercise. Both include pages rendered by Word. The desktop interface is in Simplified Chinese. This page and the video include English instructions.
 
-[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)
+[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.2)
+
+**New in 7.2.2**　Review repeated and out-of-order section numbers before formatting. An equation image keeps its old label and only advances the counter when that label matches the next number. If a floating picture covers text and the paragraph has room, you can move it into the side space. [See the 123 regression comparisons and four long-report tests](验证记录.md).
 
 ## A picture can be part of a sentence
 
@@ -98,7 +100,7 @@ Scroll the two documents together by content or page number, or move through the
 </tr>
 </table>
 
-[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)
+[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip)
 
 **Keep the note with its table.** Under 数据表格, enable 短表尽量同页 and the optional 短表带上首段说明. The second setting is off by default. In this sample, Table 3-4 moves to page 13 with its note, leaving more space at the bottom of page 12. File 36 in the practice ZIP shows all five affected pages.
 
@@ -128,6 +130,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe main.py
 .\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+The [ordinary document comparison](scripts/compare_ordinary.py) runs both engines on 22 synthetic and bundled documents. It compares classifications, review prompts, numbering plans and DOCX output across all five presets. Replace the placeholder with a trusted previous checkout. The script runs code from that directory. [Verification notes](验证记录.md) cover the separate Word rendering and resource tests.
+
+```powershell
+.\.venv\Scripts\python.exe scripts/compare_ordinary.py --baseline "X:\previous-checkout"
 ```
 
 The capture script uses synthetic documents and isolated settings. Choose fresh output paths.

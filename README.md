@@ -8,20 +8,22 @@
 <p align="center">简体中文　·　<a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Windows-x64.zip"><b>下载 Windows x64 便携版</b></a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4">观看 85 秒演示</a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip">下载可编辑示例</a>
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Windows-x64.zip"><b>下载 Windows x64 便携版</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4">观看 85 秒演示</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip">下载可编辑示例</a>
 </p>
 
-[![章序操作演示。识别 PNG 字母和图片公式，选择同名表，核对更新后的手打引用和公式](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
+[![章序操作演示。识别 PNG 字母和图片公式，选择同名表，核对更新后的手打引用和公式](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
 
-<p align="center"><sub>点击动图下载 7.2 系列演示（1080p，中英字幕）　·　当前版本 7.2.1　·　Windows 10 / 11　·　本地处理　·　无需登录</sub></p>
+<p align="center"><sub>点击动图下载 7.2 系列演示（1080p，中英字幕）　·　当前版本 7.2.2　·　Windows 10 / 11　·　本地处理　·　无需登录</sub></p>
 
 一篇工程报告里，`α` 可能是一张 PNG，`1.1 GHz` 可能是一整段正文，第二章的「表1」又可能和第一章重号。章序把这些判断放在排版之前。你能看到原图、上下文和判定理由，先处理拿不准的地方，再让模板作用到全文。
 
 **先试内置稿**　完整解压，运行 `章序 Studio.exe`，点「识别练习」或「编号练习」。软件附带示例和对应的 Word 分页，可以直接体验。
 
-[图文手册](docs/manual.zh-CN.md)　·　[重编号指南](docs/numbering.md)　·　[性能实测](docs/resources.md)　·　[验证记录](验证记录.md)　·　[版本与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)
+[图文手册](docs/manual.zh-CN.md)　·　[重编号指南](docs/numbering.md)　·　[性能实测](docs/resources.md)　·　[验证记录](验证记录.md)　·　[版本与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.2)
+
+**7.2.2 更新**　手写节号重复、倒序时，先核对再排版。图片公式保留旧号，仅当它与下一个待分配编号相同时才占用该号。遇到遮字的浮图，符合条件时可选择移到段落侧面的留白。默认模板保持不变。[查看 123 组普通文稿对照与 4 份长稿复测](验证记录.md)
 
 ## 同样是图片，在文稿里有三种用法
 
@@ -96,7 +98,7 @@
 </tr>
 </table>
 
-[工程图表与公式模板](docs/engineering-math.json)　·　[下载工程三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Engineering-Tables.json)　·　[六级标题与横向长表实操包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Example.zip)
+[工程图表与公式模板](docs/engineering-math.json)　·　[下载工程三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Engineering-Tables.json)　·　[六级标题与横向长表实操包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip)
 
 **表在页末，解释却去了下一页？** 在「数据表格」下勾选「短表尽量同页」和「短表带上首段说明」。后者默认关闭。合成报告里的表 3-4 和说明移到了第 13 页，前一页的留白随之增加。示例包的第 36 号文件列出所有变化页。
 
@@ -126,6 +128,12 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .\.venv\Scripts\python.exe main.py
 .\.venv\Scripts\python.exe -m pytest -q tests
+```
+
+[普通文稿对照](scripts/compare_ordinary.py) 会在临时目录生成 22 份文稿，用两版引擎比较识别类别、复核提示、编号计划和五套模板的 DOCX。将下面的占位路径替换为受信任的旧版源码根目录。脚本会运行其中的代码。Word 逐页对照和资源实测另见[验证记录](验证记录.md)。
+
+```powershell
+.\.venv\Scripts\python.exe scripts/compare_ordinary.py --baseline "X:\previous-checkout"
 ```
 
 场景拍摄只使用内置模拟数据与隔离配置。以下命令请指定尚未存在的输出路径。

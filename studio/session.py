@@ -243,7 +243,7 @@ class State:
         media = {}
         for key, value in raw.get("media", {}).items():
             i, _, j = str(key).partition(":")
-            if value in CHOICES:
+            if value in CHOICES or value == "aside":
                 media[f"{idx(i)}:{idx(j)}"] = value
         state = cls(profile, overrides, kept, local, media, {idx(i) for i in raw.get("accepted", [])})
         if raw.get("numbering"):

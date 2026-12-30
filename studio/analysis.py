@@ -26,6 +26,18 @@ UNIT_PREFIX = re.compile(
     r"^(?:[fpnumμµkMGT]?(?:Hz|bps|bit/s|B/s|B|W|V|A|s|m|g|Pa|F|H|Ω|J|rad|Sps|Sa/s)|"
     r"dB(?:m|i|W|Hz)?|℃|°C|km/h|m/s|ppm|rpm|fps)(?![a-zA-Z])"
 )
+# 组合单位也常出现在标题里。仅排除独立量值或有说明谓语的量值，不把变量 N、L 直接当单位。
+MEASUREMENT = re.compile(
+    r"^(?:[μumnkMGT]?(?:[Ll]/(?:min|s|h)|N[·⋅]m|Wh|Ah|VA|W[·⋅]h|J/kg|g/(?:cm|m)3)|[μumnkMGT][LlN])"
+    r"(?=$|\s*(?:表示(?!法|方法|方式|形式|的|什么|何)|为(?!单位|例|基准|何|起点|什么|了)|是(?!否|什么|不是)|"
+    r"相当于|对应(?!关系|表)|等于|约为))"
+)
+# 四段数字本身也可能是四级标题。仅在后面明确说明地址用途时按正文处理。
+IPV4_STATEMENT = re.compile(
+    r"(?:为(?!什么|何|了)|是(?!否|什么|不是)|表示|对应)\s*(?:.{1,32}的\s*)?"
+    r"(?:(?:本机|本地|远端|默认|备用|首选|静态|管理|公网|私有|DNS|IP(?:v4)?)\s*)?"
+    r"(?:地址|主机|网关|服务器|子网|网卡|端口|路由)(?:地址)?"
+)
 APPENDIX_NUMBER = re.compile(r"^([A-Z](?:\.\d{1,3}){1,8})[.、]?\s+(.+)$")
 END_SENT = re.compile(r"[。；，,;！!？?]|\.\s*$")
 REFERENCE = re.compile(r"^\[\s*\d{1,4}\s*\]")
@@ -229,15 +241,59 @@ class AnalysisCache:
         )
         self.reviewed = review
 
-    def match(self, pkg, choices):
-        if not self.data or self.data[0] != (choices or {}):
+    def _locate(self, pkg, entry):
+        _, index, blocks, _, _, protection = entry
+        if protection != pkg.proof_block:
             return
-        _, index, blocks, stats, notices, protection = self.data
         nodes = [n for i, n in enumerate(self._nodes(pkg)) if i in index]
-        if len(nodes) != len(blocks) or protection != pkg.proof_block:
+        if len(nodes) == len(blocks):
+            return nodes
+
+    def for_numbering(self, pkg, key, confirmed):
+        """只复用同一快照的结构索引。语义取自已确认结果，域与书签从包中重新读取。"""
+        entry = self.data
+        if not entry or not key or key != self.key:
+            return
+        blocks = entry[2]
+        if len(confirmed) != len(blocks) or any(
+            a.id != b.id or a.kind != b.kind or a.text != b.text for a, b in zip(blocks, confirmed)
+        ):
+            raise DocumentError("当前预览与文档结构不匹配，请刷新排版。")
+        nodes = self._locate(pkg, entry)
+        if nodes is not None:
+            return Analysis(confirmed, nodes, {}, [], pkg.proof_block)
+
+    def match(self, pkg, choices):
+        entry = self.data
+        if not entry or entry[0] != (choices or {}):
+            return
+        _, _, blocks, stats, notices, protection = entry
+        nodes = self._locate(pkg, entry)
+        if nodes is None:
             return
         self.hits += 1
         return Analysis(self._clone(blocks), nodes, stats.copy(), list(notices), protection)
+
+
+def _cell_format(pp, rp):
+    """仅对短的扁平属性建立键。多级编号、制表位等嵌套属性按原路径逐段解析。"""
+    parts = []
+    for group in (pp, rp):
+        if group is None:
+            parts.append(())
+            continue
+        if len(group) > 10:
+            return None
+        key = []
+        for item in group:
+            if len(item) or len(item.attrib) > 10 or not isinstance(item.tag, str):
+                return None
+            attrs = tuple(item.items())
+            if any(len(v) > 128 for _, v in attrs):
+                return None
+            key.append((item.tag, attrs))
+        parts.append(tuple(key))
+    return tuple(parts)
 
 
 class Styles:
@@ -260,6 +316,7 @@ class Styles:
                 self.defaults[tag] = root.find(f"{W}docDefaults/{W}{tag}Default/{W}{tag}")
         self.cache = {}
         self.plain = {}
+        self.cells = {}
         self.numbers = {}
         if numbering is not None:
             abstracts = {a.get(W + "abstractNumId"): a for a in numbering.iterchildren(W + "abstractNum")}
@@ -358,7 +415,12 @@ class Styles:
         plain = (pp is None or len(pp) == 1 and pp[0].tag == W + "pStyle") and (
             rp is None or len(rp) == 1 and rp[0].tag == W + "rStyle"
         )
-        if plain and (saved := self.plain.get((sid, runstyle))) is not None:
+        cache = self.plain if plain else None
+        key = (sid, runstyle)
+        if not plain and p.getparent() is not None and p.getparent().tag == W + "tc":
+            if (direct := _cell_format(pp, rp)) is not None:
+                cache, key = self.cells, (sid, runstyle, direct)
+        if cache is not None and (saved := cache.get(key)) is not None:
             name, values, level, why = saved
             return sid, name, values.copy(), level, why
         chain = self.chain(sid)
@@ -389,8 +451,8 @@ class Styles:
             if level:
                 why = f"多级编号关联到第 {level} 级标题"
         name = self.name(sid)
-        if plain and len(self.plain) < 384:
-            self.plain[sid, runstyle] = (name, attrs.copy(), level, why)
+        if cache is not None and len(cache) < (384 if plain else 64):
+            cache[key] = (name, attrs.copy(), level, why)
         return sid, name, attrs, level, why
 
 
@@ -546,7 +608,14 @@ def _heading_text(text, strong=False):
         lvl = num.count(".") + 1
         if not tail or re.match(r"^[%‰°+\-×*/=<>≈≤≥]", tail):
             return "", "", ""
-        if lvl <= 2 and (unit := UNIT_PREFIX.match(tail)):
+        if lvl == 4 and IPV4_STATEMENT.fullmatch(tail) and all(int(part) <= 255 for part in num.split(".")):
+            return "", "IPv4 地址及说明", ""
+        if 2 <= lvl <= 4 and re.match(
+            r"^版(?:本)?(?:的)?(?:固件|程序|系统|软件|协议|驱动|客户端|服务端)(?:已经|仍然|引入了|支持了|保留了|新增了|修复了|更新了|不再)",
+            tail,
+        ):
+            return "", "软件版本号及说明", ""
+        if lvl <= 2 and (unit := UNIT_PREFIX.match(tail) or MEASUREMENT.match(tail)):
             return "", f"数字 {num} 后接单位 {unit[0]}，按测量值处理", ""
         if lvl <= 2 and (
             re.match(
@@ -731,17 +800,33 @@ def _scan_para(p, idx, styles, table, row, field_stack, media=None):
     return b
 
 
+def _front_marker(stream, i):
+    b = stream[i]
+    if b.role != "toc":
+        return re.fullmatch(r"摘要|中文摘要|abstract", re.sub(r"\s+", "", b.text), re.I)
+    if (
+        "\t" not in b.text
+        or b.fields
+        or TOC_STYLE.match(b.style)
+        or (i + 1 < len(stream) and stream[i + 1].role == "toc")
+    ):
+        return True
+    # 正文已经出现多个明确编号时，单独的“文字 + 制表位 + 数字”只保护本段。
+    # 单行目录、成组目录、目录域和目录样式仍保护前置页。
+    return (
+        sum(
+            bool(re.match(r"^\d{1,3}(?:\.\d{1,3}){1,8}\s+\S", _norm(p.text)))
+            for p in stream[:i]
+            if p.kind == "paragraph" and not p.locked
+        )
+        < 2
+    )
+
+
 def _classify(blocks):
     """弱置信度结果留给人确认，不把公式、列表和引用句自动升为标题。"""
     stream = [b for b in blocks if b.table < 0 and b.role != "blank"]
-    front_end = next(
-        (
-            i
-            for i, b in enumerate(stream[:100])
-            if b.role == "toc" or re.fullmatch(r"摘要|中文摘要|abstract", re.sub(r"\s+", "", b.text), re.I)
-        ),
-        -1,
-    )
+    front_end = next((i for i in range(min(len(stream), 100)) if _front_marker(stream, i)), -1)
     second_page = next((i for i, b in enumerate(stream[:48]) if b.page_hint > 1), 0)
     cover = (
         second_page
@@ -913,16 +998,53 @@ def _ordinal(raw):
     return None
 
 
+def _check_siblings(history, b, seq, parent):
+    """只询问手写标题的同级顺序，不重排段落，不推断缺失内容。"""
+    level = len(seq)
+    # 遇到新的上级，丢弃下层历史。自动列表、层级冲突不构成后续跳号依据。
+    for k in tuple(history):
+        if k > level:
+            del history[k]
+    if (
+        b.numbered
+        or level != b.level
+        or b.review
+        or (level > 1 and parent and parent != seq[:-1])
+        or (level == 1 and not re.match(r"^第\s*[一二三四五六七八九十百零〇两\d]+\s*章", b.text))
+    ):
+        history.pop(level, None)
+        return
+    prefix, n = seq[:-1], seq[-1]
+    previous = history.get(level)
+    if not previous or previous[0] != prefix:
+        history[level] = (prefix, {n: b.id}, n, 1)
+        return
+    _, seen, last, streak = previous
+    label = ".".join(map(str, seq))
+    if n in seen:
+        b.review = f"标题编号 {label} 与第 {seen[n] + 1} 项重复。请核对层级，确认后保留原号。"
+    elif n < last:
+        b.review = f"同级标题倒序。第 {seen[last] + 1} 项末级为 {last}，此处为 {n}。请核对原号。"
+    elif n > last + 1 and streak >= 2:
+        b.review = f"同级标题跳号。第 {seen[last] + 1} 项末级为 {last}，此处为 {n}。请核对原号。"
+    seen.setdefault(n, b.id)
+    history[level] = (prefix, seen, n, streak + 1 if n == last + 1 and not b.review else 1)
+
+
 def _sequence_context(blocks):
     """结合前后章号，支持正文样式的中文章号 + 阿拉伯数字小节。"""
     candidates = []
     compact = set()
+    resets = set()
+    new_scope = False
     linked = {
         b.original.get("num_id")
         for b in blocks
         if b.numbered and b.role in HEADINGS and b.original.get("num_id")
     }
     for b in blocks:
+        if b.table < 0 and b.role in ("h1", "appendix", "ref_head", "title"):
+            new_scope = True
         if (
             b.table >= 0
             or b.locked
@@ -969,6 +1091,11 @@ def _sequence_context(blocks):
             seq = (v,)
         else:
             continue
+        if new_scope:
+            # 带数字的一级标题会自然开启新分支。无号标题之后也可合法重启节号。
+            if len(seq) > 1:
+                resets.add(b.id)
+            new_scope = False
         candidates.append((b, seq))
     # 没有配对小节的短句既不作为标题，也不隔断其前后的编号证据。
     if compact:
@@ -982,7 +1109,11 @@ def _sequence_context(blocks):
         candidates = paired[::-1]
         compact.intersection_update(b.id for b, _ in candidates)
     branch = {}
+    history = {}
     for k, (b, seq) in enumerate(candidates):
+        if b.id in resets:
+            history.clear()
+            branch.clear()
         level = len(seq)
         parent = branch.get(level - 1)
         after = candidates[k + 1][1] if k + 1 < len(candidates) else ()
@@ -1035,6 +1166,7 @@ def _sequence_context(blocks):
             elif len(seq) > 1 and (child or parent == seq[:-1]) and not b.review:
                 b.reason = "与父级或子级编号吻合 · " + ".".join(map(str, seq))
         if b.role in HEADINGS:
+            _check_siblings(history, b, seq, parent)
             branch = {key: val for key, val in branch.items() if key < level}
             branch[level] = seq
 
@@ -1048,12 +1180,15 @@ def analyze(
             return cached
     styles = Styles(pkg.styles, pkg.numbering, pkg.theme_fonts)
     blocks, nodes = [], []
+    floating = []
     stack = []
     page, sections = 1, 0
     body = pkg.document.find(W + "body")
     for node in body:
         if node.tag == W + "p":
             b = _scan_para(node, len(blocks), styles, -1, -1, stack, pkg.media)
+            if b.floats and len(b.assets) == 1:
+                floating.append((b, node))
             if b.original.get("break_before") and blocks:
                 page += 1
             b.page_hint = page
@@ -1109,6 +1244,10 @@ def analyze(
             nodes.append(node)
             blocks.append(b)
     _classify(blocks)
+    if floating:
+        from .flow import offer_side_space
+
+        offer_side_space(pkg.document, floating)
     provisional = resolve_assets(blocks, media_choices or {}, review=review)
     LabelCounter(styles, pkg.numbering).assign(blocks)
     _sequence_context(blocks)

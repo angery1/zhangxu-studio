@@ -1,6 +1,6 @@
 # 两章都有表1，怎样改对正文里的引用？
 
-[返回首页](../README.md)　·　[English](#english)　·　[85 秒操作演示](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
+[返回首页](../README.md)　·　[English](#english)　·　[85 秒操作演示](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
 
 ## 先用内置的三页报告试一次
 
@@ -55,19 +55,25 @@
 - **独立序号共用计数器**　正文里的记录流水号可能与表题共用同一 SEQ 序列。遇到「独立序号」，可以整组保留。若确认该处应永久从当前值重新起算，选「保持此值并设置计数起点」，软件会给这一处 SEQ 设置 `\r` 计数开关。锁定域或受保护位置只能整组保留。
 - **带图形的题注**　已确认为题注，且图形为安全的行内符号或图片公式时，需另行确认能否修改独立的文字编号。图形夹在编号内部、浮动或嵌入对象、复杂域等情况保留原样。
 - **可能是公式的引用**　「第 2 式」「（2）式」和推导中的省略编号需要核对。「参见文献[3]」「步骤（1）」「矩阵 A(1)」等不作为公式线索。直接写出的「式[3]」或 Word 书签引用仍可按原有方式定位。
+- **图片公式的旧号**　若第三章下一条原生公式应为（3-3），中间夹有保留（97）的图片公式，下一条仍用（3-3）。若该图已标为（3-3），就从（3-4）继续。原号与其他对象冲突时，请在待确认列表核对。图像内的字不会被读取或改写。
+- **手写章节号**　遇到同一节号重复、倒序或连续小节后跳号，请先在「全文识别」里核对层级。确认只表示保留文稿现有顺序和章号。请在 Word 中纠正录入错误后再按章编号。
 - **公式**　独立公式和可定位的公式表编号可跟随章节变化。数学对象里的字符、图片内部的数字及 OLE 对象内容不参与替换。分组的公式要先检查分项字母。行内字母图片和公式图片在全文识别页核对。
 - **范围**　不做整篇数字替换。没有标签或上下文的孤立数字、扫描页、页眉页脚、文本框、脚注尾注和修订内容都请另行核查。明确保留的旧引用不会强行改写。可能存在软件没有发现的手打引用。
 - **交稿**　导出离线改动清单，检查手打引用和 Word 引用，再在 Word 副本中更新相关域并复核分页、目录、链接及图表位置。用最终确认的 Word 稿导出正式 PDF。
 
 ## English
 
-[Back to the project](../README.en.md) · [Compare all pages](numbering-comparison.pdf) · [Practice document](../studio/resources/renumber.docx) · [Video with English captions](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.1/ZhangXu-Studio-7.2.1-Demo.mp4)
+[Back to the project](../README.en.md) · [Compare all pages](numbering-comparison.pdf) · [Practice document](../studio/resources/renumber.docx) · [Video with English captions](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
 
 1. Select **编号练习** or open the menu beside **打开文档** and select **练习跨章编号与手打引用**. Check the top-level headings and captions. The two chapters both contain a table called `表1`.
 2. Enter layout and press **Ctrl+6**. Keep **按章** for chapter numbering, **短横线** for the hyphen, and **自动** for detected chapter numbers. Choose **全文连续** to count continuously instead. For an isolated chapter with no numeric heading, set **首章号** to its actual chapter number.
 3. The typed sentence in item 46 describes ranging errors. Pick the second caption, `表2-1 各站测距误差统计`. Select **采用该目标** to accept it. **保留原文** leaves that occurrence untouched.
 4. Review the mapping. For this choice the sample changes 9 labels, 5 typed references and 2 Word references. Click **应用重编号**. Press **Ctrl+7**, select **仅引用** and open item 46.
 5. Press **Ctrl+Enter** to mark it as reviewed. Item 47 shows two Word references to different targets. Select **整页** to see the surrounding page. **Ctrl+L** returns to the document, **Ctrl+Z** undoes the operation and **Ctrl+S** saves a separate DOCX.
+
+Review duplicate or out-of-order headings in **全文识别**. Confirming a level keeps the original text and order. Correct mistyped section numbers in Word before numbering by chapter.
+
+If the next equation should be (3-3), an image equation with a separate, preserved (97) label leaves (3-3) available. If its preserved label is (3-3), the next equation gets (3-4). Review any conflicts before applying the plan.
 
 If a separate record number shares a sequence with a caption, choose **整组保留** to leave the series untouched. **保持此值并设置计数起点** sets that SEQ field to restart at its displayed value. The reset persists after later edits. Protected fields only allow the first option.
 

@@ -853,7 +853,7 @@ class Intake(QWidget):
         e = self.book.by_code[self.focus_code]
         v = self.role.currentData()
         if e.asset and v in NAMES:
-            self.purpose.set(v)
+            self.purpose.set("picture" if v == "aside" else v)
             desc = replace(e.asset, kind=v).handling
             if not self._thumb or self._thumb.isNull():
                 desc += "\n无可用的安全预览，可选择保留原样。"
@@ -998,8 +998,11 @@ class Intake(QWidget):
         self.action_label.setText(
             "指定图形用途" if allmedia else "表格用途" if b.kind == "table" else "指定段落类别"
         )
-        self.role.setVisible(not allmedia or len(items) > 1)
-        self.purpose.setVisible(allmedia and len(items) == 1)
+        compact = allmedia and len(items) == 1 and "aside" not in allowed
+        self.role.setVisible(not compact)
+        self.purpose.setVisible(compact)
+        if "aside" in allowed:
+            self.action_label.setText("指定图形用途与位置")
         self.keep.setVisible(not allmedia or len(items) > 1)
         same = 0
         if allmedia and len(items) == 1 and pending:
@@ -1016,6 +1019,10 @@ class Intake(QWidget):
             self.role.addItem(
                 "公式布局表"
                 if code == "equation" and b.kind == "table"
+                else "插图保留原位"
+                if code == "picture" and "aside" in allowed
+                else f"插图移至{obj.side}侧留白"
+                if code == "aside" and len(items) == 1
                 else (NAMES if allmedia else LABELS)[code],
                 code,
             )

@@ -61,7 +61,7 @@ _FALSE_PREFIX = re.compile(
     r"(?:代表|发表|报表|填表|仪表|手表|秒表|水表|电表|里程表|功率表|万用表|电[压流]表|压力表|流量表|转速表|图表格|图像|插图中|格式|模式|方式|样式|形式|正式|调制方式|算式中)$"
 )
 _BAD_SUFFIX = re.compile(
-    r"^\s*(?:个|次|组|项|月|日|年|时|处|种|张|位|块|台|套|只|件|支|册|号线|小时|分钟|秒|倍|天|度|周|米)"
+    r"^\s*(?:个|次|组|项|月|日|年|时|处|种|张|位|块|台|套|只|件|支|册|份(?=$|[\s，。、,;；：:)）])|号线|小时|分钟|秒|倍|天|度|周|米)"
 )
 _FIELD_START = re.compile(r'^\s*REF\s+"?([\w.]+)', re.I)
 _SPACE = re.compile(r"\s+")
@@ -164,6 +164,7 @@ class Token:
     snippet_at: int = 0
     prefix: str = ""
     suffix: str = ""
+    image_formula: bool = False
 
     @property
     def key(self):
@@ -347,7 +348,12 @@ def _target(b, tape, chapter, section, table_formula):
         )
     )
     if b.has_ole or (b.assets and not safe_caption):
-        target.issue = "图像公式、嵌入对象及其编号保留原样。"
+        target.image_formula = role == "equation" and any(a.kind == "math" for a in b.assets)
+        target.issue = (
+            "图片公式保留原号，仅当与当前待分配的编号一致时占用该号。"
+            if target.image_formula
+            else "图像公式、嵌入对象及其编号保留原样。"
+        )
     elif b.assets and _SPLIT_NUMBER.match(t, z):
         target.issue = "图形位于编号内部，无法安全分离，请在 Word 中核实。"
     elif b.numbered:
@@ -387,7 +393,7 @@ def _unit(t, a, z, role):
     return _UNITS.match(t[z : z + 60])
 
 
-def _mentioned(t):
+def _mentioned(t, definition=None, keys=()):
     """仅返回数字区间。只给带标签的引用强证据，连写与裸括号必须人工复核。"""
     occupied = set()
     equations = set()
@@ -481,6 +487,17 @@ def _mentioned(t):
                 # 「见表1，[3]指出…」中的方括号通常是参考文献，不延续表号。
                 break
             a, z = pair.span("num")
+            # “图1、A04 校准曲线”里的 A04 是题名起始代号。题名内显式的“见图2”另行匹配。
+            if (
+                definition
+                and definition.role in ("figcap", "tabcap")
+                and m.start("num") == definition.a
+                and pair["sep"] == "、"
+                and re.fullmatch(r"[A-Za-z]\d+", pair["num"])
+                and t[z : z + 1].isspace()
+                and (role, canonical(pair["num"])) not in keys
+            ):
+                break
             if _unit(t, a, z, role) or _BAD_SUFFIX.match(t[z : z + 60]) or t[z : z + 1] == "=":
                 break
             if (
@@ -550,7 +567,7 @@ def _linked_span(t, field, target):
     return None
 
 
-def _refs(b, tape, chapter, section, marks, definition):
+def _refs(b, tape, chapter, section, marks, definition, keys):
     t = _fold(tape.text)
     spans = []
     for f in tape.fields:
@@ -578,7 +595,7 @@ def _refs(b, tape, chapter, section, marks, definition):
             continue
         spans.append((a, z))
         yield token
-    for role, a, z, why in _mentioned(t):
+    for role, a, z, why in _mentioned(t, definition, keys):
         if definition and a < definition.z and z > definition.a:
             continue
         if any(a < right and z > left for left, right in spans):
@@ -751,7 +768,7 @@ def catalog(analysis, *, edit=False):
     for b, tape, current, section, target in records:
         refs = [
             part
-            for t in _refs(b, tape, current, section, marks, target)
+            for t in _refs(b, tape, current, section, marks, target, keys)
             for part in _range_refs(b, tape, t, keys)
         ]
         # 章节线索可能在节选之外，核对整段。正文以外的引用只逐条确认。
@@ -783,10 +800,16 @@ def preview_catalog(source, result, progress=None):
         raise DocumentError("原稿快照已变化，请重新打开。")
     if progress:
         progress(12, "读取题注与书签")
-    a = analyze(read_package(source.snapshot))
-    if len(a.blocks) != len(result.blocks) or any(x.kind != y.kind for x, y in zip(a.blocks, result.blocks)):
-        raise DocumentError("当前预览与文档结构不匹配，请刷新排版。")
-    a.blocks = result.blocks
+    pkg = read_package(source.snapshot)
+    cache = source.plan
+    a = cache.for_numbering(pkg, source.before_key, result.blocks) if cache else None
+    if a is None:
+        a = analyze(pkg)
+        if len(a.blocks) != len(result.blocks) or any(
+            x.id != y.id or x.kind != y.kind or x.text != y.text for x, y in zip(a.blocks, result.blocks)
+        ):
+            raise DocumentError("当前预览与文档结构不匹配，请刷新排版。")
+        a.blocks = result.blocks
     if progress:
         progress(53, "匹配手打编号与交叉引用")
     return catalog(a)
@@ -975,10 +998,13 @@ def make_plan(data, options=None):
             continue
         n = str(start + max(0, t.section - 1)) if start else t.chapter
         group = n if by_chapter else ""
-        counters[(t.role, group)] += 1
-        pos = counters[t.role, group]
+        pos = counters[t.role, group] + 1
         prefix = (n + opts["join"]) if by_chapter and n else ""
         new = prefix + str(pos)
+        # 受保护的图片公式可有独立底稿号。仅当它恰好占用当前序号时才向后计数。
+        # 仍将它纳入引用匹配和重号冲突检查，避免无声覆盖原号。
+        if not t.image_formula or canonical(new) == t.key:
+            counters[t.role, group] = pos
         issue = t.issue
         note = t.cautious
         if not issue and by_chapter and not n:

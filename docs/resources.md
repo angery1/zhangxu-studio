@@ -1,6 +1,25 @@
-# 章序 Studio 7.2.1 的内存、CPU 和响应时间
+# 章序 Studio 的内存、CPU 和响应时间
 
-[返回介绍](../README.md)　·　[English](../README.en.md)　·　[验证记录](../验证记录.md)　·　[下载 7.2.1](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.1)
+[返回介绍](../README.md)　·　[English](../README.en.md)　·　[验证记录](../验证记录.md)　·　[下载 7.2.2](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.2)
+
+## 7.2.2 工程报告与普通长稿
+
+四份合成工程报告交替测了六轮，每份稿件在独立进程中完成识别、模拟确认、排版、编号核对和再次排版。下表比较每轮四稿合计的中位数，时间不含人工停留和 Word 分页。工作集取每轮四次运行中的最高值，再取六轮中位数。
+
+| 处理四份工程稿 | 7.2.1 | 7.2.2 |
+|---|---:|---:|
+| 引擎耗时 | 15.181 秒 | 11.175 秒 |
+| 其中，枚举编号与引用 | 2.792 秒 | 0.534 秒 |
+| CPU 时间 | 14.875 秒 | 10.820 秒 |
+| 峰值工作集 | 125.77 MiB | 119.87 MiB |
+
+**普通文稿**　22 份样稿分别用五套模板导出，另测 13 组主动重编号。123 组输出文件逐字节相同。用 Word 检查了 229 对页面的文字、尺寸、链接数量与 112 dpi 渲染像素，未见差异。另用一份 201 页长稿做 24 轮引擎对照，耗时中位数从 1.013 秒变为 1.054 秒。
+
+**首次分页**　这份长稿排为 175 页。四组桌面对照中新版首次分页均较慢。固定原稿的两轮中，7.2.1 用时 67.09 和 68.20 秒，7.2.2 用时 72.25 和 78.14 秒。交给 Word 的文档逐字节相同。一次单独计时中，导出两份 PDF 占 54.84 秒，总计 74.09 秒。现有数据无法解释版本间的全部差异。[完整计时和测试条件](../验证记录.md)
+
+**English**　Across four synthetic engineering reports, median engine time fell by 26.4%. The timing excludes user decisions and Word pagination. All 123 ordinary export comparisons were byte-identical and all 229 pairs of rendered pages matched. In a separate 201-page test, the first side-by-side Word preview was slower in all four comparisons.
+
+## 7.2.1 历史测试
 
 **201 页测试稿在阅读时约占 129 MiB。** 首次 Word 双栏分页的五轮中位数为 65.86 秒。同一会话重开、内容与设置都没变时为 0.33 秒。重开可以复用两份已生成的分页。首次分页需要 Word 实际计算两份文档，仍未达到十倍提速。
 
