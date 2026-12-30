@@ -444,7 +444,7 @@ def read_templates(path: Path):
 
 
 def pretty_size(size):
-    return next((f"{n} · {size:g} pt" for n, v in SIZES.items() if v == size), f"{size:g} pt")
+    return next((f"{n} · {size:g} 磅" for n, v in SIZES.items() if v == size), f"{size:g} 磅")
 
 
 def describe(r: Rule):

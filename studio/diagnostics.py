@@ -23,6 +23,47 @@ from .session import Settings
 from .docxio import digest
 
 
+def _check_controls(window, wizard):
+    from .menus import file_menu, tools_menu
+    from .preferences import Preferences
+
+    original = window.state.key()
+    for make, required in (
+        (file_menu, {"open", "recent", "samples"}),
+        (tools_menu, {"recognize", "numbers", "compare", "pagination", "preferences", "help"}),
+    ):
+        menu = make(window)
+        try:
+            rows = {a.objectName(): a for a in menu.actions() if not a.isSeparator()}
+            if not required <= rows.keys() or not all(a.statusTip() for a in rows.values()):
+                raise ValueError("菜单项或操作说明缺失")
+            menu.resize(menu.sizeHint())
+            if menu.grab().isNull():
+                raise ValueError("菜单无法绘制")
+        finally:
+            menu.deleteLater()
+    options = Preferences(window)
+    previous = window.cfg.auto
+    options.auto.click()
+    if options.values()["auto"] == previous:
+        raise ValueError("偏好开关无响应")
+    options.reject()
+    options.deleteLater()
+    wizard.goto(4)
+    wizard.pick("math")
+    for name, value in (("equation_size", 10.5), ("equation_minimum", 18)):
+        field = wizard.editor.opts[name]
+        model = field.view().model()
+        index = model.index(field.findData(value), 0)
+        if not index.isValid():
+            raise ValueError("公式预设缺失")
+        field._picked(index)
+        if getattr(wizard.draft.settings, name) != value:
+            raise ValueError("向导未使用所选公式预设")
+    if window.cfg.auto != previous or window.state.key() != original:
+        raise ValueError("预览设置影响了工作台")
+
+
 def _check_cold_page(view):
     """在自检副本里压缩、还原真实渲染页，确保便携版也带齐了加速库。"""
     from PyQt6.QtCore import QSize
@@ -314,6 +355,8 @@ def run(folder):
                     raise ValueError("模板向导复制标题失败")
                 app.sendPostedEvents(None, QEvent.Type.LayoutRequest)
                 dlg.grab().save(str(out / "wizard.png"))
+                _check_controls(window, dlg)
+                log["tested"].extend(["文件与工具菜单", "取消偏好设置", "公式字号与最小行距预设"])
                 dlg.goto(6)
                 dlg.name.setText("模板检查")
                 dlg.next.click()
@@ -440,7 +483,7 @@ def run(folder):
                 dlg.grab().save(str(out / "focus.png"))
                 dlg.close()
                 dlg.deleteLater()
-                log["tested"].append("聚焦校对与多处编号定位")
+                log["tested"].append("逐项校对与多处编号定位")
                 from .appearance import Appearance
                 from .themes import THEMES, current
 

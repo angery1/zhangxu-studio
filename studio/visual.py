@@ -16,8 +16,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QButtonGroup,
     QComboBox,
-    QDoubleSpinBox,
-    QAbstractSpinBox,
     QSizePolicy,
     QStyleFactory,
     QApplication,
@@ -414,27 +412,6 @@ class Combo(QComboBox):
             self.setCurrentText(str(value))
 
 
-class Spin(QDoubleSpinBox):
-    def __init__(self, lo, hi, step=1, decimals=2):
-        super().__init__()
-        self.setRange(lo, hi)
-        self.setDecimals(decimals)
-        self.setSingleStep(step)
-        self.setKeyboardTracking(False)
-        self.setSizePolicy(SP.Ignored, SP.Fixed)
-        self.setMinimumWidth(36)
-        self.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-
-    def textFromValue(self, value):
-        return f"{value:g}"
-
-    def wheelEvent(self, event):
-        if self.hasFocus() and event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            return super().wheelEvent(event)
-        event.ignore()
-
-
 class ElidedLabel(QLabel):
     def __init__(self, text="", kind="regular", middle=False):
         super().__init__()
@@ -518,10 +495,13 @@ QPushButton:pressed {background:#D4D9DF;}
 QPushButton:focus {border-color:#81B4F9;}
 QPushButton:checked {background:#D7E7FC;color:#035FC4;}
 QPushButton:checked:hover {background:#CDDEF5;}
+QPushButton#settingName {text-align:left;padding:0;border:0;font-size:14px;font-weight:550;min-height:22px;max-height:22px;}
+QPushButton#settingName:hover {background:transparent;color:#0766CA;}
 QPushButton#ghost {padding:0 3px;min-height:29px;}
 QPushButton#type {padding:0 6px;min-height:26px;font-size:12px;color:#515861;}
 QPushButton#link {color:#0766CA;padding:0 5px;font-size:13px;min-height:26px;font-weight:500;}
 QPushButton#link:hover {background:#E4EFFF;}
+QPushButton#link:disabled {color:#959DA7;background:transparent;}
 QPushButton#flat,QPushButton#open,QPushButton#openMore {background:#F1F2F4;min-height:32px;padding:0 12px;}
 QPushButton#flat:hover,QPushButton#open:hover,QPushButton#openMore:hover {background:#E4E6EA;}
 QPushButton#flat:pressed,QPushButton#open:pressed,QPushButton#openMore:pressed {background:#D9DCE1;}
@@ -562,6 +542,10 @@ QComboBox#bare {border:0;background:transparent;font-size:12px;color:#3E4754;pad
 QComboBox#bare:hover {background:#DFE3EA;}
 QLineEdit#search {background:#EAECF0;padding:0 5px;}
 QLineEdit#search:focus {background:white;}
+QLineEdit#measure {padding:0 1px 0 7px;}
+QToolButton#measureArrow {border:none; background: transparent; border-radius:7px;}
+QToolButton#measureArrow:hover {background:#DFE3EA;}
+QListView#measureChoices {border:1px solid #DBDEE6;background:white;color:#1F2023;padding:4px;}
 QComboBox QAbstractItemView {border:1px solid #DBDEE6;background:white;color:#1F2023;selection-background-color:#E6F1FF;selection-color:#005FBF;padding:4px;}
 QComboBox QAbstractItemView::item {min-height:29px;padding:2px 6px;}
 QCheckBox {background:transparent;spacing:8px;font-size:13px;min-height:24px;}

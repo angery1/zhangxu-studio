@@ -221,7 +221,7 @@ SCENES = (
         "applied",
         2.7,
         3,
-        "打开「聚焦校对」，按改动逐项往下看。",
+        "打开「逐项校对改动」，对照修改前后的文稿。",
         "Open the comparison and step through actual changes.",
         ALL,
         (1.45, 0.69, 0.74),
@@ -446,7 +446,7 @@ class Story:
         typ(p, s.title, 0, 370, 685, 115, 86, title, True, align=LEFT)
         typ(p, s.sub, 4, 506, 680, 65, 38, note, False, True, LEFT)
         if end:
-            body = ("打开文档   ›   练习跨章编号与手打引用", "github.com/angery1/zhangxu-studio")
+            body = ("打开文档   ›   示例与练习   ›   编号练习", "github.com/angery1/zhangxu-studio")
         else:
             body = ("为 Word 科研论文和工程报告排版", "Local layout and review for Word reports")
         typ(p, body[0], 4, 683, 720, 60, 34, title, True, align=LEFT)

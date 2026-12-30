@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
 )
 
 from .themes import skin, tone
+from .measures import MeasureBox
 from .target_picker import TargetCombo, chapter, context_parts
 from .visual import (
     A,
@@ -29,7 +30,6 @@ from .visual import (
     SUB,
     SP,
     Combo,
-    Spin,
     Segment,
     box,
     button,
@@ -152,11 +152,12 @@ class NumberDialog(QDialog):
         self.join.setSizePolicy(SP.Fixed, SP.Fixed)
         self.join.setFixedWidth(134)
         options.addWidget(self.join)
-        self.start = Spin(0, 9999, 1, 0)
-        self.start.setSpecialValueText("自动")
+        self.start = MeasureBox(
+            1, 9999, 1, tuple(range(1, 11)), "章", keep=(0, "自动"), places=0, show_unit=False
+        )
         self.start.setAccessibleName("首章号，零为按原稿识别")
         self.start.setToolTip(
-            "保留 0 读取一级标题，如「第二章」「二、」「2」。单章或无章号时可直接输入章号。"
+            "「自动」按一级标题判断章号，如「第二章」「二、」「2」。没有章号时，可选或输入起始章号。"
         )
         self.start.setSizePolicy(SP.Fixed, SP.Fixed)
         self.start.setFixedWidth(65)
@@ -321,6 +322,7 @@ class NumberDialog(QDialog):
         self.mode.changed.connect(self.rebuild)
         self.join.activated.connect(self.rebuild)
         self.start.valueChanged.connect(self.rebuild)
+        self.start.invalid.connect(self.stat.setText)
         self.query.textChanged.connect(self.refresh)
         self.filter.changed.connect(self.refresh)
         self.list.selectionModel().currentRowChanged.connect(self.show_row)

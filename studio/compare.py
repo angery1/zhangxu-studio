@@ -367,7 +367,7 @@ def text_excerpt(content, b, after):
 class CompareDialog(QDialog):
     def __init__(self, parent, seen, initial=-1):
         super().__init__(parent)
-        self.setWindowTitle("聚焦校对")
+        self.setWindowTitle("逐项校对改动")
         self.setMinimumSize(786, 533)
         screen = self.screen().availableGeometry()
         self.resize(min(1200, screen.width() - 38), min(800, screen.height() - 55))
@@ -387,7 +387,7 @@ class CompareDialog(QDialog):
         layout = box(self, True)
         header = box(margin=(21, 14, 21, 13), gap=10)
         header.addWidget(glyph("compare", A, 23))
-        header.addWidget(label("聚焦校对", "title"))
+        header.addWidget(label("逐项校对改动", "title"))
         header.addSpacing(8)
         self.heading = ElidedLabel(self.source.title, "caption")
         header.addWidget(self.heading, 1)

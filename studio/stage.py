@@ -738,7 +738,7 @@ class CompareStage(QWidget):
         row.addWidget(self.practice)
         self.practice_numbers = button("编号练习", "numbers", "第二章的表1如何改成表2-1", "link", 15, A)
         row.addWidget(self.practice_numbers)
-        self.start_intro = button("开始引导", "arrow", "查看七步操作教程  Shift+F1", "link", 15, A)
+        self.start_intro = button("开始引导", "arrow", "查看分步操作教程  Shift+F1", "link", 15, A)
         self.start_intro.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
         self.start_intro.clicked.connect(self.begin_tour)
         row.addWidget(self.start_intro)
@@ -1062,17 +1062,9 @@ class CompareStage(QWidget):
             self._resize.start()
 
     def _link_menu(self, point):
-        m = QMenu(self)
-        for choice, title in ((True, "按内容联动"), (False, "按页码联动"), (None, "独立滚动")):
-            a = m.addAction(title)
-            a.setCheckable(True)
-            a.setChecked(
-                (self.sync.isChecked() and choice == self.content_sync)
-                or (choice is None and not self.sync.isChecked())
-            )
-            a.triggered.connect(lambda _, c=choice: self._set_link(c))
-        m.exec(self.sync.mapToGlobal(point))
-        m.deleteLater()
+        from .menus import link_menu
+
+        link_menu(self).show_at(self.sync, point=point)
 
     def _set_link(self, content):
         if content is not None:
@@ -1225,11 +1217,13 @@ class CompareStage(QWidget):
             menu.addAction(text).triggered.connect(lambda _, v=value: self.set_zoom(v))
         if self.width() < 610:
             menu.addSeparator()
-            menu.addAction("标记改动").triggered.connect(self.marks.click)
-            menu.addAction("切换联动滚动").triggered.connect(self.sync.click)
-            menu.addAction("按页码联动" if self.content_sync else "按内容联动").triggered.connect(
-                lambda: self._set_link(not self.content_sync)
-            )
+            from .menus import link_menu
+
+            marks = menu.addAction("标记改动")
+            marks.setCheckable(True)
+            marks.setChecked(self.marks.isChecked())
+            marks.triggered.connect(self.marks.click)
+            menu.addMenu(link_menu(self, menu))
         menu.exec(self.zoom.mapToGlobal(self.zoom.rect().bottomLeft()))
         menu.deleteLater()
 

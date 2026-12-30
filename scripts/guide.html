@@ -40,11 +40,17 @@ details{border-bottom:1px solid var(--line);padding:12px 0}details:last-child{bo
 .keys span{display:flex;gap:12px;align-items:center;font-size:14px}.keys kbd{min-width:87px;text-align:center}
 footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:18px 0 40px;color:var(--sub);font-size:13px}
 dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-content;max-height:98vh;overflow:auto}dialog::backdrop{background:#14181fe5}dialog img{display:block;width:auto;height:auto;max-height:none;cursor:zoom-out}dialog button{position:fixed;top:15px;right:20px;color:#fff;background:#202638;box-shadow:0 4px 20px #12163533}dialog button:hover{background:var(--brand)}
-@media(max-width:800px){nav{gap:12px}nav a{display:none}.intro{padding:32px 0 22px}.grid,.pair,.keys{grid-template-columns:1fr}.pair{gap:20px}.pair img{max-height:none}.controls small{display:none}button{padding:5px 9px}td,th{font-size:13px;padding:8px}h2{font-size:23px}main section{padding:28px 0}}
-@media print{nav a,.controls,dialog{display:none!important}.shot{box-shadow:none}section,tr,.step{break-inside:avoid}.intro{padding:20px 0}body{font-size:13px}details p{display:block}}
+#chapters{display:contents}.contents{display:none}
+@media(max-width:1199px){
+.contents{display:inline-flex;align-items:center;justify-content:center;min-height:38px;background:var(--grey);color:var(--brand);padding:0 14px;font-weight:600}
+#chapters{display:none}.contents[aria-expanded=true]+#chapters{display:grid;grid-template-columns:repeat(auto-fit,minmax(103px,1fr));width:100%;gap:4px 8px;border-top:1px solid var(--line);padding-top:8px}
+#chapters a{padding:7px 8px;border-radius:7px}#chapters a:hover{background:var(--grey)}
+}
+@media(max-width:800px){nav{gap:12px}.intro{padding:32px 0 22px}.grid,.pair,.keys{grid-template-columns:1fr}.pair{gap:20px}.pair img{max-height:none}.controls small{display:none}button{padding:5px 9px}td,th{font-size:13px;padding:8px}h2{font-size:23px}main section{padding:28px 0}}
+@media print{nav a,.contents,#chapters,.controls,dialog{display:none!important}.shot{box-shadow:none}section,tr,.step{break-inside:avoid}.intro{padding:20px 0}body{font-size:13px}details p{display:block}}
 </style></head>
 <body id="top">
-<header><nav><strong>{{logo}}章序 Studio</strong><a href="#start">第一次排版</a><a href="#numbers">重排编号</a><a href="#focus">聚焦校对</a><a href="#captions">图表题注</a><a href="#styles">自定义风格</a><a href="#create">新建模板</a><a href="#long">长报告</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#updates">更新</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></nav></header>
+<header><nav><strong>{{logo}}章序 Studio</strong><button type="button" class="contents" aria-expanded="false" aria-controls="chapters">目录 ▾</button><div id="chapters"><a href="#start">第一次排版</a><a href="#controls">常用操作</a><a href="#numbers">重排编号</a><a href="#focus">逐项校对</a><a href="#captions">图表题注</a><a href="#styles">自定义风格</a><a href="#create">新建模板</a><a href="#long">长报告</a><a href="#learn">提取样式</a><a href="#objects">公式与图表</a><a href="#updates">更新</a><a href="#faq">常见问题</a><a href="#keys">快捷键</a></div></nav></header>
 <main>
 <div class="intro"><div class="eyebrow">使用指南　/　Windows 64 位　·　{{version}}</div>
 <h1>先核对内容，再排版交稿</h1>
@@ -69,6 +75,16 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <div class="step"><div class="n">03</div><div><h3>对照分页与局部细节</h3><p>单击一段可定位两侧。右上链条默认按内容联动，右击可改为按页码联动，单击可解除。按住 Ctrl 滚轮缩放，双击适合宽度，拖动平移。两侧页数可以不同。</p></div></div>
 <div class="step"><div class="n">04</div><div><h3>核对并另存副本</h3><p>点击「检查结果」，查看保护项目与仍待核对的段落。按 <kbd>Ctrl+S</kbd> 另存 DOCX。右上箭头还可导出 PDF、原稿副本或带摘录的 HTML 清单。默认文件名避开已有文件。</p></div></div>
 </div><aside>请在最新一次 Word 分页完成后导出。打开副本抽查目录、题注和交叉引用。若还需在 Word 中更新这些域，请复查分页并从更新后的副本生成最终 PDF。</aside></section>
+<section id="controls"><div class="eyebrow">认识工作台</div>
+<h2>打开文件用左上角，排版工具在右上角</h2>
+<div class="grid"><div><h3>打开文档 ▾</h3><p>找最近文档，或从「示例与练习」打开练习稿。打开自己的文稿后，才会出现下方两项原稿操作。</p>
+<figure><img class="shot" style="max-width:400px" src="{{file-menu}}" alt="打开菜单中最近文档、示例与练习和原稿操作的位置"></figure>
+<p><b>在 Word 里改过文件？</b> 先在 Word 中保存，再选「重新读取原稿」，读取磁盘上最新的内容。</p><p><b>想改一两个判断？</b> 按 <kbd>Ctrl+R</kbd> 核对识别结果，保留已有选择。希望从头开始时再选「重新识别并重置调整」，确认前可以取消。</p></div>
+<div><h3>工具与设置</h3><p>小窗口显示「工具」。在这里重排编号、逐项校对、生成分页或调整偏好。点「帮助与更新」能找到教程和软件更新。</p>
+<figure><img class="shot" style="max-width:400px" src="{{tools-menu}}" alt="工具与设置菜单和各项作用、快捷键"></figure></div></div>
+<details><summary>想调整整份文稿、单个段落，或只是界面颜色？</summary><p>按 <kbd>Ctrl+N</kbd> 分步建立整份文稿的模板。选中一段后按 <kbd>Ctrl+J</kbd> 保存可复用的段落风格。只想改变工作台配色时按 <kbd>Ctrl+Shift+T</kbd>，文稿里的颜色保持原样。</p></details>
+<details><summary>为什么有些选项是灰色的？</summary><p>先完成全文识别，等当前排版计算结束后再核对编号。已经有了改动，才能用「逐项校对改动」。打开内置示例时看不到你的原稿操作。</p></details>
+</section>
 <section><h2>长报告的三处复核</h2>
 <details><summary>同一章有两个 1.1，或者 2.2 在 2.1 前面</summary><p>在「待判定」查看冲突项和前文。确认标题层级会保留原文与段落顺序。如果确有录入错误，在 Word 中改正章号后再按章重排图表与公式，避免引用跟错章节。</p></details>
 <details><summary>浮于文字上方的图遮住了正文</summary><p>先按 <kbd>Ctrl+P</kbd> 查看原稿。单栏段落在图形同侧预留了足够缩进时，「指定图形用途与位置」里可以选「插图移至右侧留白」或左侧对应选项。选「插图保留原位」可保留当前布局。移动后请在分页预览中确认图形上、下边界。水印和刻意叠放的图请保留原位。</p></details>
@@ -76,14 +92,14 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 </section>
 <section id="numbers"><div class="eyebrow">练习一　/　两章都有表1</div>
 <h2>把第二章的表1改成表2-1</h2>
-<p>点首页「编号练习」，或在「打开文档」的下拉菜单中选择「练习跨章编号与手打引用」。在全文识别页先核对一级标题和题注。确认进入排版后，按 <kbd>Ctrl+6</kbd>，保留「按章」「短横线」和自动章号。</p>
+<p>点首页「编号练习」，或点「打开文档」旁的箭头，选择「示例与练习」里的「编号练习」。在全文识别页先核对一级标题和题注。确认进入排版后，按 <kbd>Ctrl+6</kbd>，保留「按章」「短横线」和自动章号。</p>
 <figure><img loading="lazy" class="shot" src="{{renumber}}" alt="第46项的手打引用有两张同名表可选"><figcaption>第 46 项的原句提到测距有效样本。点击第二章「表2-1 各站测距误差统计」，点「采用该目标」。窗口较矮时从下拉框选择。选错后可以重新指定。</figcaption></figure>
 <p>检查全部新旧编号，点「应用重编号」。本例重排 9 个编号，包含续表。同步 5 处手打引用和 2 处 Word 引用。也可以直接查看「示例文稿」中的「11 选择第二章后的结果.docx」和「12 三页编号对照.pdf」。需要从头开始时，在工作台按 <kbd>Ctrl+Z</kbd>。</p>
 <details><summary>多章都有表1，怎样一次核对多句</summary>
 <p>另开「示例文稿」里的「13 按章核对练习.docx」。确认全文识别，按 <kbd>Ctrl+6</kbd>，点「按章核对 5 处」。按章节或题名筛选，读原句和建议题注。初始没有勾选任何引用。只有点「采用」才会把勾选项带回清单。</p>
 <figure><img loading="lazy" class="shot" src="{{chapter-review}}" alt="按章节筛选原句并单独勾选本章表题"><figcaption>第 4 项引用第一章的统一观测条件，第 27 项引用第二章的测距结果。切换筛选时会保留已勾选的项。</figcaption></figure>
 <p>本练习中五处都引用本章。逐句核对并采用后，剩下第 69 项的两处「表1」。第一处指第二章的误差，第二处指上一章的采样间隔，依次选择表2-1、表1-1。可在下拉框搜「测距」或「观测条件」再点「采用该目标」。完成后与「14 按章核对示例结果.docx」对照。按 <kbd>Ctrl+Z</kbd> 可以撤销上一次勾选确认。</p></details>
-<details><summary>如果只有第二章，没有写章号</summary><p>将「首章号」设为 2。后续一级标题依次递增。设置为 0 让软件按原稿识别。若图表不分章计数，选「全文连续」。图、表、公式可分别开启。</p></details>
+<details><summary>如果只有第二章，没有写章号</summary><p>将「首章号」设为 2。后续一级标题依次递增。选择「自动」让软件按原稿识别。若图表不分章计数，选「全文连续」。图、表、公式可分别开启。</p></details>
 <details><summary>正文中的独立序号也在共用计数器</summary><p>如果改表号会影响另一处共用 Word 序列的记录，可以点「整组保留」。只有确定这条记录今后都要从当前值重新计数，才选「保持此值并设置计数起点」。后者会改变此处 SEQ 域的计数开关，显示文字不变。受保护的序列只能整组保留。</p></details>
 <details><summary>哪些编号需要自己检查</summary><p>没有对应题注、原文有多个同号目标、裸括号或省略标签时，请读原句后指定目标或保留原文。锁定域、复杂嵌套、书签只覆盖部分号码等情况需要在 Word 中处理。手打引用改后仍为普通文本。原始稿件不会被覆盖。</p></details>
 <aside>已有题注的间距和连接符由模板控制。需要重排数字并同步正文引用时，单独打开「重排编号与引用」。请补查图片内部、页眉页脚、脚注尾注、修订及文本框中的数字。</aside></section>
@@ -97,6 +113,10 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <p>打开「示例文稿」里的「09 题注与公式练习.docx」。在识别页按 <kbd>Ctrl+F</kbd> 搜索 <b>表2-1</b>，对照表题、引用句和续表。进入排版后按 <kbd>Ctrl+T</kbd> 选择「工程图表与公式」。</p>
 <figure><img loading="lazy" class="shot" src="{{caption-settings}}" alt="模板向导第五步，表题间距和连接符的设置"><figcaption>在「图表与公式」里选「表题」，把标签间距设为「无空格」，题名间距设为「半角一格」。图题可单独设置。保留原稿连接符时，表2.2 仍用圆点。</figcaption></figure>
 <p>按 <kbd>Ctrl+5</kbd> 核对第二页。表题在表格上面，「表2-1中的数据」保持正文。连接符只在普通文字编号上调整。带书签、自动编号或交叉引用时，优先保留原编号。按 <kbd>F6</kbd> 检查需要复核的位置。</p>
+<section class="pair" style="border:0;padding:18px 0"><div><h3>公式字号和最小行距怎么选？</h3>
+<p>在右栏「图表公式」里找到「独立公式」，点数值右边的箭头。图中这份练习用<b>小四（12 磅）</b>和<b>最小 16 磅</b>。最小行距只规定下限，遇到高分式或矩阵，Word 可以自动加高这一行。</p>
+<p>也可以直接输入「五号」「10.5 磅」或自定行距。字号精确到半磅。用 ↑ ↓ 微调，按 <kbd>Enter</kbd> 确认，<kbd>Esc</kbd> 取消输入。改好后按 <kbd>Ctrl+Z</kbd> 撤销。需要恢复时选「保留原稿」。</p>
+</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:16px"><img class="shot" loading="lazy" src="{{formula-size}}" alt="中文字号和磅值一一对应，小四对应 12 磅"><img class="shot" loading="lazy" src="{{formula-minimum}}" alt="最小行距的常用磅数和保留原稿选项"></div></section>
 <figure><img loading="lazy" class="shot" src="{{formula-settings}}" alt="独立公式字号、对齐、段距及右侧编号"><figcaption>按 <kbd>Ctrl+4</kbd> 核对第 2 页和横向第 3 页的公式。公式居中，已有的简单编号靠右，分式和矩阵采用最小行距。行内变量跟随正文。</figcaption></figure>
 <aside>公式排版面向 Word 原生公式。形如 y = ax + b 的独立文本需要你先确认。图片公式不会转换。复杂公式组、旧式公式、原有特殊制表位和公式布局表需按整页检查。</aside></section>
 <section class="pair" id="appearance"><div><div class="eyebrow">工作台外观</div><h2>挑一个看着舒服的界面</h2><p>按 <kbd>Ctrl+Shift+T</kbd>，用鼠标或数字键 1 到 6 切换。按 Esc 恢复原来的外观。可以减少动画。工作台颜色不会改变导出文稿的字体、颜色和分页。</p></div><figure><img loading="lazy" class="shot" src="{{themes}}" alt="瓷白、青松、暖砂、鸢尾、深海、石墨六种工作台外观"></figure></section>
@@ -104,7 +124,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <p>选中目标段落，按 <kbd>Ctrl+J</kbd>。从原段格式或当前方案开始，调整字体、字号、段距和对齐，命名后保存。按住 Ctrl 或 Shift 多选，可应用到选中段落，也可统一同类段落。按 <kbd>Ctrl+Z</kbd> 撤销应用。风格库只保存设置，不含段落文字。</p>
 <figure><img loading="lazy" class="shot" src="{{styles}}" alt="自定义风格窗口和样式预览"><figcaption>风格可单独复制、重命名、导入或导出。需要同时安排页面、正文和分级标题时，用下方的模板向导。</figcaption></figure></section>
 <section id="create"><h2>用两页练习稿建自己的模板</h2>
-<p>点击「打开」旁的小箭头，选「练习全文识别与图形判定」。这份文稿的标题全部使用正文样式。检查「一」「二、」与 1.1、2.1 的关系，一级至六级共九个标题。在「全部内容」按 Ctrl+F 搜索 GHz。「1.1 GHz 参考频率」有单位提示，归入正文。如果真实章节名也以单位开头，可在右侧手动选择标题级别并确认。</p>
+<p>点「打开文档」旁的箭头，选择「示例与练习」里的「识别练习」。这份文稿的标题全部使用正文样式。检查「一」「二、」与 1.1、2.1 的关系，一级至六级共九个标题。在「全部内容」按 Ctrl+F 搜索 GHz。「1.1 GHz 参考频率」有单位提示，归入正文。如果真实章节名也以单位开头，可在右侧手动选择标题级别并确认。</p>
 <p><a style="color:var(--brand);font-weight:600" href="混排识别对照.html">打开 11 项局部和整页对照　→</a></p>
 <div class="grid">
 <div class="step"><div class="n">01</div><div><h3>区分图片和符号</h3><p>点击缩略图可放大。按 <kbd>Ctrl+P</kbd> 查看原稿分页。即使关闭自动分页，也能单独预览原稿。第 8、14 项选「图片公式」。第 19 项是四周型环绕的插图。第 22、23 项是列表。第 25 项嵌入 PDF，可保留原样。「图片符号」中的 α、β 会跟随正文。在「所有图形」还可查看 SVG。若文字与图形同段，选择「插图」或「原样」会保护整个段落。改为「行内符号」或「图片公式」后，安全的嵌入型图形允许单独排版文字。</p></div></div>
@@ -138,7 +158,7 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <img class="shot" style="margin-top:20px" src="{{gallery}}" loading="lazy" alt="逐段查看表格首行和 Word 原生图表，比较缩小前后的尺寸">
 </section>
 <section class="pair" id="learn"><div><div class="eyebrow">按学校或项目组规范排版</div><h2>从合格的 Word 样稿提取样式</h2>
-<p>先打开要排版的文稿。点击右侧「提取样式」，选择一份已经排好版的 DOCX。尽量选用有真实标题、正文和题注的完整样稿。</p>
+<p>先打开要排版的文稿。点右侧「排版方案」旁的 …，选择「从 Word 提取样式」，选择一份已经排好版的 DOCX。尽量选用有真实标题、正文和题注的完整样稿。</p>
 <p>列表显示各类别的样本数和读到的常见属性。可以只取标题，也可以再勾选正文、题注或表格文字。各节边距一致或横向页可自动换边时，可选择带入页边距。勾选黑色选项即可忽略样稿文字颜色。</p>
 <p>默认只保存通用名称与版式参数，不记录样稿文件名、路径和正文。默认只启用所选类别。类别内未读到的属性沿用当前方案。勾选「其他类别继续使用当前方案的样式」可一起保留其他类别的规则。确认后点「保存并应用」。</p>
 <p>右侧「···」可导入或导出 JSON 方案，也支持 v4 模板。单段设置随文稿记忆，通用方案只保存类别规则和页面、图表选项。</p></div>
@@ -161,18 +181,18 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <aside>使用完整解压的「章序 Studio」目录，并将文稿、模板和其他个人文件保存在目录之外。旧版本、程序文件被修改或没有写入权限时，请在发行页下载新版，解压到新位置使用。</aside></section>
 <section id="faq"><h2>常见问题</h2>
 <details><summary>为什么导出的目录或引用仍需复查？</summary><p>在「页面」开启「导出时同步引用页码」，并等待当前版本 Word 分页完成。只同步能确认目标的内部十进制 PAGEREF 页码。复杂域、锁定域、罗马数字、外部引用、目录标题文字及新增条目需在 Word 复查。仅有逐段预览或使用 LibreOffice 时不进行这项同步。</p></details>
-<details><summary>可以关闭过渡动画吗？</summary><p>点击「打开文档」右侧箭头，勾选「减少动态效果」。软件也会读取 Windows 的客户端动画设置。普通静态选中效果仍保留。</p></details>
+<details><summary>可以关闭过渡动画吗？</summary><p>打开「工具与设置」里的「偏好设置」，开启「减少动态效果」，点击保存。软件也会读取 Windows 的客户端动画设置。普通静态选中效果仍保留。</p></details>
 <details><summary>翻过的页会一直占内存吗？</summary><p>每个预览栏最多暂存五张渲染图。停止翻页后，程序会尝试无损压缩离开视口的旧页。当前页与最近使用的两张保留原图，缩放时从 PDF 重新渲染。连续改版时独立的 Word 进程可短暂复用，空闲约 8 秒后请求退出。加载项可能使退出稍晚。</p></details>
-<details open><summary>为什么首次分页慢，怎样避免反复等？</summary><p>首次要启动本机 Office，生成整份原稿和排版稿的 PDF，并核对引用页码。F5 显示最新结果或补齐分页。对相同文稿和版式，会话内可复用已核验的结果。更换字体、打印机或 Word 设置后，可按 Ctrl+F5 强制重新生成。打开菜单可清除历史分页。正常退出时清理临时文件。</p></details>
-<details open><summary>为什么刚改完样式，右栏还写着“上次分页”？</summary><p>结构识别与分页分开执行。先用「逐段」看最新样式，点击「刷新分页」或按 F5 可主动更新。大型文稿可从「打开文档」右侧箭头关闭自动分页，调完多个参数再集中刷新。开启自动分页时会短暂复用独立的 Word 进程，空闲后退出。</p></details>
+<details open><summary>为什么首次分页慢，怎样避免反复等？</summary><p>首次要启动本机 Office，生成整份原稿和排版稿的 PDF，并核对引用页码。F5 显示最新结果或补齐分页。对相同文稿和版式，会话内可复用已核验的结果。更换字体、打印机或 Word 设置后，可按 Ctrl+F5 强制重新生成。从「工具与设置」下的「分页预览」可清除历史预览，当前对照仍可查看。正常退出时清理临时文件。</p></details>
+<details open><summary>为什么刚改完样式，右栏还写着“上次分页”？</summary><p>结构识别与分页分开执行。先用「逐段」看最新样式，点击「刷新分页」或按 F5 可主动更新。处理大型文稿时，可在「偏好设置」里关闭「自动生成分页预览」并保存，调完多个参数再集中刷新。开启自动分页时会短暂复用独立的 Word 进程，空闲后退出。</p></details>
 <details><summary>只看到逐段预览，能继续工作吗？</summary><p>可以。完整分页优先使用本机 Microsoft Word。未安装 Word 时程序会尝试 LibreOffice，版式可能不同。都不可用时仍可检查样式和导出 DOCX。含外链模板、外部数据域或特定控件的文件会限制分页。</p></details>
 <details><summary>为何滚动时两边显示的页码不同？</summary><p>正文重新排版后，同一段可能出现在不同页。默认根据共同文字定位，放大时用附近的段落估算，无法匹配时按页数比例估算。重复文本、纯图片页和公式页需要人工核对。需要比较相同页码时右键点击链条，选择「按页码联动」。</p></details>
 <details><summary>为什么我的 DOCX 无法导出？</summary><p>软件从打开时的快照排版。若原稿已被 Word 更新或移动，请先保存，再用「打开文档」菜单重新读取，检查调整后重新导出。无法覆盖原稿。另存副本时若目标文件被占用，请更换文件名或关闭该副本。</p></details>
 <details><summary>哪些文件需要先在 Word 里处理？</summary><p>优先使用常规无宏 DOCX。旧版 DOC 会先提示转换，版面可能略变，只打开来源可信的文件。加密、编辑保护、数字签名、宏文件或非标准文档需由有权限的人在 Word 中准备合适的副本。程序保留修订记录，不替你接受或拒绝修订。</p></details>
-<details><summary>最近记录、文稿内容和方案放在哪里？</summary><p>章序在本机处理，程序无需账号和云端模型。最近路径、方案、文件指纹和逐段选择保存在 <code>%LOCALAPPDATA%\ZhangXuStudio\preferences.json</code>，偏好中不保存段落正文。默认记忆最近 10 份文稿的调整，原稿内容改变后不沿用旧定位。打开菜单可关闭或清空最近记录。临时工作副本在正常退出时清理，导出的 HTML 清单包含原稿摘录，请按文稿的保密等级保管。</p></details>
+<details><summary>最近记录、文稿内容和方案放在哪里？</summary><p>章序在本机处理，程序无需账号和云端模型。最近路径、方案、文件指纹和逐段选择保存在 <code>%LOCALAPPDATA%\ZhangXuStudio\preferences.json</code>，偏好中不保存段落正文。默认记忆最近 10 份文稿的调整，原稿内容改变后不沿用旧定位。按 <kbd>Ctrl+,</kbd> 打开偏好设置，可关闭记录或清空最近路径和调整。保存前可撤销清空，原文件不受影响。临时工作副本在正常退出时清理，导出的 HTML 清单包含原稿摘录，请按文稿的保密等级保管。</p></details>
 </section>
 <section id="keys"><h2>常用快捷键</h2><div class="keys">
-<span><kbd>Ctrl+6</kbd>重排编号与引用</span><span><kbd>Ctrl+7</kbd>聚焦校对</span><span><kbd>Ctrl+Shift+T</kbd>工作台外观</span>
+<span><kbd>Ctrl+,</kbd>偏好设置</span><span><kbd>Ctrl+6</kbd>重排编号与引用</span><span><kbd>Ctrl+7</kbd>逐项校对</span><span><kbd>Ctrl+Shift+T</kbd>工作台外观</span>
 <span><kbd>F1</kbd>搜索手册</span><span><kbd>Shift+F1</kbd>操作教程</span><span><kbd>Ctrl+T</kbd>方案库</span>
 <span><kbd>Alt+↑ / ↓</kbd>上处、下处改动</span><span><kbd>Esc</kbd>退出教程或清除选择</span><span><kbd>Ctrl+滚轮</kbd>缩放分页</span>
 <span><kbd>Ctrl+O</kbd>打开文稿</span><span><kbd>Ctrl+S</kbd>导出 Word 副本</span><span><kbd>Ctrl+Shift+S</kbd>保存新方案</span>
@@ -185,6 +205,19 @@ dialog{border:0;padding:0;background:transparent;max-width:98vw;width:fit-conten
 <footer><span>章序 Studio　·　{{version}}　·　离线指南</span><a href="#top">返回顶部 ↑</a></footer>
 <dialog aria-label="大图预览"><button type="button">关闭　Esc</button><img alt="界面大图"></dialog>
 <script>
+const contents=document.querySelector('.contents'), chapters=document.getElementById('chapters')
+function showContents(open){
+  contents.setAttribute('aria-expanded',String(open))
+  contents.textContent=open?'收起目录 ▴':'目录 ▾'
+}
+contents.onclick=()=>showContents(contents.getAttribute('aria-expanded')!=='true')
+chapters.onclick=e=>{if(e.target.closest('a'))showContents(false)}
+document.querySelector('nav').onkeydown=e=>{
+  if(e.key==='Escape'&&contents.getAttribute('aria-expanded')==='true'){
+    showContents(false)
+    contents.focus()
+  }
+}
 const panels=document.querySelectorAll('.workspace figure'),buttons=document.querySelectorAll('[data-shot]')
 buttons.forEach(button=>button.onclick=()=>{
   const i=Number(button.dataset.shot)

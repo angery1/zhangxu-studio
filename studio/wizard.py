@@ -258,17 +258,20 @@ class Sheet(QFrame):
                 if i == 2:
                     para("body", "每轮按相同间隔采集一组数据。")
         else:
-            para("h1", "一、试验条件")
-            para("h2", "1.1  采样设置")
+            para("h1", "二、试验条件")
+            para("h2", "2.1  采样设置")
             para("body", "保留起始时标与偏差，分别计算均值。")
             if self.active == "math":
                 y += options.equation_before if options.space_equations else 2
-                highlight(y, 36)
+                height = min(
+                    135, max(36, options.equation_minimum * 1.55, (options.equation_size or 12) * 1.75)
+                )
+                highlight(y, height)
                 p.setFont(
                     typeface("宋体", "Cambria Math", min(30, round((options.equation_size or 12) * 1.55)))
                 )
                 p.setPen(QColor("#18202B"))
-                area = QRectF(left, y, width, 36)
+                area = QRectF(left, y, width, height)
                 align = {"left": Qt.AlignmentFlag.AlignLeft, "right": Qt.AlignmentFlag.AlignRight}.get(
                     options.equation_align, Qt.AlignmentFlag.AlignHCenter
                 )
@@ -277,7 +280,7 @@ class Sheet(QFrame):
                     p.drawText(area, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, "(2-1)")
                 else:
                     p.drawText(area, align | Qt.AlignmentFlag.AlignVCenter, "Δt = tₖ − tₖ₋₁    (2-1)")
-                y += 36 + (options.equation_after if options.space_equations else 3)
+                y += height + (options.equation_after if options.space_equations else 3)
             if self.active not in ("cell", "tabcap"):
                 chart()
                 para("figcap", example("figcap", options))
@@ -693,6 +696,8 @@ class TemplateWizard(QDialog):
                 details.append("公式居中，已有编号靠右")
             if o.equation_size:
                 details.append(f"原生公式 {o.equation_size:g} 磅")
+            if o.equation_minimum:
+                details.append(f"最小行距 {o.equation_minimum:g} 磅")
             if o.space_equations:
                 details.append(f"段前 {o.equation_before:g} 磅，段后 {o.equation_after:g} 磅")
             self.key_info.setText(" · ".join(details) or "保留数学内容与原有编号。")

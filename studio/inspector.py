@@ -3,7 +3,6 @@
 from __future__ import annotations
 from dataclasses import replace
 from collections import Counter
-import re
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QFontDatabase, QIcon, QPixmap
@@ -15,7 +14,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QStackedWidget,
     QGridLayout,
-    QMenu,
+    QBoxLayout,
 )
 
 from .themes import skin
@@ -28,7 +27,6 @@ from .visual import (
     glyph,
     Segment,
     Combo,
-    Spin,
     Switch,
     CheckRow,
     icon,
@@ -41,7 +39,6 @@ from .presets import (
     preset,
     LABELS,
     HEADINGS,
-    SIZES,
     ALIGNS,
     BOLD,
     ITALIC,
@@ -49,12 +46,21 @@ from .presets import (
     LINE,
     MARGINS,
     TNR,
-    pretty_size,
 )
 
 
 from .captions import GAPS, JOINS, example
 from .specimens import TypeSample, MarginGuide, TableOption
+from .measures import (
+    MeasureBox,
+    POINTS,
+    LINES,
+    MULTIPLES,
+    HEIGHTS,
+    INDENTS,
+    TRACKING,
+    MARGINS as MARGIN_VALUES,
+)
 
 
 class Inspector(QWidget):
@@ -78,6 +84,7 @@ class Inspector(QWidget):
         self.local_values = {}
         self.counts = Counter()
         self.opts, self.style_widgets = {}, {}
+        self._paired_fields = []
         self.fonts = [f for f in QFontDatabase.families() if not f.startswith("@")]
         main = box(self, True)
         self.heading_panel = QWidget()
@@ -146,45 +153,49 @@ class Inspector(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        for pair in self._paired_fields:
+            pair.setDirection(
+                QBoxLayout.Direction.TopToBottom if self.width() < 301 else QBoxLayout.Direction.LeftToRight
+            )
         if not self.heading_panel.isHidden():
             self.import_button.setVisible(self.width() >= 300)
             self.new_profile.setText(" 新模板" if self.width() >= 280 else " 新建")
             self.new_profile.setFixedWidth(72 if self.width() >= 280 else 60)
 
     def _menu(self):
-        m = QMenu(self)
-        for key, text in (
-            ("wizard", "新建排版模板…     Ctrl+N"),
-            ("library", "浏览方案库…     Ctrl+T"),
-            ("save", "保存为新方案…"),
-            ("reset", "还原当前方案"),
-            ("delete", "删除自定义方案…"),
-            ("-", ""),
-            ("learn", "从 Word 样稿提取样式…"),
-            ("import", "导入方案或 v4 模板…"),
-            ("export", "导出当前方案…"),
-        ):
-            if key == "-":
-                m.addSeparator()
-            else:
-                a = m.addAction(text)
-                if key == "delete":
-                    a.setEnabled(self.schemes.currentData() in self.custom_names)
-                a.triggered.connect(lambda _, k=key: self.action.emit(k))
-        m.exec(self.more.mapToGlobal(self.more.rect().bottomLeft()))
-        m.deleteLater()
+        from .menus import profile_menu
 
-    def _pair(self, layout, text, control, extra=None):
+        profile_menu(self).show_at(self.more, right=True)
+
+    def _paired_field(self, title, field):
+        """双列数值放不下单位时，将标签移到字段上方。"""
+        pair = box(gap=5)
+        caption = label(title, "caption")
+        caption.setBuddy(field)
+        pair.addWidget(caption)
+        pair.addWidget(field, 1)
+        self._paired_fields.append(pair)
+        return pair
+
+    def _pair(self, layout, text, control, extra=None, *, wide=False):
         row = box(gap=7)
         lab = label(text, "caption")
-        lab.setFixedWidth(56 if len(text) >= 4 else 48)
+        lab.setFixedWidth(54 if wide or len(text) > 2 else 34)
         lab.setBuddy(control)
         row.addWidget(lab)
         control.setAccessibleName(text)
         row.addWidget(control, 1)
         if extra is not None:
-            row.addWidget(extra, 1)
+            self._narrow_choice(extra)
+            row.addWidget(extra)
+
         layout.addLayout(row)
+
+    @staticmethod
+    def _narrow_choice(control):
+        control.setSizePolicy(SP.Fixed, SP.Fixed)
+        control.setFixedWidth(72)
+        skin(control, "QComboBox {padding:0 2px 0 8px;} QComboBox::drop-down {width:18px;}")
 
     def _heading(self, layout, text, tip=""):
         row = box(gap=4)
@@ -256,9 +267,8 @@ class Inspector(QWidget):
 
     def _control(self, name, w):
         self.style_widgets[name] = w
-        if isinstance(w, Combo):
-            w.activated.connect(lambda _: self._style_set(name, w.currentData()))
-        elif isinstance(w, Spin):
+        if isinstance(w, MeasureBox):
+            w.invalid.connect(self.notify)
             w.valueChanged.connect(
                 lambda v: self._style_set(
                     name,
@@ -269,6 +279,8 @@ class Inspector(QWidget):
                     else v,
                 )
             )
+        elif isinstance(w, Combo):
+            w.activated.connect(lambda _: self._style_set(name, w.currentData()))
         elif isinstance(w, QCheckBox):
             w.clicked.connect(lambda state: self._style_set(name, state))
         return w
@@ -328,19 +340,12 @@ class Inspector(QWidget):
         self._pair(
             form, "西文", self._fontbox("en", [TNR, "Arial", "Calibri", "Cambria", "Consolas", "Georgia"])
         )
-        self.size = Combo(editable=True)
-        for v in SIZES.values():
-            self.size.addItem(pretty_size(v), v)
-        self.size.setToolTip("可输入字号名或磅值，如 小四、12、10.5")
-        skin(self.size, "QComboBox {padding:0 3px 0 7px;} QComboBox::drop-down {width:17px;}")
-        self.size.activated.connect(self._size_changed)
-        self.size.lineEdit().editingFinished.connect(self._read_size)
-        weight = self._control("bold", Combo(BOLD))
+        self.size = self._control("size", MeasureBox.font_size())
+        self.size.setAccessibleName("文字字号")
+        weight = self._control("bold", Combo({**BOLD, "keep": "原粗细"}))
         weight.setAccessibleName("字重")
-        weight.setToolTip("正文建议保留原字重，以免覆盖局部强调。")
-        weight.setSizePolicy(SP.Fixed, SP.Fixed)
-        weight.setFixedWidth(72)
-        skin(weight, "QComboBox {padding:0 2px 0 8px;} QComboBox::drop-down {width:18px;}")
+        weight.setToolTip("「原粗细」会保留原稿中单独加粗的文字。选择「加粗」或「常规」可统一字重。")
+        self._narrow_choice(weight)
         size_row = box(gap=7)
         size_row.addWidget(self.size, 1)
         size_row.addWidget(weight)
@@ -376,28 +381,31 @@ class Inspector(QWidget):
         form.addWidget(line())
         form.addSpacing(1)
         self._heading(form, "段落", "段前、段后可用行或磅。自动编号和悬挂缩进保持原样。")
-        self.line_size = self._control("line", Spin(0.1, 240, 0.1, 3))
+        self.line_size = self._control(
+            "line", MeasureBox(0.1, 240, 0.05, MULTIPLES, "倍", show_unit=False, places=3)
+        )
         self.line_mode = Combo(LINE)
         self.line_mode.activated.connect(self._line_mode)
         self.line_mode.setAccessibleName("行距模式")
         self._pair(form, "行距", self.line_size, self.line_mode)
         for key, text in (("before", "段前"), ("after", "段后")):
-            n = self._control(key, Spin(0, 200, 0.5))
+            n = self._control(key, MeasureBox(0, 200, 0.5, POINTS, "磅", show_unit=False))
             unit = self._control(key + "_unit", Combo({"pt": "磅", "line": "行"}))
             unit.setAccessibleName(text + "单位")
+            unit.activated.connect(lambda _, k=key: self._spacing_choices(k))
             self._pair(form, text, n, unit)
-        self.indent = self._control("indent", Spin(-1, 30, 0.5))
-        self.indent.setSpecialValueText("保留原缩进")
-        self.indent.setSuffix("  字符")
-        self.indent.setToolTip("设置为 -1 可保留原缩进。自动编号和悬挂缩进不重置。")
+        self.indent = self._control(
+            "indent", MeasureBox(0, 30, 0.5, INDENTS, "字符", keep=(-1, "保留原缩进"))
+        )
+        self.indent.setToolTip("选择保留原缩进，或输入字符数。自动编号和悬挂缩进不重置。")
         self._pair(form, "首行", self.indent)
         self.extra = QWidget()
         options = box(self.extra, True, gap=6)
         self._pair(options, "字形", self._control("italic", Combo(ITALIC)))
-        self.tracking = self._control("tracking", Spin(-0.55, 4, 0.05))
-        self.tracking.setSpecialValueText("保留原字距")
-        self.tracking.setSuffix("  磅")
-        self.tracking.setToolTip("负数紧缩，正数加宽。最小刻度 0.05 磅，调至最小值时沿用原始字距。")
+        self.tracking = self._control(
+            "tracking", MeasureBox(-0.5, 4, 0.05, TRACKING, "磅", keep=(-0.55, "保留原字距"))
+        )
+        self.tracking.setToolTip("负数紧缩，正数加宽。可输入 0.05 磅的倍数，清空后确认可保留原字距。")
         self._pair(options, "字距", self.tracking)
         options.addWidget(self._control("keep_lines", CheckRow("段中不分页")))
         options.addWidget(self._control("next", CheckRow("与下一段同页")))
@@ -457,37 +465,13 @@ class Inspector(QWidget):
         if not self.extra.isHidden():
             self.stack.widget(0).ensureWidgetVisible(self.advanced)
 
-    def _size_changed(self, index):
-        v = self.size.itemData(index)
-        if v is not None:
-            self._style_set("size", v)
-            self._show_size(v)
-
-    def _show_size(self, size):
-        short = pretty_size(size).replace(" · ", " ").replace(" pt", "")
-        self.size.setCurrentText(short)
-        self.size.lineEdit().setCursorPosition(0)
-        self.size.setToolTip(f"{pretty_size(size)}。可输入字号名或磅值。")
-
     def _read_size(self):
-        if self.loading:
-            return
-        value = self.size.currentText().strip()
-        if value in (
-            pretty_size(self.active_rule().size),
-            pretty_size(self.active_rule().size).replace(" · ", " ").replace(" pt", ""),
-        ):
-            return
-        if value in SIZES:
-            n = SIZES[value]
-        else:
-            match = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(?:pt|磅)?", value, re.I)
-            n = float(match[1]) if match else 0
-        if 1 <= n <= 200:
-            self._style_set("size", round(n * 2) / 2)
-        else:
-            self.notify.emit("字号应为 1 至 200 磅，支持半磅。")
-        self._show_size(self.active_rule().size)
+        if not self.loading:
+            self.size.commit()
+
+    def _spacing_choices(self, key):
+        lines = self.style_widgets[key + "_unit"].currentData() == "line"
+        self.style_widgets[key].configure(LINES if lines else POINTS, "行" if lines else "磅")
 
     def _enabled(self, on):
         self.body.setVisible(on)
@@ -496,28 +480,35 @@ class Inspector(QWidget):
 
     def _line_mode(self, *_):
         mode = self.line_mode.currentData()
-        self.line_size.setMaximum(240)
         if mode == "auto" and self.line_size.value() > 6:
             self.line_size.setValue(1.5)
         elif mode in ("atLeast", "exact") and self.line_size.value() < 5:
-            self.line_size.setValue(round(self.active_rule().size * 1.5, 1))
+            self.line_size.setValue(min(240, round(self.active_rule().size * 1.5, 1)))
         self._style_set("line_mode", mode)
         self._line_ui(mode)
 
     def _line_ui(self, mode):
-        self.line_size.setEnabled(mode != "keep")
-        self.line_size.setSuffix("  磅" if mode in ("exact", "atLeast") else "")
-        self.line_size.setMaximum(12 if mode == "auto" else 240)
-        self.line_size.setSingleStep(0.05 if mode == "auto" else 0.5)
+        self.line_size.set_inactive(mode == "keep")
+        if mode == "keep":
+            return
+        auto = mode == "auto"
+        self.line_size.show_unit = mode in ("exact", "atLeast")
+        self.line_size.configure(
+            MULTIPLES if auto else HEIGHTS,
+            "倍" if auto else "磅",
+            step=0.05 if auto else 0.5,
+            high=12 if auto else 240,
+        )
 
     def _opt(self, key, widget, tip=""):
         self.opts[key] = widget
         if tip:
             widget.setToolTip(tip)
-        if isinstance(widget, Combo):
-            widget.activated.connect(lambda _: self._option(key, widget.currentData()))
-        elif isinstance(widget, Spin):
+        if isinstance(widget, MeasureBox):
+            widget.invalid.connect(self.notify)
             widget.valueChanged.connect(lambda v: self._option(key, int(v) if key == "skip_first" else v))
+        elif isinstance(widget, Combo):
+            widget.activated.connect(lambda _: self._option(key, widget.currentData()))
         else:
             widget.clicked.connect(lambda on: self._option(key, on))
         return widget
@@ -543,7 +534,7 @@ class Inspector(QWidget):
         self.margin_fields.setEnabled(self.opts["margins"].isChecked())
         self.opts["rotate_margins"].setEnabled(self.opts["margins"].isChecked())
         self.opts["keep_table_notes"].setEnabled(self.opts["keep_small"].isChecked())
-        self.equation_fields.setEnabled(self.opts["space_equations"].isChecked())
+        self.equation_fields.setVisible(self.opts["space_equations"].isChecked())
         self.opts["chapter"].setEnabled(
             self.opts["add_figure"].isChecked() or self.opts["add_table"].isChecked()
         )
@@ -575,36 +566,41 @@ class Inspector(QWidget):
         layout.addWidget(line())
         self.equation_section = QWidget()
         eq = box(self.equation_section, True, gap=8)
-        self._heading(eq, "独立公式")
-        self._pair(eq, "对齐", self._opt("equation_align", Combo(aligns)))
-        for key, title, top in (("equation_size", "字号", 96), ("equation_minimum", "最小行距", 200)):
-            control = self._opt(key, Spin(0, top, 0.5))
-            control.setSpecialValueText("保留原稿")
-            control.setSuffix(" 磅")
-            self._pair(eq, title, control)
-            control.setAccessibleName("独立公式" + title)
+        heading = box(gap=6)
+        heading.addWidget(label("独立公式", "bold"))
+        heading.addStretch()
+        heading.addWidget(label("可选择或输入数值", "small"))
+        eq.addLayout(heading)
+        self._pair(eq, "对齐", self._opt("equation_align", Combo(aligns)), wide=True)
+        for key, title, field in (
+            ("equation_size", "字号", MeasureBox.font_size(keep=True)),
+            (
+                "equation_minimum",
+                "最小行距",
+                MeasureBox(0.01, 200, 0.5, HEIGHTS, "磅", keep=(0, "保留原稿"), start=16),
+            ),
+        ):
+            self._pair(eq, title, self._opt(key, field), wide=True)
+            field.setAccessibleName("独立公式" + title)
+        self._note(eq, "最小行距是下限。分式、矩阵较高时，Word 会自动加高这一行。")
         eq.addWidget(
             self._opt(
                 "equation_number_right",
-                CheckRow("公式居中，编号靠右"),
+                CheckRow("带编号时，公式居中、编号靠右"),
                 "仅处理可分离的 Word 公式和现有编号。按每一节版心设置居中和右对齐制表位。",
             )
         )
-        eq.addWidget(self._opt("equation_keep", CheckRow("多行公式段内不分页")))
-        eq.addWidget(self._opt("space_equations", CheckRow("统一公式段前后间距")))
+        eq.addWidget(self._opt("equation_keep", CheckRow("同一段公式尽量不跨页")))
+        eq.addWidget(self._opt("space_equations", CheckRow("设置公式段前、段后间距")))
         self.equation_fields = QWidget()
         edits = box(self.equation_fields, False, gap=6)
         for key, title in (("equation_before", "段前"), ("equation_after", "段后")):
-            edits.addWidget(label(title, "caption"))
-            control = self._opt(key, Spin(0, 200, 0.5))
+            control = self._opt(key, MeasureBox(0, 200, 0.5, POINTS, "磅"))
             control.setAccessibleName("独立公式" + title)
-            control.setSuffix(" 磅")
-            edits.addWidget(control, 1)
+            edits.addLayout(self._paired_field(title, control), 1)
         eq.addWidget(self.equation_fields)
-        eq.addWidget(self._opt("space_image_equations", CheckRow("段距也用于独立图片公式")))
-        self._note(
-            eq, "字号用于 Word 原生公式。保留行内公式、编号内容、MathType 和布局表。复杂编号保留原位。"
-        )
+        eq.addWidget(self._opt("space_image_equations", CheckRow("图片公式也使用此段距")))
+        self._note(eq, "字号只改 Word 原生公式。行内公式和图片中的文字保持原样。")
         layout.addWidget(self.equation_section)
         if not self.heading_panel.isHidden():
             layout.addWidget(line())
@@ -612,7 +608,11 @@ class Inspector(QWidget):
         self._pair(layout, "表格", self._opt("table_align", Combo(aligns)))
         for k, txt, tip in (
             ("three_line", "转换为三线表", "顶、底线 1.5 磅，表头下线 0.75 磅。"),
-            ("repeat_header", "跨页重复首行表头", "普通表重复首行。已有两行重复表头时，可收紧横向合并留下的空段。"),
+            (
+                "repeat_header",
+                "跨页重复首行表头",
+                "普通表重复首行。已有两行重复表头时，可收紧横向合并留下的空段。",
+            ),
             (
                 "keep_small",
                 "短表尽量同页",
@@ -658,13 +658,10 @@ class Inspector(QWidget):
         grid.setVerticalSpacing(8)
         grid.setContentsMargins(0, 0, 0, 0)
         for i, (k, txt) in enumerate(zip(MARGINS, ("上", "下", "左", "右"))):
-            r, c = i // 2, (i % 2) * 2
-            grid.addWidget(label(txt, "caption"), r, c)
-            s = self._opt(k, Spin(0, 25, 0.1, 3))
-            s.setSuffix(" cm")
+            s = self._opt(k, MeasureBox(0, 25, 0.1, MARGIN_VALUES, "cm", places=3))
             s.setAccessibleName(txt + "页边距")
-            grid.addWidget(s, r, c + 1)
-            grid.setColumnStretch(c + 1, 1)
+            grid.addLayout(self._paired_field(txt, s), i // 2, i % 2)
+            grid.setColumnStretch(i % 2, 1)
         layout.addWidget(self.margin_fields)
         layout.addWidget(
             self._opt(
@@ -698,8 +695,9 @@ class Inspector(QWidget):
                 "protect_front", CheckRow("保护摘要或目录前的封面信息"), "独立的文稿标题有专门的样式设置。"
             )
         )
-        self._pair(layout, "跳过", self._opt("skip_first", Spin(0, 9999, 1, 0)))
-        self.opts["skip_first"].setSuffix("  个文首段落")
+        skip = MeasureBox(1, 9999, 1, (1, 2, 3, 5, 10, 20), "段", keep=(0, "不跳过"), places=0)
+        self._pair(layout, "文首跳过", self._opt("skip_first", skip))
+        skip.setToolTip("从文稿开头数，保留指定段落的原有格式。可直接输入 1 至 9999，清空后确认将不再跳过。")
         layout.addWidget(self._opt("protect_formula", CheckRow("避免行内公式被固定行距裁切")))
         self._note(layout, "保留公式、域代码、嵌入对象和修订区域。可在全文列表按段保留原样。")
         layout.addWidget(line())
@@ -723,7 +721,7 @@ class Inspector(QWidget):
         self.schemes.setToolTip(profile.name)
         for key, w in self.opts.items():
             value = getattr(profile.settings, key)
-            if isinstance(w, Spin):
+            if isinstance(w, MeasureBox):
                 w.setValue(value)
             elif isinstance(w, Combo):
                 w.choose(value)
@@ -783,18 +781,19 @@ class Inspector(QWidget):
         r = self.active_rule()
         self._color_ui(r.color)
         self.sample.show_rule(key, r)
-        self._show_size(r.size)
         self.align.set(r.align)
         self.line_mode.choose(r.line_mode)
         self._line_ui(r.line_mode)
         for name, w in self.style_widgets.items():
             value = getattr(r, name)
-            if isinstance(w, Spin):
-                w.setValue(w.minimum() if value is None else value)
+            if isinstance(w, MeasureBox):
+                w.setValue(w.keep[0] if value is None else value)
             elif isinstance(w, Combo):
                 w.choose(value)
             else:
                 w.setChecked(value)
+        for key in ("before", "after"):
+            self._spacing_choices(key)
         self.body.setVisible(r.enabled)
         self.apply.setChecked(r.enabled)
         self.disabled_tip.setVisible(not r.enabled)

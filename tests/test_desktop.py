@@ -81,8 +81,13 @@ def wait_result(w):
 
 
 def choose(combo, key):
+    from studio.measures import MeasureBox
+
     idx = combo.findData(key)
     assert idx >= 0
+    if isinstance(combo, MeasureBox):
+        combo.setValue(key)
+        return
     combo.setCurrentIndex(idx)
     combo.activated.emit(idx)
 
@@ -336,7 +341,13 @@ def test_local_edits_and_resume_only_on_identical_input(window, tmp_path):
     wait_result(w)
     assert w.state.key() == state.key()
     w._clear_recent()
-    assert not w.cfg.drafts
+    assert not w.cfg.recent and not w.cfg.drafts
+    # 清空记录不影响当前操作。延迟保存和退出也不能重新写入这份文稿。
+    assert w.state.key() == state.key()
+    w._save_draft()
+    w.close()
+    persisted = Settings(w.cfg.folder)
+    assert not persisted.recent and not persisted.drafts
 
 
 def test_zero_progress_reject_bad_input_retains_preview(window, tmp_path):
@@ -1132,6 +1143,8 @@ def test_wizard_steps_cancel_profiles_and_accept_before_output(window, tmp_path,
         d.next.click()
         d.pick("math")
         d.editor.opts["space_equations"].click()
+        choose(d.editor.opts["equation_minimum"], 18)
+        assert d.draft.settings.equation_minimum == 18 and "最小行距 18 磅" in d.key_info.text()
         assert d.draft.settings.space_equations
         assert not d.draft.settings.space_image_equations
         d.next.click()
@@ -1836,6 +1849,7 @@ def test_theme_trial_preserves_document_pdf_and_compact_header(window, app):
             assert w.filename.x() >= w.leading.geometry().right()
             assert w.filename.geometry().right() <= w.trailing.x()
             assert w.trailing.geometry().right() < width
+            assert "工具" in w.tools_btn.text() and w.tools_btn.isVisible()
     finally:
         d.deleteLater()
         apply_theme(app, "porcelain")
@@ -2295,3 +2309,390 @@ def test_float_keep_or_use_confirmed_side_space(window, tmp_path):
     assert w.result.stats["side_aligned"] == 1
     assert next(read_package(w.result.path).document.iter(WP + "positionH")).get("relativeFrom") == "margin"
     assert digest(path) == original
+
+
+def _popup_pick(control, value):
+    """走 Qt 列表的真实点击，不能以 setValue 代替用户交互。"""
+    control.view().window().setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    control.setFocus()
+    QTest.keyClick(control, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
+    view = control.view()
+    until(view.isVisible)
+    index = view.model().index(control.findData(value), 0)
+    assert index.isValid()
+    view.scrollTo(index)
+    QApplication.processEvents()
+    rect = view.visualRect(index)
+    assert view.viewport().rect().contains(rect.center())
+    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=rect.center())
+    until(lambda: not view.isVisible())
+
+
+def test_equation_choices_editing_keys_and_undo(window):
+    from studio.presets import SIZES
+
+    w = window
+    w.activateWindow()
+    i = w.inspector
+    i.show_tab("object")
+    size, height = i.opts["equation_size"], i.opts["equation_minimum"]
+    i.stack.widget(1).ensureWidgetVisible(size)
+    before = w.state.key()
+    values, errors = [], []
+    size.valueChanged.connect(values.append)
+    size.invalid.connect(errors.append)
+    assert size.currentText() == height.currentText() == "保留原稿"
+    assert all(size.findData(n) >= 0 for n in SIZES.values())
+    assert height.findData(18) >= 0
+    size.setFocus()
+    QTest.qWait(35)
+    QTest.mouseClick(size, Qt.MouseButton.LeftButton)
+    assert size.selectedText() == "保留原稿"
+    QTest.keyClicks(size, "15")
+    QTest.keyClick(size, Qt.Key.Key_Escape)
+    assert size.currentText() == "保留原稿" and w.state.key() == before
+    size.setEditText("999 磅")
+    QTest.keyClick(size, Qt.Key.Key_Return)
+    assert len(errors) == 1 and "96" in errors[0] and size.currentText() == "保留原稿"
+    assert not values and not w.history.undo and w.stage.fresh
+    _popup_pick(size, 12)
+    assert values == [12] and "小四" in size.currentText() and len(w.history.undo) == 1
+    assert w.state.profile.settings.equation_size == 12
+    _popup_pick(size, None)
+    assert size.hasSelectedText() and values == [12]
+    QTest.keyClicks(size, "15")
+    ctrl = Qt.KeyboardModifier.ControlModifier
+    QTest.keyClick(size, Qt.Key.Key_Z, ctrl)
+    assert "小四" in size.currentText() and w.state.profile.settings.equation_size == 12
+    assert values == [12] and len(w.history.undo) == 1
+    size.selectAll()
+    QTest.keyClicks(size, "11.5")
+    QTest.keyClick(size, Qt.Key.Key_Down)
+    assert size.value() == 11 and values[-1] == 11
+    size.setEditText("五号")
+    QTest.keyClick(size, Qt.Key.Key_Tab)
+    assert w.state.profile.settings.equation_size == 10.5
+    height.setFocus()
+    height.setEditText("１９．７５ pt")
+    QTest.keyClick(height, Qt.Key.Key_Return)
+    wait_result(w)
+    assert w.state.profile.settings.equation_minimum == 19.75
+    assert height.currentText() == "19.75 磅"
+    QTest.keyClick(height, Qt.Key.Key_Z, ctrl)
+    wait_result(w)
+    assert height.value() == w.state.profile.settings.equation_minimum == 0
+    assert w.state.profile.settings.equation_size == 10.5
+    QTest.keyClick(height, Qt.Key.Key_Y, ctrl)
+    wait_result(w)
+    assert height.value() == w.state.profile.settings.equation_minimum == 19.75
+    _popup_pick(height, 0)
+    _popup_pick(size, 0)
+    wait_result(w)
+    assert w.state.key() == before and w.stage.fresh
+
+
+def test_measure_units_and_dynamic_choices_keep_custom_values(window):
+    from studio.measures import MeasureBox
+
+    i = window.inspector
+    style, opts = i.style_widgets, i.opts
+    assert all(isinstance(c, MeasureBox) for c in (i.size, i.line_size, i.indent, i.tracking))
+    choose(i.line_mode, "keep")
+    assert not i.line_size.isEnabled() and i.line_size.currentText() == "—"
+    choose(i.line_mode, "atLeast")
+    assert i.line_size.isEnabled() and i.line_size.currentText() == "18 磅"
+    assert i.line_size.findData(24) >= 0 and i.line_size.findData(1.5) == -1
+    choose(i.line_mode, "auto")
+    assert i.line_size.currentText() == "1.5" and i.line_size.findData(1.15) >= 0
+    for field, text, value in (
+        (i.size, "小四号", 12),
+        (i.size, "13.5pt", 13.5),
+        (i.line_size, "1.375 倍", 1.375),
+        (i.indent, "1.25字符", 1.25),
+        (i.tracking, "−0.15 磅", -0.15),
+        (opts["left"], "2.735 厘米", 2.735),
+        (opts["skip_first"], "7 段", 7),
+        (opts["equation_minimum"], "17.25", 17.25),
+    ):
+        field.setEditText(text)
+        field.commit()
+        assert field.value() == value
+    choose(style["before_unit"], "line")
+    assert style["before"].findData(0.25) >= 0 and style["before"].findData(18) == -1
+    choose(style["before"], 0.75)
+    opts["skip_first"].setEditText("7.5")
+    opts["skip_first"].commit()
+    wait_result(window)
+    assert window.state.profile.settings.skip_first == 7
+    assert type(window.state.profile.settings.skip_first) is int
+    body = window.state.profile.rules["body"]
+    assert (body.size, body.indent, body.tracking, body.line) == (13.5, 1.25, -0.15, 1.375)
+    assert (body.before, body.before_unit) == (0.75, "line")
+    key = window.state.key()
+    i.load(window.state.profile)
+    assert key == window.state.key() and not window.calc_timer.isActive()
+    assert i.size.currentText() == "13.5 磅" and i.tracking.currentText() == "-0.15 磅"
+    assert opts["equation_minimum"].currentText() == "17.25 磅"
+    i.tracking.setEditText("")
+    i.tracking.commit()
+    i.indent.setEditText("")
+    i.indent.commit()
+    assert body.tracking is None and body.indent is None
+    wait_result(window)
+
+
+def test_chapter_start_choices_and_manual_number(window, tmp_path):
+    dialog = _duplicate_number_dialog(window, tmp_path)
+    try:
+        assert dialog.start.currentText() == "自动"
+        choose(dialog.start, 2)
+        assert dialog.plan.options["start"] == 2
+        dialog.start.setEditText("第 75 章")
+        dialog.start.commit()
+        assert dialog.plan.options["start"] == 75
+        dialog.start.setEditText("3.5")
+        dialog.start.commit()
+        assert dialog.plan.options["start"] == 75 and "9999" in dialog.stat.text()
+        choose(dialog.start, 0)
+        assert dialog.start.currentText() == "自动" and dialog.plan.options["start"] == 0
+    finally:
+        dialog.reject()
+        dialog.deleteLater()
+
+
+def _items(menu):
+    return {a.objectName(): a for a in menu.actions() if not a.isSeparator()}
+
+
+def test_menu_routes_hints_and_real_file_actions(window, tmp_path, monkeypatch):
+    from studio.menus import file_menu, tools_menu, export_menu, profile_menu, link_menu
+
+    w = window
+    assert list(_items(file_menu(w))) == ["open", "recent", "samples"]
+    path = tmp_path / "A & B.docx"
+    path.write_bytes((ASSETS / "demo.docx").read_bytes())
+    w.open_path(path)
+    approve_intake(w)
+    until(lambda: w.source.original == path)
+    wait_result(w)
+    calls = []
+    monkeypatch.setattr(w, "open_path", lambda p, *_: calls.append(p))
+    monkeypatch.setattr(w, "_reset_document", lambda: calls.append("reset"))
+    monkeypatch.setattr(w, "export_file", lambda fmt: calls.append(fmt))
+    monkeypatch.setattr(w, "manual_proof", lambda force=False: calls.append(force))
+    monkeypatch.setattr(w, "_styles", lambda: calls.append("styles"))
+    monkeypatch.setattr(w, "_manual", lambda: calls.append("manual"))
+    w.cfg.recent = [str(path)] + [str(tmp_path / ("重复的长文件名" * 12 + f"{k}.docx")) for k in range(9)]
+    doc = _items(file_menu(w))
+    assert list(doc) == ["open", "recent", "samples", "reload", "reset"]
+    assert set(_items(doc["samples"].menu())) == {"practice", "number-lab", "demo"}
+    recent = _items(doc["recent"].menu())
+    assert len(recent) == 11 and recent["recent-0"].toolTip() == str(path)
+    recent["recent-0"].trigger()
+    doc["reload"].trigger()
+    doc["reset"].trigger()
+    tools = _items(tools_menu(w))
+    assert list(tools) == [
+        "recognize",
+        "numbers",
+        "compare",
+        "pagination",
+        "styles",
+        "theme",
+        "preferences",
+        "help",
+    ]
+    proof = _items(tools["pagination"].menu())
+    proof["proof"].trigger()
+    proof["refresh"].trigger()
+    tools["styles"].trigger()
+    _items(tools["help"].menu())["manual"].trigger()
+    kinds = _items(export_menu(w))
+    for k in ("word", "pdf", "report", "before"):
+        kinds[k].trigger()
+    assert calls == [path, path, "reset", False, True, "styles", "manual", "word", "pdf", "report", "before"]
+    assert not _items(profile_menu(w.inspector))["delete"].isEnabled()
+    assert all(a.statusTip() for mapping in (doc, recent, tools, proof, kinds) for a in mapping.values())
+    for key in ("page", "independent", "content"):
+        _items(link_menu(w.stage))[key].trigger()
+        choices = _items(link_menu(w.stage))
+        assert [name for name, a in choices.items() if a.isChecked()] == [key]
+    w.cfg.recent_enabled = False
+    assert list(_items(_items(file_menu(w))["recent"].menu())) == ["manage"]
+
+
+def test_menu_keyboard_mouse_and_geometry(window, monkeypatch):
+    from studio.menus import tools_menu, file_menu
+
+    w = window
+    calls = []
+    monkeypatch.setattr(w, "revisit", lambda: calls.append("recognize"))
+    monkeypatch.setattr(w, "_preferences", lambda: calls.append("preferences"))
+    w.cfg.recent = ["C:/" + "长文件名" * 40 + f" & 报告{k}.docx" for k in range(10)]
+    doc = file_menu(w)
+    recent = _items(doc)["recent"].menu()
+    for menu in (doc, recent, tools_menu(w)):
+        menu.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        menu.popup(w.open.mapToGlobal(w.open.rect().bottomLeft()))
+        QTest.qWait(30)
+        assert menu.height() <= menu.screen().availableGeometry().height()
+        assert not menu.grab().isNull()
+        for action in _items(menu).values():
+            rect = menu.actionGeometry(action)
+            assert menu.rect().contains(rect)
+            assert rect.height() >= (26 if menu._one_line else 37)
+            assert menu.actionAt(rect.center()) == action
+        if menu not in (doc, recent):
+            QTest.keyClick(menu, Qt.Key.Key_Down)
+            assert menu.activeAction().objectName() == "recognize"
+            QTest.keyClick(menu, Qt.Key.Key_Return)
+            menu.popup(w.open.mapToGlobal(w.open.rect().bottomLeft()))
+            QTest.qWait(20)
+            at = menu.actionGeometry(_items(menu)["preferences"]).center()
+            QTest.mouseClick(menu, Qt.MouseButton.LeftButton, pos=at)
+        menu.hide()
+    assert calls == ["recognize", "preferences"]
+    doc.deleteLater()
+    menu.deleteLater()
+
+
+def test_preferences_cancel_save_and_clear_once(window, app, monkeypatch):
+    from studio.preferences import Preferences
+
+    w = window
+    cfg = w.cfg
+    cfg.recent = ["C:/模拟测试/示例.docx"]
+    cfg.drafts = {"a" * 64: w.state.recipe()}
+    before = w.state.key()
+    cfg.save()
+    original = cfg.path.read_bytes()
+    calls = []
+    original_save = cfg.save
+
+    def save():
+        calls.append("save")
+        original_save()
+
+    def cancel(d):
+        d.motion.label.click()
+        d.clear.click()
+        d.reject()
+        calls.append("cancel")
+        return d.result()
+
+    monkeypatch.setattr(cfg, "save", save)
+    monkeypatch.setattr(Preferences, "exec", cancel)
+    w.activateWindow()
+    QTest.qWait(50)
+    QTest.keyClick(w, Qt.Key.Key_Comma, Qt.KeyboardModifier.ControlModifier)
+    assert calls == ["cancel"]
+    assert cfg.path.read_bytes() == original and cfg.recent and cfg.drafts and not cfg.reduce_motion
+    d = Preferences(w)
+    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    d.resize(395, 350)
+    d.show()
+    d.clear.click()
+    assert d.hint.isVisible() and not d.submit.isDefault() and "清空" in d.submit.text()
+    d.clear.click()
+    assert not d.hint.isVisible() and d.submit.isDefault()
+    d.recent.click()
+    assert not d.remember.isEnabled() and not d.remember.isChecked() and not d.clear.isEnabled()
+    d.recent.click()
+    assert d.remember.isChecked() and d.remember.isEnabled()
+    d.close()
+    d.deleteLater()
+
+    def confirm(dialog):
+        dialog.motion.label.click()
+        dialog.auto.click()
+        dialog.clear.click()
+        dialog.submit.click()
+        return dialog.result()
+
+    monkeypatch.setattr(Preferences, "exec", confirm)
+    try:
+        w._preferences()
+        persisted = Settings(cfg.folder)
+        assert calls == ["cancel", "save"]
+        assert (
+            not persisted.drafts and not persisted.recent and persisted.remember and persisted.recent_enabled
+        )
+        assert persisted.reduce_motion and persisted.auto and app.property("reduceMotion")
+        assert before == w.state.key() and w.stage.fresh and not w.history.undo
+    finally:
+        w._motion_changed(False, save=False)
+
+
+def test_narrow_inspector_keeps_fraction_and_unit_visible(window):
+    from studio.presets import ENGINEERING_MATH
+
+    i = window.inspector
+    choose(i.schemes, ENGINEERING_MATH)
+    i.size.setValue(10.5)
+    choose(i.line_mode, "exact")
+    i.line_size.setValue(25.75)
+    i.opts["equation_before"].setValue(19.75)
+    i.opts["equation_after"].setValue(13.75)
+    wait_result(window)
+    before = window.state.key()
+    for width in (255, 296, 380):
+        i.setFixedWidth(width)
+        for tab, fields in (
+            ("style", [i.size, i.line_size]),
+            (
+                "object",
+                [
+                    i.opts[k]
+                    for k in ("equation_size", "equation_minimum", "equation_before", "equation_after")
+                ],
+            ),
+            ("layout", [i.opts[k] for k in ("top", "bottom", "left", "right")]),
+        ):
+            i.show_tab(tab)
+            QTest.qWait(35)
+            for field in fields:
+                assert field.isVisible()
+                assert (
+                    field.fontMetrics().horizontalAdvance(field.text())
+                    <= field.contentsRect().width() - field.textMargins().right()
+                ), (width, field.accessibleName(), field.text())
+    assert window.state.key() == before
+
+
+def test_wizard_number_picker_keyboard_cancel_and_lazy_lists(window):
+    from PyQt6.QtWidgets import QCompleter
+    from studio.measures import MeasureBox
+    from studio.wizard import TemplateWizard
+
+    w = window
+    d = TemplateWizard(w, w.state.profile, w.cfg)
+    d.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+    d.show()
+    try:
+        d.goto(4)
+        d.pick("math")
+        QTest.qWait(60)
+        assert all(not field.findChildren(QCompleter) for field in d.findChildren(MeasureBox))
+        field = d.editor.opts["equation_size"]
+        view = field.view()
+        view.setAttribute(Qt.WidgetAttribute.WA_DontShowOnScreen)
+        QTest.mouseClick(field.arrow, Qt.MouseButton.LeftButton)
+        until(view.isVisible)
+        QTest.keyClick(view, Qt.Key.Key_Down)
+        QTest.keyClick(view, Qt.Key.Key_Down)
+        QTest.keyClick(view, Qt.Key.Key_Return)
+        assert not view.isVisible() and d.draft.settings.equation_size == 9
+        assert field.value() == 9 and "小五" in field.text()
+        field.selectAll()
+        QTest.keyClicks(field, "15")
+        QTest.keyClick(field, Qt.Key.Key_F4)
+        until(view.isVisible)
+        QTest.keyClick(view, Qt.Key.Key_Escape)
+        assert not view.isVisible() and field.text() == "15" and d.isVisible()
+        QTest.keyClick(field, Qt.Key.Key_Escape)
+        assert "小五" in field.text() and d.draft.settings.equation_size == 9
+        assert d.isVisible() and d.active == "math" and not w.history.undo
+        assert len(field.findChildren(QCompleter)) == 1
+    finally:
+        d.reject()
+        d.deleteLater()

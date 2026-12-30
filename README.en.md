@@ -27,6 +27,8 @@ ZhangXu shows you the original object, the surrounding text and the reason behin
 
 **New in 7.2.2**　Review repeated and out-of-order section numbers before formatting. An equation image keeps its old label and only advances the counter when that label matches the next number. If a floating picture covers text and the paragraph has room, you can move it into the side space. [See the 123 regression comparisons and four long-report tests](验证记录.md).
 
+**In the 7.2.3 source tree**　Choose a Chinese font size and its point equivalent, or type your own value. Minimum line height, paragraph spacing and margins also have presets. Use **打开文档** (Open document) for files and practice reports, **工具与设置** (Tools and settings) for numbering, review and pagination, and **Ctrl+,** for preferences. [See the menus and equation controls](docs/manual.zh-CN.md#先找到你要的操作).
+
 ## A picture can be part of a sentence
 
 <table>

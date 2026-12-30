@@ -4,7 +4,7 @@
 
 ## 先用内置的三页报告试一次
 
-1. 打开「编号练习」。如果首页提示已关闭，在「打开文档」旁点击下拉箭头，选「练习跨章编号与手打引用」。第一章有「表1 统一观测条件」，第二章也有「表1 各站测距误差统计」。
+1. 打开「编号练习」。如果首页提示已关闭，在「打开文档」旁点击下拉箭头，选「示例与练习」里的「编号练习」。第一章有「表1 统一观测条件」，第二章也有「表1 各站测距误差统计」。
 2. 在「全文识别」确认章节和题注。一个要单独计数的章节，应该识别为一级标题。点击「确认并进入排版」，按 **Ctrl+6**。保持按章、短横线、首章号自动。
 3. 看第 46 项「表1中的数据只包含测距有效样本」。只有你知道作者想引用哪一张表。点击「第 2 章 → 表2-1 各站测距误差统计」，再点「采用该目标」。小窗口中可从下拉框选择。选择第一章则改为「表1-1」。保留原文则这一处仍写「表1」。
 
@@ -65,7 +65,7 @@
 
 [Back to the project](../README.en.md) · [Compare all pages](numbering-comparison.pdf) · [Practice document](../studio/resources/renumber.docx) · [Video with English captions](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
 
-1. Select **编号练习** or open the menu beside **打开文档** and select **练习跨章编号与手打引用**. Check the top-level headings and captions. The two chapters both contain a table called `表1`.
+1. Select **编号练习** or open the menu beside **打开文档** and select **示例与练习 → 编号练习**. Check the top-level headings and captions. The two chapters both contain a table called `表1`.
 2. Enter layout and press **Ctrl+6**. Keep **按章** for chapter numbering, **短横线** for the hyphen, and **自动** for detected chapter numbers. Choose **全文连续** to count continuously instead. For an isolated chapter with no numeric heading, set **首章号** to its actual chapter number.
 3. The typed sentence in item 46 describes ranging errors. Pick the second caption, `表2-1 各站测距误差统计`. Select **采用该目标** to accept it. **保留原文** leaves that occurrence untouched.
 4. Review the mapping. For this choice the sample changes 9 labels, 5 typed references and 2 Word references. Click **应用重编号**. Press **Ctrl+7**, select **仅引用** and open item 46.

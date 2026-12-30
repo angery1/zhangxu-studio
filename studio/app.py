@@ -20,7 +20,6 @@ from PyQt6.QtWidgets import (
     QWidget,
     QFrame,
     QSplitter,
-    QMenu,
     QFileDialog,
     QMessageBox,
     QInputDialog,
@@ -89,7 +88,7 @@ class Studio(QMainWindow):
         QApplication.instance().setProperty("reduceMotion", self.cfg.reduce_motion)
         self.setWindowTitle(NAME + "  ·  Word 智能排版")
         self.setAcceptDrops(True)
-        self.setMinimumSize(800, 546)
+        self.setMinimumSize(800, min(546, max(440, self.screen().availableGeometry().height() - 60)))
         self.resize(1420, 860)
         self.session = tempfile.TemporaryDirectory(prefix="ZhangXu-", ignore_cleanup_errors=True)
         self.workspace = Path(self.session.name)
@@ -239,7 +238,7 @@ class Studio(QMainWindow):
         self.open = button(
             " 打开文档", "folder", "打开文件，或拖放一份 Word 文稿  Ctrl+O", "open", 17, "#323940"
         )
-        self.open_arrow = button("", "down", "最近使用、打开示例与偏好设置", "openMore", 15, width=27)
+        self.open_arrow = button("", "down", "最近文档、示例与原稿操作", "openMore", 15, width=27)
         open_group = box()
         open_group.addWidget(self.open)
         open_group.addWidget(self.open_arrow)
@@ -278,7 +277,7 @@ class Studio(QMainWindow):
         self.trailing = QWidget()
         commands = box(self.trailing, gap=14)
         commands.addStretch()
-        self.help = button(" 操作教程", "read", "逐步操作教程  Shift+F1，使用手册  F1", "ghost", 17)
+        self.help = button(" 操作教程", "read", "操作教程  Shift+F1，使用手册  F1", "ghost", 17)
         skin(self.help, "QPushButton{padding:0 7px;color:#3E444E;}")
         self.analyze_button = button(
             " 全文识别", "spark", "回到全文识别，核对标题和图形用途  Ctrl+R", "ghost", 16, A
@@ -292,6 +291,10 @@ class Studio(QMainWindow):
         self.update_btn = button(" 检查更新", "download", "检查更新与自动更新设置    Ctrl+U", "ghost", 17)
         self.update_btn.clicked.connect(self._check_update)
         commands.addWidget(self.update_btn)
+        self.tools_btn = button(" 工具与设置", "tune", "工具与设置    校对、分页、偏好和帮助", "ghost", 17)
+        self.tools_btn.setAccessibleName("工具与设置")
+        self.tools_btn.clicked.connect(self._tools_menu)
+        commands.addWidget(self.tools_btn)
         export_group = box()
         self.export = button(" 导出副本", "export", "另存为新 Word 文稿  Ctrl+S", "primary", 17)
         self.export.setProperty("split", True)
@@ -349,7 +352,7 @@ class Studio(QMainWindow):
         self.selection_bar.hide()
         foot.addWidget(self.selection_bar)
         self.compare_btn = button(
-            "聚焦校对", "compare", "按改动核对局部、整页或文字    Ctrl+7", "link", 16, A
+            "逐项校对", "compare", "逐项对比改动，查看原稿和排版稿    Ctrl+7", "link", 16, A
         )
         self.compare_btn.clicked.connect(self._compare)
         self.changes = button("调整 0 项", "changes", "逐段核对所有改动", "link", 16, A)
@@ -478,7 +481,8 @@ class Studio(QMainWindow):
             ("Ctrl+-", lambda: self.stage.change_zoom(1 / 1.18)),
             ("PgDown", lambda: self.stage.step(1)),
             ("PgUp", lambda: self.stage.step(-1)),
-            ("F1", lambda: help_dialog(self)),
+            ("F1", self._manual),
+            ("Ctrl+,", self._preferences),
             ("Shift+F1", self.tour.start),
             ("Ctrl+T", lambda: self._profile_action("library")),
             ("Ctrl+J", self._styles),
@@ -514,15 +518,15 @@ class Studio(QMainWindow):
         wide = self.width() >= 1080
         full = self.width() >= 1260
         side = (
-            472
+            498
             if full
             else 457
             if expanded and wide
-            else 411
+            else 426
             if wide
-            else 354
+            else 370
             if self.width() >= 940
-            else 295
+            else 310
         )
         self._header_room = max(64, self.width() - side * 2 - 60)
         self._subtitle()
@@ -534,18 +538,15 @@ class Studio(QMainWindow):
         self.analyze_button.setText(" 全文识别" if wide else "")
         self.analyze_button.setFixedWidth(85 if wide else 29)
         self.help.setText(" 操作教程" if self.width() >= 950 else "")
-        self.help.setFixedWidth(92 if self.width() >= 950 else 30)
-        self.update_btn.setText(
-            (
-                " 软件更新"
-                if self.updates and self.updates.phase in ("loading", "ready", "available")
-                else " 检查更新"
-            )
-            if full
-            else ""
-        )
-        self.update_btn.setFixedWidth(84 if full else 27)
-        self.trailing.layout().setSpacing(8 if wide else 6)
+        self.help.setFixedWidth(85 if self.width() >= 950 else 30)
+        # 窗口较窄时仍能从工具菜单找到更新和外观。下载中始终留出更新入口。
+        self.update_btn.setText("")
+        self.update_btn.setVisible(flag or full)
+        self.update_btn.setFixedWidth(27)
+        self.appearance_btn.setVisible(not flag or full)
+        self.tools_btn.setText(" 工具与设置" if full else " 工具")
+        self.tools_btn.setFixedWidth(95 if full else 57)
+        self.trailing.layout().setSpacing(6 if wide else 5)
         self.numbers_btn.setText((" 核对编号" if self.state.numbering else " 重排编号") if expanded else "")
         self.numbers_btn.setFixedWidth(87 if expanded else 28)
         self.leading.setFixedWidth(side)
@@ -783,6 +784,7 @@ class Studio(QMainWindow):
         self.redo.setEnabled(bool(self.history.redo) and not self._opening)
         self.open.setEnabled(not self._opening)
         self.open_arrow.setEnabled(not self._opening)
+        self.tools_btn.setEnabled(not self._opening)
         self.inspect.setEnabled(ready)
         self.analyze_button.setEnabled(ready and current and not self._exporting)
         self.review.setVisible(bool(self.result and self.result.stats["review"]))
@@ -1271,7 +1273,7 @@ class Studio(QMainWindow):
             self.cfg.add_recent(source.original)
             self._save_settings()
             if source.restored:
-                self.message("已恢复这份原稿上次的排版调整，可在打开菜单中重置。")
+                self.message("已恢复上次调整。从头开始可点「打开文档」旁的箭头，选「重新识别并重置调整」。")
         self._clean_workspaces()
 
     def _clean_workspaces(self):
@@ -2291,113 +2293,81 @@ class Studio(QMainWindow):
         finally:
             dialog.deleteLater()
 
-    def _motion_changed(self, on):
+    def _motion_changed(self, on, *, save=True):
         self.cfg.reduce_motion = on
         QApplication.instance().setProperty("reduceMotion", on)
         if on:
             self.stage.stop_pulse()
-        self._save_settings()
+        if save:
+            self._save_settings()
 
     def _file_menu(self):
-        m = QMenu(self)
-        m.addAction("打开 Word 文稿…     Ctrl+O").triggered.connect(self.open_file)
-        if self.source and not self.source.demo:
-            m.addAction("重新读取原稿").triggered.connect(lambda: self.open_path(self.source.original))
-            m.addAction("重置调整并重新识别…").triggered.connect(self._reset_document)
-        m.addAction("练习全文识别与图形判定", self.open_practice)
-        m.addAction("练习跨章编号与手打引用", self.open_number_lab)
-        m.addAction("打开内置研究样稿").triggered.connect(lambda: self.open_path(ASSETS / "demo.docx", True))
-        m.addAction("回到全文识别…     Ctrl+R", self.revisit)
-        m.addAction("重排编号与引用…     Ctrl+6", self._numbers)
-        m.addAction("聚焦校对…     Ctrl+7", self._compare)
-        m.addAction("工作台外观…     Ctrl+Shift+T", self._appearance)
-        if self.cfg.recent_enabled and self.cfg.recent:
-            m.addSeparator()
-            m.addAction("最近打开").setEnabled(False)
-            for item in self.cfg.recent:
-                path = Path(item)
-                a = m.addAction(
-                    path.name.replace("&", "&&") + "    ·    " + path.parent.name.replace("&", "&&")
-                )
-                a.setToolTip(item)
-                a.triggered.connect(lambda _, p=path: self.open_path(p))
-            m.addAction("清空最近记录").triggered.connect(self._clear_recent)
-        m.addSeparator()
-        refresh = m.addAction("强制重新分页    Ctrl+F5")
-        refresh.triggered.connect(lambda: self.manual_proof(True))
-        refresh.setEnabled(bool(self.result and not self._opening))
-        clear = m.addAction("清除本次会话的历史分页", self._clear_proofs)
-        clear.setEnabled(bool(self.proof_store.records))
-        auto = m.addAction("自动生成本机分页预览")
-        auto.setCheckable(True)
-        auto.setChecked(self.cfg.auto)
-        auto.triggered.connect(self._auto_changed)
-        recent = m.addAction("记录最近打开的文件路径")
-        recent.setCheckable(True)
-        recent.setChecked(self.cfg.recent_enabled)
-        recent.triggered.connect(self._recent_changed)
-        remember = m.addAction("记住最近 10 份文稿的排版调整")
-        remember.setCheckable(True)
-        remember.setChecked(self.cfg.remember and self.cfg.recent_enabled)
-        remember.setEnabled(self.cfg.recent_enabled)
-        remember.triggered.connect(self._remember_changed)
-        m.addSeparator()
-        reduce = m.addAction("减少动态效果")
-        reduce.setCheckable(True)
-        reduce.setChecked(self.cfg.reduce_motion)
-        reduce.triggered.connect(self._motion_changed)
-        m.addAction("检查更新与自动更新…    Ctrl+U").triggered.connect(self._check_update)
-        m.addAction("自定义风格…     Ctrl+J").triggered.connect(lambda: self._styles())
-        m.addAction("操作教程     Shift+F1").triggered.connect(self.tour.start)
-        m.addAction("使用手册与快捷键    F1").triggered.connect(lambda: help_dialog(self))
-        m.setToolTipsVisible(True)
-        m.exec(self.open.mapToGlobal(self.open.rect().bottomLeft()))
-        m.deleteLater()
+        from .menus import file_menu
 
-    def _auto_changed(self, on):
-        self.cfg.auto = on
-        if on and not self.stage.fresh:
-            self.manual_proof()
-        elif not on and self.stage.busy:
-            self.cancel_proof()
-        self._save_settings()
+        file_menu(self).show_at(self.open)
+
+    def _tools_menu(self):
+        from .menus import tools_menu
+
+        tools_menu(self).show_at(self.tools_btn, right=True)
+
+    def _manual(self):
+        help_dialog(self)
+
+    def _preferences(self):
+        if self.intake or self._closing:
+            return
+        from .preferences import Preferences
+
+        dialog = Preferences(self)
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted:
+                return
+            changes = dialog.values()
+            cfg = self.cfg
+            if not changes["clear"] and (cfg.auto, cfg.remember, cfg.recent_enabled, cfg.reduce_motion) == (
+                changes["auto"],
+                changes["remember"],
+                changes["recent"],
+                changes["reduce"],
+            ):
+                return
+            clear = changes["clear"] or not changes["recent"]
+            if clear:
+                self._clear_recent(save=False)
+            elif not changes["remember"]:
+                cfg.drafts.clear()
+            remember_now = changes["remember"] and not cfg.remember
+            cfg.recent_enabled = changes["recent"]
+            cfg.remember = changes["remember"]
+            if cfg.reduce_motion != changes["reduce"]:
+                self._motion_changed(changes["reduce"], save=False)
+            if cfg.auto != changes["auto"]:
+                cfg.auto = changes["auto"]
+                if cfg.auto and not self.stage.fresh:
+                    self.manual_proof()
+                elif not cfg.auto and self.stage.busy:
+                    self.cancel_proof()
+            if remember_now and not clear and self.source and str(self.source.original) in cfg.recent:
+                cfg.remember_document(self.source, self.state)
+            self._save_settings()
+        finally:
+            dialog.deleteLater()
 
     def _reset_document(self):
         # 重置分类也必须重新经过判定，取消时保留原有工作台。
         self.revisit(reset=True)
 
-    def _remember_changed(self, enabled):
-        self.cfg.remember = enabled
-        if not enabled:
-            self.cfg.drafts.clear()
-        else:
-            self.cfg.remember_document(self.source, self.state)
-        self._save_settings()
-
-    def _clear_recent(self):
+    def _clear_recent(self, *, save=True):
         self.cfg.drafts.clear()
         self.cfg.recent.clear()
-        self._save_settings()
-
-    def _recent_changed(self, on):
-        self.cfg.recent_enabled = on
-        if not on:
-            self._clear_recent()
-        else:
+        if save:
             self._save_settings()
 
     def _export_menu(self):
-        m = QMenu(self)
-        for key, text in (
-            ("word", "排版后的 Word 副本…"),
-            ("pdf", "排版后的 PDF…"),
-            ("report", "排版清单（含摘录）…"),
-            ("before", "原稿的 Word 副本…"),
-        ):
-            item = m.addAction(text)
-            item.triggered.connect(lambda _, k=key: self.export_file(k))
-        m.exec(self.export.mapToGlobal(self.export.rect().bottomLeft()))
-        m.deleteLater()
+        from .menus import export_menu
+
+        export_menu(self).show_at(self.export_arrow, right=True)
 
     def export_file(self, kind="word", dest=None):
         if not self.result or not self.source or self._exporting or self._closing or self._opening:
@@ -2489,7 +2459,7 @@ class Studio(QMainWindow):
                 try:
                     if digest(source.original) != source.fingerprint:
                         raise DocumentError(
-                            "打开后原稿已被其他程序修改。为避免导出过期内容，请从打开菜单重新读取原稿。"
+                            "打开后原稿已被其他程序修改。为避免导出过期内容，请点「打开文档」旁的箭头，选择「重新读取原稿」。"
                         )
                 except FileNotFoundError:
                     raise DocumentError("找不到原稿，无法确认当前版本。请恢复文件路径后再导出。") from None
