@@ -5,17 +5,17 @@
 <h1 align="center">ZhangXu Studio · 章序</h1>
 
 <p align="center"><b>Format research papers and engineering reports in Word, then check what changed.</b></p>
-<p align="center"><a href="./README.md">简体中文</a>　·　English</p>
+<p align="center"><a href="https://angery1.github.io/zhangxu-studio/en/"><b>Website and live demo</b></a>　·　<a href="./README.md">简体中文</a>　·　English</p>
 
 <p align="center">
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4">Watch the 85-second tour</a>　│　
-  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip">Get the sample reports</a>
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip"><b>Download for Windows x64</b></a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Demo.mp4">Download the 88-second tour</a>　│　
+  <a href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip">Get the sample reports</a>
 </p>
 
-[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Demo.mp4)
+[![A PNG letter, an image equation, a choice between two tables, and a comparison of updated references](docs/preview.gif)](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Demo.mp4)
 
-<p align="center"><sub>7.2 series video · 1080p with English and Chinese captions　·　Current release 7.2.2　·　Windows 10 / 11　·　Runs locally</sub></p>
+<p align="center"><sub>1080p60 video · English and Chinese subtitles　·　Current release 7.2.3　·　Windows 10 / 11　·　Runs locally</sub></p>
 
 The letter `α` in a sentence might be a PNG. A paragraph starting with `1.1 GHz` might be a measurement. And when two chapters both have a Table 1, a reference typed by hand can point to either one.
 
@@ -23,11 +23,11 @@ ZhangXu shows you the original object, the surrounding text and the reason behin
 
 **Try it first**　Extract the complete ZIP and run `章序 Studio.exe`. Choose 识别练习 for the mixed graphics example or 编号练习 for the numbering exercise. Both include pages rendered by Word. The desktop interface is in Simplified Chinese. This page and the video include English instructions.
 
-[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.2)
+[Numbering walkthrough](docs/numbering.md#english) · [Performance measurements](docs/resources.md) · [Verification notes](验证记录.md) · [Release files and checksums](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.3)
 
-**New in 7.2.2**　Review repeated and out-of-order section numbers before formatting. An equation image keeps its old label and only advances the counter when that label matches the next number. If a floating picture covers text and the paragraph has room, you can move it into the side space. [See the 123 regression comparisons and four long-report tests](验证记录.md).
+**New in 7.2.3**　Choose a Chinese font size and its point equivalent, or type your own value. Minimum line height, paragraph spacing and margins also have presets. Use **打开文档** (Open document) for files and practice reports, **工具与设置** (Tools and settings) for numbering, review and pagination, and **Ctrl+,** for preferences. [See the menus and equation controls](docs/manual.zh-CN.md#先找到你要的操作).
 
-**In the 7.2.3 source tree**　Choose a Chinese font size and its point equivalent, or type your own value. Minimum line height, paragraph spacing and margins also have presets. Use **打开文档** (Open document) for files and practice reports, **工具与设置** (Tools and settings) for numbering, review and pagination, and **Ctrl+,** for preferences. [See the menus and equation controls](docs/manual.zh-CN.md#先找到你要的操作).
+**Previously in 7.2.2**　Review repeated and out-of-order section numbers before formatting. An equation image keeps its old label and only advances the counter when that label matches the next number. If a floating picture covers text and the paragraph has room, you can move it into the side space. [See the 123 regression comparisons and four long-report tests](验证记录.md).
 
 ## A picture can be part of a sentence
 
@@ -102,7 +102,7 @@ Scroll the two documents together by content or page number, or move through the
 </tr>
 </table>
 
-[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip)
+[Engineering profile](docs/engineering-math.json) · [Three-line table profile](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Engineering-Tables.json) · [Long report with six heading levels and landscape tables](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip)
 
 **Keep the note with its table.** Under 数据表格, enable 短表尽量同页 and the optional 短表带上首段说明. The second setting is off by default. In this sample, Table 3-4 moves to page 13 with its note, leaving more space at the bottom of page 12. File 36 in the practice ZIP shows all five affected pages.
 

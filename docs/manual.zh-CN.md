@@ -1,10 +1,10 @@
 # 章序 Studio 使用手册
 
-[返回首页](../README.md)　·　[English overview](../README.en.md)　·　[编号和引用操作说明](numbering.md)
+[章序官网](https://angery1.github.io/zhangxu-studio/)　·　[项目首页](../README.md)　·　[English overview](../README.en.md)　·　[编号和引用操作说明](numbering.md)
 
 在 Windows 上排版带公式、图表和多级标题的 Word 论文与工程报告。先核对文稿内容，再选择或创建模板，对照 Word 的真实分页，最后另存为可编辑的 DOCX。文件在本机处理，无需登录。
 
-[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip)　·　[7.2.2 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.2)　·　[资源实测](resources.md)　·　[验证记录](../验证记录.md)
+[**下载 Windows x64 便携版**](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip)　·　[下载长篇工程报告和逐页对照](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip)　·　[7.2.3 发布说明与校验值](https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.3)　·　[资源实测](resources.md)　·　[验证记录](../验证记录.md)
 
 ![识别页逐项查看图片公式、环绕方式和原稿上下文](recognition.png)
 
@@ -92,7 +92,7 @@
 
 按 **Ctrl+U** 查看最新正式版。默认手动检查，文稿识别、排版和预览均可离线使用。可选每 24 小时自动检查并提醒，或后台下载、正常退出后安装。可取消下载与待安装任务。更新只向 GitHub 请求版本及发行文件，不上传本地文档、路径或设置。
 
-- 7.0.1 及更早版本需先完整解压一次 7.2.2。保留 **章序 Studio** 文件夹名和原有目录结构，请把个人文档放在程序目录外。建议解压到当前用户可写的位置。
+- 7.0.1 及更早版本需先完整解压一次 7.2.3。保留 **章序 Studio** 文件夹名和原有目录结构，请把个人文档放在程序目录外。建议解压到当前用户可写的位置。
 - 正式包按 [GitHub Releases](https://docs.github.com/en/rest/releases/releases) 和[发行资产元数据](https://docs.github.com/en/rest/releases/assets)核对发布者、安装包大小、SHA-256、校验表和逐文件清单。替换前验证新程序，目录有额外文件或核验失败时保留本机文件，改用手动下载。程序未做 Windows 代码签名。
 - [下载最新正式版](https://github.com/angery1/zhangxu-studio/releases/latest)。没有网络或仅运行源码时，可继续使用本机排版功能。
 
@@ -135,7 +135,7 @@
 
 模板保存在本机的「方案库 → 我的」。可用方案标题旁的菜单导入、导出 JSON。模板包含格式参数，不含段落内容、图像或逐段决定。已有规范样稿时，可从工作台「提取样式」另建一套。
 
-可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Engineering-Tables.json)，或[查看完整参数](engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
+可以直接下载[工程报告 · 三线长表模板](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Engineering-Tables.json)，或[查看完整参数](engineering-tables.json)。它沿用工程报告的全黑文字和字号，另开启三线表、跨页重复首行和尽量避免一行跨页。只在首行确实是表头时使用。公式布局表仍受保护。
 
 ![设置六级标题，右侧查看对应的合成示例](wizard.png)
 
@@ -161,7 +161,7 @@
 
 ## 试排一份含横向长表的工程报告
 
-[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.2/ZhangXu-Studio-7.2.2-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
+[工程报告示例包](https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip)中的数据由本地程序模拟生成。解压后直接打开 **逐页对照.html**，无需安装软件即可切换原稿、自动排版和手动微调后的版本，放大检查每一页。微调稿第 13 页能看到短表的同页处理，第 15 页是横向长表的起点，第 7 页有六级标题和编号公式。
 
 想自己试排时，拖入 **01 原稿.docx**，核对识别结果，选择「工程报告」并确认。本机 Word 2021 将原稿的 23 页排成 28 页。按 F7 选中检查到的 5 段、将字距各收紧 0.2 磅后得到 27 页。字距微调由使用者决定，字体、Word 版本及本机设置都会影响分页。旧版记忆的方案保留原有设置，重新应用内置方案即可使用新选项。
 
@@ -332,7 +332,7 @@ $app = ".\build\release-v7\章序 Studio"
 $qa = ".\build\qa"
 Start-Process -FilePath "$app\章序 Studio.exe" -ArgumentList "--self-check",$qa -WindowStyle Hidden -Wait
 $check = Get-ChildItem -Path $qa -Directory -Filter "studio-check-*" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
-& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.2.2-Windows-x64.zip
+& $py scripts\package_release.py $app $check.FullName --zip .\build\ZhangXu-Studio-7.2.3-Windows-x64.zip
 ```
 
 打包脚本要求 ZIP 路径尚不存在，会核验应用资源和自检输出，并附上离线指南、示例和随包第三方许可。Windows 便携版未进行代码签名，下载后可与发布页的 SHA-256 比对。
