@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ZhangXu Studio — Offline Word formatting for papers and reports</title>
+<meta name="description" content="Keep image formulas and inline symbols in place. Review ambiguous references, renumber captions and compare Word pages locally on Windows.">
+<meta name="theme-color" content="#f6faff">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="https://angery1.github.io/zhangxu-studio/en/">
+<link rel="alternate" hreflang="zh-CN" href="https://angery1.github.io/zhangxu-studio/">
+<link rel="alternate" hreflang="en" href="https://angery1.github.io/zhangxu-studio/en/">
+<link rel="alternate" hreflang="x-default" href="https://angery1.github.io/zhangxu-studio/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="章序 Studio">
+<meta property="og:title" content="ZhangXu Studio — Offline Word formatting for papers and reports">
+<meta property="og:description" content="Keep image formulas and inline symbols in place. Review ambiguous references, renumber captions and compare Word pages locally on Windows.">
+<meta property="og:url" content="https://angery1.github.io/zhangxu-studio/en/">
+<meta property="og:image" content="https://angery1.github.io/zhangxu-studio/art/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ZhangXu Studio. A blue alpha rises from a stack of research papers.">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ZhangXu Studio — Offline Word formatting for papers and reports">
+<meta name="twitter:description" content="Keep image formulas and inline symbols in place. Review ambiguous references, renumber captions and compare Word pages locally on Windows.">
+<meta name="twitter:image" content="https://angery1.github.io/zhangxu-studio/art/share.jpg">
+<link rel="preload" href="../art/folio.woff" as="font" type="font/woff" crossorigin>
+<link rel="icon" href="../art/logo.svg" type="image/svg+xml">
+<link rel="preload" as="image" imagesrcset="../art/alpha-s.webp 960w, ../art/alpha.webp 1800w" imagesizes="(max-width: 800px) 94vw, (max-width: 1410px) 56vw, 800px" fetchpriority="high">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"章序 Studio","alternateName":"ZhangXu Studio","operatingSystem":"Windows 10, Windows 11 (x64)","applicationCategory":"BusinessApplication","softwareVersion":"7.2.3","inLanguage":"zh-CN","url":"https://angery1.github.io/zhangxu-studio/en/","downloadUrl":"https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip","description":"Keep image formulas and inline symbols in place. Review ambiguous references, renumber captions and compare Word pages locally on Windows.","screenshot":"https://angery1.github.io/zhangxu-studio/art/studio.webp","sameAs":"https://github.com/angery1/zhangxu-studio"}</script>
+<script src="../studio.js?v=3" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7A11.6 11.6 0 0 0 8.33 23.3c.58.1.79-.25.79-.56V20.6c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.17.08 1.78 1.2 1.78 1.2 1.03 1.78 2.7 1.27 3.37.97.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.26.45-2.31 1.19-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.32 3.19 1.18a11.17 11.17 0 0 1 5.8 0c2.21-1.5 3.18-1.18 3.18-1.18.64 1.6.24 2.78.12 3.08.74.81 1.19 1.86 1.19 3.12 0 4.45-2.72 5.43-5.31 5.72.42.36.79 1.07.79 2.16v3.13c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+<symbol id="i-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10.3v10.3H1zM12.7 1H23v10.3H12.7zM1 12.7h10.3V23H1zM12.7 12.7H23V23H12.7z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7.1 4.9c0-1.3 1.3-1.9 2.4-1.2l10.9 7a1.52 1.52 0 0 1 0 2.6l-10.9 7c-1.1.7-2.4.1-2.4-1.2z" stroke="none" fill="currentColor"/></symbol>
+<symbol id="i-locale" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M2.7 12h18.6M12 2.7C6.4 8.4 6.4 15.6 12 21.3 17.6 15.6 17.6 8.4 12 2.7Z"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="7.2"/><path d="M16.2 16.2 21 21M10.7 7.5v6.4M7.5 10.7h6.4"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m5.4 5.4 13.2 13.2M5.4 18.6 18.6 5.4"/></symbol>
+<symbol id="i-pages" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8 12 3Zm10 9-10 5L2 12m20 4-10 5L2 16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12.4 5.4 5.5L20 6.6"/></symbol>
+<symbol id="i-across" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></symbol>
+</svg>
+<header id="mast">
+ <div class="bar wrap">
+   <a class="brand" href="#main" aria-label="ZhangXu Studio home"><img src="../art/logo.svg" width="38" height="38" alt=""><span>ZhangXu <b>Studio</b></span></a>
+   <nav id="nav" aria-label="Main navigation">
+    <a href="#recognition">Recognition</a>
+    <a href="#workspace">Studio</a>
+    <a href="#study">Case study</a>
+    <a href="#privacy">Privacy</a>
+    <a href="#faq">FAQ</a>
+    <a href="#download" class="get">Download</a>
+   </nav>
+   <div class="meta">
+    <a class="git" href="https://github.com/angery1/zhangxu-studio" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg aria-hidden="true"><use href="#i-gh"/></svg><span>GitHub</span></a>
+    <i aria-hidden="true"></i>
+    <a class="lang" href="../" hreflang="zh-CN" aria-label="切换到中文"><svg aria-hidden="true"><use href="#i-locale"/></svg>中文</a>
+    <button class="burger" aria-label="Menu" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
+   </div>
+ </div>
+</header>
+<main id="main">
+<section class="hero" aria-labelledby="intro">
+ <div class="hero-bg" aria-hidden="true"></div>
+ <div class="hero-inner wrap">
+   <div class="hero-copy">
+    <div class="eyebrow"><span class="hair"></span>Word formatting for Windows</div>
+    <h1 id="intro">Every symbol<br><em>in its place.</em></h1>
+    <p class="lede">Format Word papers and reports offline. Keep image-based formulas and inline symbols intact, sync references and compare pages side by side.</p>
+    <div class="actions">
+     <a class="primary btn" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip"><svg aria-hidden="true"><use href="#i-win"/></svg>Download for Windows</a>
+     <a class="film btn" href="../film/zhangxu.mp4" data-film="0"><svg aria-hidden="true"><use href="#i-play"/></svg>Watch demo<time>01:28</time></a>
+    </div>
+    <p class="spec">v7.2.3 portable<span>·</span>Windows 10 / 11 x64<span>·</span>50.7 MB</p>
+   </div>
+   <div class="sculpt" aria-hidden="true">
+    <div class="atmosphere"></div>
+    <div class="draftlines"></div>
+    <div class="shadow"></div>
+    <div class="float">
+     <img class="art" src="../art/alpha.webp" srcset="../art/alpha-s.webp 960w, ../art/alpha.webp 1800w" sizes="(max-width: 800px) 94vw, (max-width: 1410px) 56vw, 800px" width="1800" height="1566" alt="" fetchpriority="high" draggable="false">
+    </div>
+   </div>
+ </div>
+</section>
+
+<section class="night recognition" id="recognition" aria-labelledby="recognize-h">
+ <div class="wrap screen-content reveal">
+  <div class="eyebrow">Document recognition</div>
+  <h2 id="recognize-h">Similar images.<br class="narrow"> Different roles.</h2>
+  <div class="switcher" data-group="objects">
+   <div class="segments" role="group" aria-label="Choose an image type">
+    <button type="button" aria-pressed="true" data-image="symbol" data-alt="Studio identifies an inline PNG alpha"><span>Symbols</span></button>
+    <button type="button" aria-pressed="false" data-image="image-math" data-alt="A complete formula stored as a PNG"><span>Equations</span></button>
+    <button type="button" aria-pressed="false" data-image="vector" data-alt="Studio identifies an SVG response plot"><span>Figures</span></button>
+    <button type="button" aria-pressed="false" data-image="ask" data-alt="An ambiguous image and the surrounding text"><span>Review</span></button>
+   </div>
+   <div class="captions" aria-live="polite">
+    <p>This <b>α</b> is a PNG. It stays in its sentence and wraps with the surrounding text.</p>
+    <p hidden>This whole equation is an image. Studio preserves its proportions and keeps figure styles away from it.</p>
+    <p hidden>This SVG plot is a figure. Give it its own alignment and spacing without changing inline symbols.</p>
+    <p hidden>When the evidence is unclear, inspect the image in context and choose a symbol, an equation or a figure.</p>
+   </div>
+   <a class="frame large-frame" data-expand href="../art/symbol.webp" aria-label="Enlarge the recognition screen">
+    <img width="2240" height="1344" src="../art/symbol.webp" alt="Studio identifies an inline PNG alpha" loading="lazy" decoding="async">
+    <span class="zoom"><svg aria-hidden="true"><use href="#i-zoom"/></svg></span>
+   </a>
+  </div>
+  <p class="fine">ZhangXu Studio 7.2.3, shown in Chinese. Select a screenshot to zoom in.</p>
+ </div>
+</section>
+<section class="work" id="workspace" aria-labelledby="work-h">
+ <div class="wrap wide-grid switcher reveal" data-group="work">
+  <div class="work-left">
+   <div class="eyebrow"><span class="hair"></span>The workspace</div>
+   <h2 id="work-h">See exactly<br>what changed.</h2>
+   <div class="steps" role="group" aria-label="Explore the workspace">
+    <button class="step" aria-pressed="true" data-image="studio" data-alt="The original and the formatted Word pages side by side">
+     <span class="step-title">Compare real pages</span>
+     <span class="detail"><span>Apply a template or your own styles, then check equation spacing, captions and page breaks against the original.</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="measurement" data-alt="1.1 GHz is identified as body text">
+     <span class="step-title">Check heading levels</span>
+     <span class="detail"><span>“1.1 Recording window” is a heading. “1.1 GHz reference frequency” is body text. Review numbering in context even when no outline level was assigned.</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="renumber" data-alt="Resolve two tables with the same number">
+     <span class="step-title">Renumber by chapter</span>
+     <span class="detail"><span>Two chapters may both have a “Table 1”. Choose the right table before renumbering it as “Table 2-1”. Update typed references and Word fields together.</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="focus-links" data-alt="Inspect edited references in the proofreader">
+     <span class="step-title">Proofread individual edits</span>
+     <span class="detail"><span>Press Ctrl+7 to focus on one change. Switch between a close-up and the full page to verify references and formulas in context.</span></span>
+    </button>
+   </div>
+  </div>
+  <div class="work-stage">
+   <a class="frame work-frame" data-expand href="../art/studio.webp" aria-label="Enlarge the workspace">
+    <img width="2240" height="1344" src="../art/studio.webp" alt="The original and the formatted Word pages side by side" loading="lazy" decoding="async">
+    <span class="zoom"><svg aria-hidden="true"><use href="#i-zoom"/></svg></span>
+   </a>
+  </div>
+ </div>
+</section>
+
+<section id="study" class="study" aria-labelledby="study-h">
+ <div class="wrap reveal">
+  <div class="case-row">
+   <div>
+    <div class="eyebrow"><span class="hair"></span>Field test · 56-page sample report</div>
+    <h2 id="study-h">One long table.<br><em>Four fewer pages.</em></h2>
+   </div>
+   <p class="description">Blank paragraphs in a merged header repeated on every page of this 12-column table. Enabling repeating headers removes the excess space while preserving both header rows and all 120 data rows.</p>
+  </div>
+  <div class="lab">
+   <div class="lab-head">
+    <div class="stat"><span>Standard</span><strong>13<small>pages</small></strong></div>
+    <svg aria-hidden="true"><use href="#i-across"/></svg>
+    <div class="stat new"><span>Compact header</span><strong>9<small>pages</small></strong></div>
+    <p>Same landscape table<br>12 pt SimSun · 1.5 line spacing in both versions</p>
+   </div>
+   <div class="comparison">
+    <img src="../art/standard.webp" width="1720" height="866" loading="lazy" alt="Standard layout with a tall merged header">
+    <img class="right-paper" src="../art/compact.webp" width="1720" height="866" loading="lazy" alt="Compact two-level header with more room for data">
+    <div class="ruler" aria-hidden="true"><div><svg viewBox="0 0 24 24"><path d="m8.8 7.5-4.3 4.5 4.3 4.5M15.2 7.5l4.3 4.5-4.3 4.5"/></svg></div></div>
+    <input id="wipe" type="range" min="0" max="100" step="1" value="46" aria-label="Compare headers. Standard layout is on the left, compact on the right.">
+   </div>
+   <div class="labfoot">
+    <div class="views" role="group" aria-label="Comparison view">
+     <button data-wipe="100" aria-pressed="false">Standard</button>
+     <button data-wipe="46" aria-pressed="true">Compare</button>
+     <button data-wipe="0" aria-pressed="false">Compact</button>
+    </div>
+    <a class="textlink" href="../film/zhangxu.mp4#t=52" data-film="52"><svg aria-hidden="true"><use href="#i-play"/></svg>Watch this test</a>
+   </div>
+  </div>
+  <div class="citation">
+   <div class="citation-copy">
+    <h3>Eight pages apart.<br>Still in sync.</h3>
+    <p>Table 3-12 became Table 3-7. After the reference was confirmed, Studio updated its mention on page 42 as well.</p>
+    <button class="toggle-ref" aria-pressed="true" aria-label="Toggle renumbering"><span aria-hidden="true"></span>Sync references</button>
+   </div>
+   <div class="cite-pair" aria-live="polite">
+    <div><span>Page 34 · Caption</span><p><mark>Table 3-7</mark>　CL3 segments and peaks</p></div>
+    <div><span>Page 42 · Body text</span><p>After summing the rows in <mark>Table 3-7</mark>, recalculate the difference for each trial.</p></div>
+   </div>
+  </div>
+  <p class="case-foot">Measured in version 7.2.3 with desktop Word. The original report has 56 pages. Both page counts above refer only to the same table under two settings of the same template. Results vary.</p>
+ </div>
+</section>
+<section id="privacy" class="privacy night" aria-labelledby="privacy-h">
+ <div class="wrap reveal">
+  <div class="private-copy">
+   <div class="eyebrow"><span class="hair"></span>Local processing</div>
+   <h2 id="privacy-h">Work offline.<br><em>Keep files local.</em></h2>
+   <p>No account or document upload required. Review, format and save an editable Word copy on your computer. Your original stays intact.</p>
+   <a href="../film/zhangxu.mp4#t=76" class="textlink" data-film="76"><svg aria-hidden="true"><use href="#i-play"/></svg>Watch the offline demo</a>
+  </div>
+  <div class="vault" aria-hidden="true"><div></div><img src="../art/private.webp" loading="lazy" alt="" width="1060" height="1060"></div>
+ </div>
+</section>
+<section id="faq" class="faq" aria-labelledby="faq-h">
+ <div class="wrap faq-grid reveal">
+  <div><h2 id="faq-h">Questions</h2>
+   <a class="textlink" href="https://github.com/angery1/zhangxu-studio/blob/v7.2.3/README.en.md" target="_blank" rel="noopener noreferrer">Read the English guide</a>
+  </div>
+  <div class="qa">
+   <details><summary>Which operating systems and file types are supported?</summary><p>ZhangXu runs on Windows 10 and 11 x64. It works with .docx files. Save legacy .doc files as .docx first. The output remains editable in Word.</p></details>
+   <details><summary>Do I need Microsoft Word?</summary><p>Recognition, paragraph review and DOCX export work without Word. Install desktop Word to compare its actual page breaks. LibreOffice can also preview pages, though its layout may differ.</p></details>
+   <details><summary>Can I use my own formatting specification?</summary><p>Yes. Start with a preset, adjust heading levels, body text, page margins, captions and display equations, and save a custom template. You can also extract styles from an existing document.</p></details>
+   <details><summary>Are equations in images converted into editable math?</summary><p>Equations stored as images stay as images. Studio considers size, position and surrounding text, and asks you about uncertain cases. It does not rewrite the math or numbers inside an image.</p></details>
+   <details><summary>Will it renumber everything automatically?</summary><p>Renumbering is off by default. Review repeated or out-of-order heading numbers without reordering your chapters. Opt in to renumber figures, tables or equations, then confirm ambiguous references before applying changes.</p></details>
+   <details><summary>Does Studio upload files or require a connection?</summary><p>Studio processes documents locally. Updates are manual by default. Checking for or downloading a release connects to GitHub. Cloud drives and Office cloud features use their own network settings.</p></details>
+   <details><summary>How do I try it with a sample?</summary><p>Extract the entire ZIP, then run “章序 Studio.exe”. Try the built-in recognition and numbering exercises, or open the sample report. Review uncertain items before applying a template and exporting a copy. The desktop interface is in Chinese.</p><a class="textlink" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip">Download sample report · 31.9 MB</a></details>
+  </div>
+ </div>
+</section>
+<section id="download" class="download" aria-labelledby="download-h">
+ <div class="wrap">
+  <img width="76" height="76" src="../art/logo.svg" alt="" loading="lazy">
+  <h2 id="download-h">Get ZhangXu Studio</h2>
+  <p>Unzip and try the built-in sample. The desktop interface is in Chinese.</p>
+  <div class="actions">
+   <a class="primary btn" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip"><svg aria-hidden="true"><use href="#i-win"/></svg>Download for Windows</a>
+   <a class="btn example" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip">Get sample report</a>
+  </div>
+  <div class="release-line"><a href="https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.3" target="_blank" rel="noopener noreferrer">v7.2.3 portable · 50.7 MB</a><i></i><button id="show-digest" aria-expanded="false" aria-controls="digest">Show SHA-256</button></div>
+  <div id="digest" hidden><code>8ee438ca0cdb4e6696b64ecc03a10e6a92e1cabd4c0fd12cf34ea8c484f14e50</code><button type="button" aria-label="Copy SHA-256 checksum"><svg aria-hidden="true"><use href="#i-copy"/></svg><span aria-live="polite">Copy</span></button></div>
+ </div>
+</section>
+</main>
+<footer>
+ <div class="wrap">
+  <a class="brand" href="#main"><img src="../art/logo.svg" width="28" height="28" alt=""><span>ZhangXu <b>Studio</b></span></a>
+  <nav aria-label="Resources"><a href="https://github.com/angery1/zhangxu-studio/blob/v7.2.3/README.en.md" target="_blank" rel="noopener noreferrer">Guide</a><a href="https://github.com/angery1/zhangxu-studio/releases" target="_blank" rel="noopener noreferrer">Releases</a><a href="https://github.com/angery1/zhangxu-studio/issues" target="_blank" rel="noopener noreferrer">Feedback</a><a href="https://github.com/angery1/zhangxu-studio" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+ </div>
+</footer>
+<dialog id="viewer" aria-labelledby="caption">
+ <div class="viewer-content">
+  <div class="viewer-head"><h2 id="caption">ZhangXu Studio</h2>
+   <div class="tools"><button type="button" class="enlarge" aria-pressed="false">Zoom in</button>
+    <button class="dismiss" aria-label="Close" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+   </div>
+  </div>
+  <div class="screen" tabindex="0" role="region" aria-label="Image preview" hidden><img id="detail" alt=""></div>
+  <div class="player" hidden>
+   <div class="film-stage">
+   <span class="film-state" role="status" hidden>Loading video…</span>
+   <video controls playsinline preload="none" aria-label="88-second demo with music and Chinese on-screen text. No dialogue." data-poster="../art/poster.webp">
+    <track kind="subtitles" src="../film/en.vtt" srclang="en" label="English" default>
+    <track kind="subtitles" src="../film/zh.vtt" srclang="zh-CN" label="简体中文">
+   </video>
+   </div>
+   <nav class="film-times" aria-label="Film chapters">
+    <button data-seek="0"><time>00:00</time>Symbols</button>
+    <button data-seek="24"><time>00:24</time>Headings</button>
+    <button data-seek="32"><time>00:32</time>References</button>
+    <button data-seek="52"><time>00:52</time>Long tables</button>
+    <button data-seek="76"><time>01:16</time>Offline</button>
+   </nav>
+   <p>Filmed with version 7.2.3 and synthetic documents. Some steps are condensed.</p>
+   <p class="film-error" hidden>Unable to play the video. <a href="../film/zhangxu.mp4" download>Download the film</a></p>
+  </div>
+ </div>
+</dialog>
+</body>
+</html>

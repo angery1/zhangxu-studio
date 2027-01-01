@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+  <linearGradient id="tile" x1="0.22" y1="0" x2="0.72" y2="1">
+    <stop stop-color="#73DDFF"/><stop offset=".42" stop-color="#168DFF"/><stop offset="1" stop-color="#064CDB"/>
+  </linearGradient>
+  <linearGradient id="fold" x1="0.27" y1="1" x2=".7" y2="0">
+    <stop stop-color="white"/><stop offset=".48" stop-color="#CAEDFF"/><stop offset="1" stop-color="#60B6FA"/>
+  </linearGradient>
+  <linearGradient id="sheet" x1="0" y1="0" x2=".85" y2="1">
+    <stop stop-color="#007DDF"/><stop offset="1" stop-color="#072AC8"/>
+  </linearGradient>
+</defs>
+<path d="M32 0C48 0 54 .6 59 6S64 18 64 32 64 53 59 58 49 64 32 64 10 63.8 5 58 0 46 0 32 0 11 5 6 16 0 32 0Z" fill="url(#tile)"/>
+<path d="M49 15L63 29V39Q63 63 43 63H30L13 48Z" fill="url(#sheet)" opacity=".34"/>
+<path d="M11 45L38 17L51 15V21L23 49H14Q11 49 11 45Z" fill="url(#fold)"/>
+<path d="M13 22L18 15Q19 13 22 13H48Q52 13 52 17L51 21Q49 20 47 20L13 23Z" fill="white"/>
+<path d="M11 45Q12 43 16 43L52 40L46 49Q45 51 42 51H16Q10 51 11 45Z" fill="white"/>
+</svg>

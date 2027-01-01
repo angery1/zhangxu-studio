@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="zh-CN" class="no-js">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>章序 Studio · 论文与工程报告的 Word 离线排版工具</title>
+<meta name="description" content="章序 Studio 是一款 Windows 本地 Word 排版工具。识别图片公式和行内字母，核对多级标题，重排图表与公式编号，同步手打和 Word 引用，逐页对照原稿与排版稿。">
+<meta name="theme-color" content="#f6faff">
+<meta name="color-scheme" content="light">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<link rel="canonical" href="https://angery1.github.io/zhangxu-studio/">
+<link rel="alternate" hreflang="zh-CN" href="https://angery1.github.io/zhangxu-studio/">
+<link rel="alternate" hreflang="en" href="https://angery1.github.io/zhangxu-studio/en/">
+<link rel="alternate" hreflang="x-default" href="https://angery1.github.io/zhangxu-studio/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="章序 Studio">
+<meta property="og:title" content="章序 Studio · 论文与工程报告的 Word 离线排版工具">
+<meta property="og:description" content="章序 Studio 是一款 Windows 本地 Word 排版工具。识别图片公式和行内字母，核对多级标题，重排图表与公式编号，同步手打和 Word 引用，逐页对照原稿与排版稿。">
+<meta property="og:url" content="https://angery1.github.io/zhangxu-studio/">
+<meta property="og:image" content="https://angery1.github.io/zhangxu-studio/art/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="章序 Studio，纸页上立起一枚蓝色的 α">
+<meta property="og:locale" content="zh_CN">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="章序 Studio · 论文与工程报告的 Word 离线排版工具">
+<meta name="twitter:description" content="章序 Studio 是一款 Windows 本地 Word 排版工具。识别图片公式和行内字母，核对多级标题，重排图表与公式编号，同步手打和 Word 引用，逐页对照原稿与排版稿。">
+<meta name="twitter:image" content="https://angery1.github.io/zhangxu-studio/art/share.jpg">
+<link rel="preload" href="./art/folio.woff" as="font" type="font/woff" crossorigin>
+<link rel="icon" href="./art/logo.svg" type="image/svg+xml">
+<link rel="preload" as="image" imagesrcset="./art/alpha-s.webp 960w, ./art/alpha.webp 1800w" imagesizes="(max-width: 800px) 94vw, (max-width: 1410px) 56vw, 800px" fetchpriority="high">
+<link rel="stylesheet" href="./site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"章序 Studio","alternateName":"ZhangXu Studio","operatingSystem":"Windows 10, Windows 11 (x64)","applicationCategory":"BusinessApplication","softwareVersion":"7.2.3","inLanguage":"zh-CN","url":"https://angery1.github.io/zhangxu-studio/","downloadUrl":"https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip","description":"章序 Studio 是一款 Windows 本地 Word 排版工具。识别图片公式和行内字母，核对多级标题，重排图表与公式编号，同步手打和 Word 引用，逐页对照原稿与排版稿。","screenshot":"https://angery1.github.io/zhangxu-studio/art/studio.webp","sameAs":"https://github.com/angery1/zhangxu-studio"}</script>
+<script src="./studio.js?v=3" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+<svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .7A11.6 11.6 0 0 0 8.33 23.3c.58.1.79-.25.79-.56V20.6c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.17.08 1.78 1.2 1.78 1.2 1.03 1.78 2.7 1.27 3.37.97.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.26.45-2.31 1.19-3.12-.12-.3-.52-1.48.12-3.08 0 0 .98-.32 3.19 1.18a11.17 11.17 0 0 1 5.8 0c2.21-1.5 3.18-1.18 3.18-1.18.64 1.6.24 2.78.12 3.08.74.81 1.19 1.86 1.19 3.12 0 4.45-2.72 5.43-5.31 5.72.42.36.79 1.07.79 2.16v3.13c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></symbol>
+<symbol id="i-win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1 1h10.3v10.3H1zM12.7 1H23v10.3H12.7zM1 12.7h10.3V23H1zM12.7 12.7H23V23H12.7z"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7.1 4.9c0-1.3 1.3-1.9 2.4-1.2l10.9 7a1.52 1.52 0 0 1 0 2.6l-10.9 7c-1.1.7-2.4.1-2.4-1.2z" stroke="none" fill="currentColor"/></symbol>
+<symbol id="i-locale" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.3"/><path d="M2.7 12h18.6M12 2.7C6.4 8.4 6.4 15.6 12 21.3 17.6 15.6 17.6 8.4 12 2.7Z"/></symbol>
+<symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10.7" cy="10.7" r="7.2"/><path d="M16.2 16.2 21 21M10.7 7.5v6.4M7.5 10.7h6.4"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m5.4 5.4 13.2 13.2M5.4 18.6 18.6 5.4"/></symbol>
+<symbol id="i-pages" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8 12 3Zm10 9-10 5L2 12m20 4-10 5L2 16"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12.4 5.4 5.5L20 6.6"/></symbol>
+<symbol id="i-across" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M5 16H4a1 1 0 0 1-1-1V5a2 2 0 0 1 2-2h10a1 1 0 0 1 1 1v1"/></symbol>
+</svg>
+<header id="mast">
+ <div class="bar wrap">
+   <a class="brand" href="#main" aria-label="章序 Studio 首页"><img src="./art/logo.svg" width="38" height="38" alt=""><span>章序 <b>Studio</b></span></a>
+   <nav id="nav" aria-label="主导航">
+    <a href="#recognition">智能识别</a>
+    <a href="#workspace">排版工作台</a>
+    <a href="#study">长文实测</a>
+    <a href="#privacy">离线排版</a>
+    <a href="#faq">常见问题</a>
+    <a href="#download" class="get">下载</a>
+   </nav>
+   <div class="meta">
+    <a class="git" href="https://github.com/angery1/zhangxu-studio" target="_blank" rel="noopener noreferrer" aria-label="GitHub"><svg aria-hidden="true"><use href="#i-gh"/></svg><span>GitHub</span></a>
+    <i aria-hidden="true"></i>
+    <a class="lang" href="./en/" hreflang="en" aria-label="Switch to English"><svg aria-hidden="true"><use href="#i-locale"/></svg>EN</a>
+    <button class="burger" aria-label="菜单" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
+   </div>
+ </div>
+</header>
+<main id="main">
+<section class="hero" aria-labelledby="intro">
+ <div class="hero-bg" aria-hidden="true"></div>
+ <div class="hero-inner wrap">
+   <div class="hero-copy">
+    <div class="eyebrow"><span class="hair"></span>Word 智能排版</div>
+    <h1 id="intro">让每个符号<br><em>各就其位。</em></h1>
+    <p class="lede"><span class="desktop-line">论文和工程报告，在本机排版，无需上传文稿。<br class="line-wide">识别图片中的字母和公式，同步图表编号与引用。</span><span class="mobile-line">在本机排版论文与工程报告。<br>识别图片里的字母和公式，<br>同步图表编号与引用，无需上传。</span></p>
+    <div class="actions">
+     <a class="primary btn" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip"><svg aria-hidden="true"><use href="#i-win"/></svg>下载 Windows 版</a>
+     <a class="film btn" href="./film/zhangxu.mp4" data-film="0"><svg aria-hidden="true"><use href="#i-play"/></svg>观看演示<time>01:28</time></a>
+    </div>
+    <p class="spec">v7.2.3 便携版<span>·</span>Windows 10 / 11 x64<span>·</span>50.7 MB</p>
+   </div>
+   <div class="sculpt" aria-hidden="true">
+    <div class="atmosphere"></div>
+    <div class="draftlines"></div>
+    <div class="shadow"></div>
+    <div class="float">
+     <img class="art" src="./art/alpha.webp" srcset="./art/alpha-s.webp 960w, ./art/alpha.webp 1800w" sizes="(max-width: 800px) 94vw, (max-width: 1410px) 56vw, 800px" width="1800" height="1566" alt="" fetchpriority="high" draggable="false">
+    </div>
+   </div>
+ </div>
+</section>
+
+<section class="night recognition" id="recognition" aria-labelledby="recognize-h">
+ <div class="wrap screen-content reveal">
+  <div class="eyebrow">全文识别</div>
+  <h2 id="recognize-h">同样是图片，<br class="narrow">排法各不同。</h2>
+  <div class="switcher" data-group="objects">
+   <div class="segments" role="group" aria-label="切换图片类型">
+    <button type="button" aria-pressed="true" data-image="symbol" data-alt="章序识别正文中的 PNG 字母 α"><span>行内字母</span></button>
+    <button type="button" aria-pressed="false" data-image="image-math" data-alt="章序识别以 PNG 保存的整条公式"><span>图片公式</span></button>
+    <button type="button" aria-pressed="false" data-image="vector" data-alt="章序识别一张 SVG 响应曲线插图"><span>独立插图</span></button>
+    <button type="button" aria-pressed="false" data-image="ask" data-alt="需要人工判断的图片和相邻段落"><span>人工确认</span></button>
+   </div>
+   <div class="captions" aria-live="polite">
+    <p>这个 <b>α</b> 是一张 PNG。它留在原句里，和前后的文字一起换行。</p>
+    <p hidden>整条公式存成了一张图。章序保留原图比例，按公式处理，避免套用插图样式。</p>
+    <p hidden>这条 SVG 曲线有自己的图题。章序把它归为插图，可单独调整对齐和段距。</p>
+    <p hidden>线索不足时，章序把原图和上下文摆在一起。你来决定它是公式、符号，还是插图。</p>
+   </div>
+   <a class="frame large-frame" data-expand href="./art/symbol.webp" aria-label="放大查看识别界面">
+    <img width="2240" height="1344" src="./art/symbol.webp" alt="章序识别正文中的 PNG 字母 α" loading="lazy" decoding="async">
+    <span class="zoom"><svg aria-hidden="true"><use href="#i-zoom"/></svg></span>
+   </a>
+  </div>
+  <p class="fine">章序 Studio 7.2.3 实机截图。点击图片可放大查看。</p>
+ </div>
+</section>
+<section class="work" id="workspace" aria-labelledby="work-h">
+ <div class="wrap wide-grid switcher reveal" data-group="work">
+  <div class="work-left">
+   <div class="eyebrow"><span class="hair"></span>排版工作台</div>
+   <h2 id="work-h">改了哪里，<br>看得清楚。</h2>
+   <div class="steps" role="group" aria-label="查看工作台界面">
+    <button class="step" aria-pressed="true" data-image="studio" data-alt="工作台并列显示 Word 原稿和排版后的页面">
+     <span class="step-title">对照真实分页</span>
+     <span class="detail"><span>套用模板或自定义样式，左右查看原稿和排版稿。跳到某一页，核对公式行距、图题和分页位置。</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="measurement" data-alt="1.1 GHz 参考频率按正文识别">
+     <span class="step-title">辨别标题和正文</span>
+     <span class="detail"><span>“1.1 记录窗口”是标题，“1.1 GHz 参考频率”是正文。原稿没有设置大纲级别，也能按编号和上下文逐项核对。</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="renumber" data-alt="遇到同名表格时选择正确章节的引用目标">
+     <span class="step-title">重排图表和公式编号</span>
+     <span class="detail"><span>两章都有“表1”，先选对引用目标，再改成“表2-1”。手打编号和 Word 交叉引用也能一起更新。</span></span>
+    </button>
+    <button class="step" aria-pressed="false" data-image="focus-links" data-alt="逐项查看手打引用和 Word 交叉引用的前后变化">
+     <span class="step-title">逐项校对改动</span>
+     <span class="detail"><span>按 Ctrl+7，聚焦有变化的句子。在局部和整页之间切换，检查编号、公式和上下文是否对应。</span></span>
+    </button>
+   </div>
+  </div>
+  <div class="work-stage">
+   <a class="frame work-frame" data-expand href="./art/studio.webp" aria-label="放大查看工作台">
+    <img width="2240" height="1344" src="./art/studio.webp" alt="工作台并列显示 Word 原稿和排版后的页面" loading="lazy" decoding="async">
+    <span class="zoom"><svg aria-hidden="true"><use href="#i-zoom"/></svg></span>
+   </a>
+  </div>
+ </div>
+</section>
+
+<section id="study" class="study" aria-labelledby="study-h">
+ <div class="wrap reveal">
+  <div class="case-row">
+   <div>
+    <div class="eyebrow"><span class="hair"></span>实测 · 56 页模拟工程报告</div>
+    <h2 id="study-h">一张长表，<br class="narrow">少占了 <em>4 页。</em></h2>
+   </div>
+   <p class="description">12 列、120 行，合并表头里的空段每页都会重复。开启「跨页重复首行表头」，章序收紧了这些空段，两层表头和全部数据都保留了下来。</p>
+  </div>
+  <div class="lab">
+   <div class="lab-head">
+    <div class="stat"><span>常规排版</span><strong>13<small>页</small></strong></div>
+    <svg aria-hidden="true"><use href="#i-across"/></svg>
+    <div class="stat new"><span>收紧表头空行后</span><strong>9<small>页</small></strong></div>
+    <p>同一张横向长表<br>宋体小四（12 磅） · 数据行距 1.5 倍</p>
+   </div>
+   <div class="comparison">
+    <img src="./art/standard.webp" width="1720" height="866" loading="lazy" alt="常规排版。合并的表头有较大片空白">
+    <img class="right-paper" src="./art/compact.webp" width="1720" height="866" loading="lazy" alt="收紧表头空行后的排版。同样的页面放得下更多数据行">
+    <div class="ruler" aria-hidden="true"><div><svg viewBox="0 0 24 24"><path d="m8.8 7.5-4.3 4.5 4.3 4.5M15.2 7.5l4.3 4.5-4.3 4.5"/></svg></div></div>
+    <input id="wipe" type="range" min="0" max="100" step="1" value="46" aria-label="左右拖动，对照表头。左侧是常规排版，右侧是收紧表头空行后">
+   </div>
+   <div class="labfoot">
+    <div class="views" role="group" aria-label="选择排版视图">
+     <button data-wipe="100" aria-pressed="false">常规排版</button>
+     <button data-wipe="46" aria-pressed="true">拖动对比</button>
+     <button data-wipe="0" aria-pressed="false">收紧空行</button>
+    </div>
+    <a class="textlink" href="./film/zhangxu.mp4#t=52" data-film="52"><svg aria-hidden="true"><use href="#i-play"/></svg>看这段实测</a>
+   </div>
+  </div>
+  <div class="citation">
+   <div class="citation-copy">
+    <h3>隔着八页，<br>引用也跟得上。</h3>
+    <p>第三章里的“表3-12”改成了“表3-7”。启用重编号并确认目标后，第 42 页正文中的引用也随之更新。</p>
+    <button class="toggle-ref" aria-pressed="true" aria-label="切换编号前后"><span aria-hidden="true"></span>同步编号与引用</button>
+   </div>
+   <div class="cite-pair" aria-live="polite">
+    <div><span>第 34 页 · 表题</span><p><mark>表3-7</mark>　CL3 分段明细与峰位核查</p></div>
+    <div><span>第 42 页 · 正文</span><p>汇总<mark>表3-7</mark>中有读数的各行后，可按试验号复算首末差。</p></div>
+   </div>
+  </div>
+  <p class="case-foot">数据取自章序 7.2.3 与本机 Word 的一次实测。原稿共 56 页，13 页与 9 页均指按同一模板排版后的这张表，实际页数因文稿和环境而异。</p>
+ </div>
+</section>
+<section id="privacy" class="privacy night" aria-labelledby="privacy-h">
+ <div class="wrap reveal">
+  <div class="private-copy">
+   <div class="eyebrow"><span class="hair"></span>本机处理</div>
+   <h2 id="privacy-h">排版无需联网。<br><em>文稿留在本机。</em></h2>
+   <p>无需登录，也无需上传文档。从全文识别、人工确认到另存 Word 副本，都可以在电脑上完成，原稿保持不变。</p>
+   <a href="./film/zhangxu.mp4#t=76" class="textlink" data-film="76"><svg aria-hidden="true"><use href="#i-play"/></svg>看离线排版演示</a>
+  </div>
+  <div class="vault" aria-hidden="true"><div></div><img src="./art/private.webp" loading="lazy" alt="" width="1060" height="1060"></div>
+ </div>
+</section>
+<section id="faq" class="faq" aria-labelledby="faq-h">
+ <div class="wrap faq-grid reveal">
+  <div><h2 id="faq-h">常见问题</h2>
+   <a class="textlink" href="https://github.com/angery1/zhangxu-studio/blob/v7.2.3/docs/manual.zh-CN.md" target="_blank" rel="noopener noreferrer">查看图文手册</a>
+  </div>
+  <div class="qa">
+   <details><summary>支持什么系统和文件？</summary><p>章序适用于 Windows 10 / 11 的 x64 电脑，处理 .docx 文档。对于旧版 .doc 文件，先在 Word 中另存为 .docx 再打开。输出仍是可编辑的 Word 文档。</p></details>
+   <details><summary>没有安装 Microsoft Word 也能用吗？</summary><p>识别内容、逐段核对和导出 DOCX 可以独立完成。想对比自己的文稿在 Word 中的实际分页，推荐安装桌面版 Word。也可以试用 LibreOffice 分页，结果可能与 Word 不同。</p></details>
+   <details><summary>论文有自己的排版规范，可以自定义吗？</summary><p>可以。从现有方案开始，逐步设置各级标题、正文、页边距、图题、表题与独立公式，保存为自己的模板。已有规范样稿时，也可以提取样式，再逐项调整。</p></details>
+   <details><summary>图片公式会被转成可编辑的公式吗？</summary><p>图片公式以原图保留。章序根据尺寸、位置和相邻段落判断用途，拿不准的交给你确认。图片内部的文字、公式和编号不会被重写。</p></details>
+   <details><summary>会自动改掉章节和图表编号吗？</summary><p>重编号默认关闭。手写节号重复或倒序时，先核对标题，原章节顺序保留。需要时另行开启图、表、公式重编号，遇到同号或目标不明确的引用，在确认后再修改。</p></details>
+   <details><summary>文档需要上传吗？什么时候会联网？</summary><p>排版流程在本机完成，无需上传文稿。默认手动检查更新，检查和下载更新会访问 GitHub。若你把文稿放在网盘同步目录，或使用 Office 云服务，相关联网行为由对应软件控制。</p></details>
+   <details><summary>第一次使用，怎样安全试排？</summary><p>完整解压 ZIP，运行“章序 Studio.exe”。先从内置的识别练习或编号练习开始，也可以下载工程报告示例。用自己的文稿排版时，先核对疑点，再套用模板并导出副本。</p><a class="textlink" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip">下载工程报告示例包 · 31.9 MB</a></details>
+  </div>
+ </div>
+</section>
+<section id="download" class="download" aria-labelledby="download-h">
+ <div class="wrap">
+  <img width="76" height="76" src="./art/logo.svg" alt="" loading="lazy">
+  <h2 id="download-h">下载章序 Studio</h2>
+  <p>解压即用，先用内置样稿试一遍。</p>
+  <div class="actions">
+   <a class="primary btn" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Windows-x64.zip"><svg aria-hidden="true"><use href="#i-win"/></svg>下载 Windows 版</a>
+   <a class="btn example" href="https://github.com/angery1/zhangxu-studio/releases/download/v7.2.3/ZhangXu-Studio-7.2.3-Example.zip">获取工程报告示例</a>
+  </div>
+  <div class="release-line"><a href="https://github.com/angery1/zhangxu-studio/releases/tag/v7.2.3" target="_blank" rel="noopener noreferrer">v7.2.3 便携版 · 50.7 MB</a><i></i><button id="show-digest" aria-expanded="false" aria-controls="digest">查看 SHA-256</button></div>
+  <div id="digest" hidden><code>8ee438ca0cdb4e6696b64ecc03a10e6a92e1cabd4c0fd12cf34ea8c484f14e50</code><button type="button" aria-label="复制 SHA-256 校验值"><svg aria-hidden="true"><use href="#i-copy"/></svg><span aria-live="polite">复制</span></button></div>
+ </div>
+</section>
+</main>
+<footer>
+ <div class="wrap">
+  <a class="brand" href="#main"><img src="./art/logo.svg" width="28" height="28" alt=""><span>章序 <b>Studio</b></span></a>
+  <nav aria-label="更多资源"><a href="https://github.com/angery1/zhangxu-studio/blob/v7.2.3/docs/manual.zh-CN.md" target="_blank" rel="noopener noreferrer">使用手册</a><a href="https://github.com/angery1/zhangxu-studio/releases" target="_blank" rel="noopener noreferrer">版本记录</a><a href="https://github.com/angery1/zhangxu-studio/issues" target="_blank" rel="noopener noreferrer">问题反馈</a><a href="https://github.com/angery1/zhangxu-studio" target="_blank" rel="noopener noreferrer">GitHub</a></nav>
+ </div>
+</footer>
+<dialog id="viewer" aria-labelledby="caption">
+ <div class="viewer-content">
+  <div class="viewer-head"><h2 id="caption">章序 Studio</h2>
+   <div class="tools"><button type="button" class="enlarge" aria-pressed="false">放大细节</button>
+    <button class="dismiss" aria-label="关闭" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+   </div>
+  </div>
+  <div class="screen" tabindex="0" role="region" aria-label="界面预览" hidden><img id="detail" alt=""></div>
+  <div class="player" hidden>
+   <div class="film-stage">
+   <span class="film-state" role="status" hidden>正在加载视频…</span>
+   <video controls playsinline preload="none" aria-label="章序 Studio 88 秒演示，含配乐及画面说明，无对白" data-poster="./art/poster.webp">
+    <track kind="subtitles" src="./film/en.vtt" srclang="en" label="English" data-optional="true">
+    <track kind="subtitles" src="./film/zh.vtt" srclang="zh-CN" label="简体中文">
+   </video>
+   </div>
+   <nav class="film-times" aria-label="影片章节">
+    <button data-seek="0"><time>00:00</time>图片字母</button>
+    <button data-seek="24"><time>00:24</time>多级标题</button>
+    <button data-seek="32"><time>00:32</time>编号与引用</button>
+    <button data-seek="52"><time>00:52</time>长表实测</button>
+    <button data-seek="76"><time>01:16</time>离线排版</button>
+   </nav>
+   <p>演示使用 7.2.3 和模拟文稿，部分操作经过剪辑加速。</p>
+   <p class="film-error" hidden>视频暂未加载。 <a href="./film/zhangxu.mp4" download>保存到本机观看</a></p>
+  </div>
+ </div>
+</dialog>
+</body>
+</html>
